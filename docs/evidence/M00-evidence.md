@@ -221,3 +221,10 @@ The provider side in these tests is a real TCP server speaking the OpenAI-compat
 | AT-RET-002 | REQ-RET-002 | `cargo test -p jarvis-core --test memory` | PASS | principal, scope, classification, validity and expiry predicates run in SQL before any record is opened or ranked; other principals' records never appear; ranking is BM25 plus recency and provenance, no semantic score |
 | AT-RET-004 | REQ-RET-004 | `cargo test -p jarvis-core --test memory` | NOT_RUN | verified: empty query is invalid_argument and no match is an empty success with `no_result`; score components and excerpt returned; NOT verified: a failing store returning `unavailable` |
 | not covered | REQ-RET-001, REQ-RET-003, REQ-LIFE-002..005, REQ-USR-001..004, REQ-CNV-003 | - | NOT_RUN | no embedding model is installed (not approved to download), no consolidation or contradiction handling, no restore drill, no profile |
+
+## M05 slice 30 — memory in chat, model context and app (macOS arm64, 2026-12-15)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| chat memory | REQ-MEM-002, REQ-USR-004 | `cargo test -p jarvis-core --test memory` | NOT_RUN | verified: "Ricorda che ..." stores through the same validation and policy as MemoryService, duplicate reported, recall lists provenance, credential-like text refused and not stored, a principal without memory rights is told so; only matching memories at most `internal` (max 3, 300 tokens) join a model prompt and only when policy allows reading; not verified: that no unrelated personal history reaches a remote model beyond those caps (no egress capture test) |
+| live model context | REQ-USR-004 | `JARVIS_CORE_SOCKET=... cargo test -p jarvis-core --test live_chat -- --ignored --test-threads=1` | NOT_RUN | real NIM answered "Zefiro" to a question whose answer exists only in memory; one manual run against the dev Core, not part of `just ci` |
+| app memory view | REQ-UIX-002 | `scripts/build_macos_app.sh` | NOT_RUN | the view compiles and the Core calls it makes are the tested ones; it was not seen on screen (the capture showed another window) |
