@@ -262,7 +262,7 @@ Local no-fee TTS with the system voices (AVSpeechSynthesizer, 9 Italian and 41 E
 | AT-VOC-003 | REQ-VOC-003 | `swift test` (LocalSpeechTests) | NOT_RUN | verified: language detection it/en, best-quality installed voice selection, real synthesis into non-silent PCM buffers, empty text refused, heard-boundary arithmetic; the player feeds `PlaybackGate` and, on barge-in, `MarkDelivered`; NOT verified: audible playback, latency, barge-in on real output, "benchmark-qualified" voice choice (selection is by the system quality tier only) |
 
 ## NOT_RUN review — pass 1 (macOS arm64, 2026-12-15)
-Status counts before the review: of the 238 requirements, 49 PASS, the rest NOT_RUN or BLOCKED (M00 5 BLOCKED). Each NOT_RUN requirement was compared with the tests that exist; only those whose requirement text and acceptance are both covered were promoted.
+Counts parsed from the specification before this pass: 253 requirements with an evidence status, 99 PASS, 149 NOT_RUN, 5 BLOCKED (all M00); after it 102 PASS. Each NOT_RUN requirement was compared with the tests that exist; only those whose requirement text and acceptance are both covered were promoted.
 | test_id | requirement | command | status | limitations |
 |---|---|---|---|---|
 | AT-EXE-002 | REQ-EXE-002 | `cargo test -p jarvis-store --test runs` (stale worker, concurrent workers, heartbeat bounds, revoked principal) | PASS | workers use the store API directly: there is no worker RPC or separate worker process |
