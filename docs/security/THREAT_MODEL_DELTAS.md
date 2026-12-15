@@ -104,3 +104,7 @@ not exist, or a migration is not mentioned (REQ-SEC-005, AT-SEC-005).
 ### Slice 36 — Governed agents and delegation (migration 0023)
 - Threat delta: agents introduce delegated authority. Risks: an unapproved or edited manifest running, an agent approving itself or its own policy, a child gaining more than its parent, unbounded recursion or fan-out, parallel children overspending a shared budget, loops and repeated unauthorized requests, two agents overwriting the same revision, a revoked agent resuming after restart, and secrets leaking through results or traces.
 - Negative test: `core/crates/jarvis-store/tests/agents.rs::an_agent_stays_inactive_until_the_owner_approves_exactly_its_manifest`
+
+### Slice 37 — Goals, autonomy levels, triggers and kill switch (migration 0024)
+- Threat delta: autonomous starts add risks of self-granted autonomy, an agent raising its own budget or widening its scope, a goal running without verifiable criteria, duplicate or replayed triggers causing repeated side effects, runaway dispatch (quiet hours, daily budget, concurrency, cooldown), and no way to stop it. Mitigations: owner-only mutation of levels, budgets, scope, policy, triggers and suspension; dedup key committed in the same transaction as the run; a fixed-order gate with no model; expiry and scope change force owner review.
+- Negative test: `core/crates/jarvis-store/tests/goals.rs::autonomy_levels_are_per_capability_owner_set_and_destructive_effects_always_ask`

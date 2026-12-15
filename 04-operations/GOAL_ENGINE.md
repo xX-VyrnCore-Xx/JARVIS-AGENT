@@ -18,7 +18,7 @@ Maintain persistent desired outcomes and measurable progress.
 
 **Acceptance (AT-GOAL-001):** Goal cannot activate without measurable criteria and authorized scope.
 
-**Target:** M09 · **Evidence status:** NOT_RUN
+**Target:** M09 · **Evidence status:** PASS
 
 ### REQ-GOAL-002 — State
 
@@ -26,7 +26,7 @@ Maintain persistent desired outcomes and measurable progress.
 
 **Acceptance (AT-GOAL-002):** State machine rejects invalid transitions and preserves history.
 
-**Target:** M09 · **Evidence status:** NOT_RUN
+**Target:** M09 · **Evidence status:** PASS
 
 ### REQ-GOAL-003 — Progress
 
@@ -34,7 +34,7 @@ Maintain persistent desired outcomes and measurable progress.
 
 **Acceptance (AT-GOAL-003):** Failed step never counts as success.
 
-**Target:** M09 · **Evidence status:** NOT_RUN
+**Target:** M09 · **Evidence status:** PASS
 
 ### REQ-GOAL-004 — Review
 
@@ -42,7 +42,7 @@ Maintain persistent desired outcomes and measurable progress.
 
 **Acceptance (AT-GOAL-004):** Agent cannot raise its goal budget.
 
-**Target:** M09 · **Evidence status:** NOT_RUN
+**Target:** M09 · **Evidence status:** PASS
 
 
 ## Design traceability

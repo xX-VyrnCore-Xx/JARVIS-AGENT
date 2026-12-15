@@ -197,6 +197,9 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 ## M08 slice 36 — governed agents
 - Agent registry with owner-approved manifest digests, run tree with permission intersection, depth/fan-out bounds, shared atomic budget, deterministic governance, resource claims, typed results, lineage and restart recovery. Store and domain only: no gRPC, executor or UI yet.
 
+## M09 slice 37 — goals and autonomy
+- Goals with verified-evidence progress, owner-only budget/scope/levels, triggers with dedup, dispatch gate and kill switch (`suspend_autonomy` cancels live autonomous runs). Store and domain only. REQ-AUT-004 stays NOT_RUN: cancellation of live runs is tested, but the in-flight-effect → UNKNOWN_EFFECT path and lease revocation are not exercised through the autonomy kill switch.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

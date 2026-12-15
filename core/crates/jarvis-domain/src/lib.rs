@@ -4,6 +4,7 @@
 //! `scripts/check_architecture.py` enforces that (AT-ARC-001).
 
 pub mod agent;
+pub mod autonomy;
 mod capability;
 mod clock;
 pub mod context;

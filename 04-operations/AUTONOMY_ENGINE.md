@@ -18,7 +18,7 @@ Implement authorized proactivity with event-driven triggers and owner override.
 
 **Acceptance (AT-AUT-001):** L5 destructive action still requires appropriate approval.
 
-**Target:** M09 · **Evidence status:** NOT_RUN
+**Target:** M09 · **Evidence status:** PASS
 
 ### REQ-AUT-002 — Trigger
 
@@ -26,7 +26,7 @@ Implement authorized proactivity with event-driven triggers and owner override.
 
 **Acceptance (AT-AUT-002):** Duplicate event and clock restart do not duplicate run.
 
-**Target:** M09 · **Evidence status:** NOT_RUN
+**Target:** M09 · **Evidence status:** PASS
 
 ### REQ-AUT-003 — Bounds
 
@@ -34,7 +34,7 @@ Implement authorized proactivity with event-driven triggers and owner override.
 
 **Acceptance (AT-AUT-003):** Exhausted budget pauses autonomous dispatch.
 
-**Target:** M09 · **Evidence status:** NOT_RUN
+**Target:** M09 · **Evidence status:** PASS
 
 ### REQ-AUT-004 — Override
 
