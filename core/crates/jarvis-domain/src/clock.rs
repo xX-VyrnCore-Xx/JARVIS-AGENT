@@ -1,7 +1,7 @@
 use time::OffsetDateTime;
 
 /// Time port so domain logic never reads the wall clock directly (REQ-CORE-003).
-pub trait Clock {
+pub trait Clock: Send + Sync {
     /// Current instant in UTC.
     fn now(&self) -> OffsetDateTime;
 }

@@ -47,6 +47,7 @@ message CommandEnvelope {
   google.protobuf.Timestamp deadline = 6;
   string command_type = 7;        // stable name, e.g. "conversation.send_turn"
   bytes payload = 8;              // serialized command-specific message
+  string aggregate_id = 9;        // UUID of the target aggregate; scope of expected_revision
 }
 
 message CommandResult {

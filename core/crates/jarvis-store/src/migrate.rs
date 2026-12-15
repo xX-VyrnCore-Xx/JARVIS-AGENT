@@ -1,0 +1,46 @@
+use deadpool_postgres::Pool;
+use sha2::{Digest, Sha256};
+
+use crate::StoreError;
+
+const MIGRATIONS: &[(&str, &str)] = &[("0001_core", include_str!("../migrations/0001_core.sql"))];
+
+pub(crate) async fn run(pool: &Pool) -> Result<(), StoreError> {
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    // Serialize concurrent migrators.
+    tx.execute("select pg_advisory_xact_lock(7403001)", &[])
+        .await?;
+    tx.batch_execute(
+        "create table if not exists public.schema_migration (
+             name text primary key, checksum bytea not null, applied_at timestamptz not null default now())",
+    )
+    .await?;
+    for (name, sql) in MIGRATIONS {
+        let sum = Sha256::digest(sql.as_bytes()).to_vec();
+        match tx
+            .query_opt(
+                "select checksum from public.schema_migration where name = $1",
+                &[name],
+            )
+            .await?
+        {
+            Some(row) => {
+                let applied: Vec<u8> = row.get(0);
+                if applied != sum {
+                    return Err(StoreError::MigrationChecksum(name));
+                }
+            }
+            None => {
+                tx.batch_execute(sql).await?;
+                tx.execute(
+                    "insert into public.schema_migration (name, checksum) values ($1, $2)",
+                    &[name, &sum],
+                )
+                .await?;
+            }
+        }
+    }
+    tx.commit().await?;
+    Ok(())
+}

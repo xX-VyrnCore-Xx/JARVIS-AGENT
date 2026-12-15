@@ -18,7 +18,7 @@ Specify daemon operation, health, recovery and shutdown.
 
 **Acceptance (AT-RUN-001):** Transition tests reject invalid phase transitions and represent active offline work correctly.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-RUN-002 — Health
 

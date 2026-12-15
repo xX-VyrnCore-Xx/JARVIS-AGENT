@@ -41,6 +41,12 @@ pub fn validate_command(cmd: &CommandEnvelope, clock: &dyn Clock) -> Result<(), 
             "schema_version is not supported",
         ));
     }
+    if !cmd.aggregate_id.is_empty() && !is_uuid(&cmd.aggregate_id) {
+        return Err(DomainError::invalid(
+            "command.invalid_aggregate_id",
+            "aggregate_id must be a UUID when present",
+        ));
+    }
     if cmd.command_type.is_empty() {
         return Err(DomainError::invalid(
             "command.missing_type",

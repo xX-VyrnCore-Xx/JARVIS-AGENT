@@ -5,8 +5,10 @@
 
 mod clock;
 mod error;
+mod runtime;
 mod validate;
 
 pub use clock::{Clock, SystemClock};
 pub use error::DomainError;
+pub use runtime::RuntimeStatus;
 pub use validate::{MAX_PAYLOAD_BYTES, SUPPORTED_SCHEMA_VERSION, validate_command, validate_event};

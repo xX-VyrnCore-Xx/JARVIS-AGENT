@@ -57,6 +57,7 @@ fn command_cases() {
             deadline: ts(&e["deadline"]),
             command_type: s(e, "command_type"),
             payload: vec![0u8; usize::try_from(e["payload_len"].as_u64().unwrap()).unwrap()],
+            aggregate_id: String::new(),
         };
         let name = c["name"].as_str().unwrap();
         match (validate_command(&cmd, &clock), c["expect"]["ok"].as_bool()) {
@@ -108,4 +109,28 @@ fn event_cases() {
             (got, _) => panic!("case {name}: unexpected result {got:?}"),
         }
     }
+}
+
+#[test]
+fn aggregate_id_must_be_uuid_when_present() {
+    let f = fixture("command_envelope.cases.json");
+    let now = OffsetDateTime::parse(f["now"].as_str().unwrap(), &Rfc3339).unwrap();
+    let e = &f["cases"][0]["envelope"];
+    let mut cmd = CommandEnvelope {
+        command_id: s(e, "command_id"),
+        principal_id: s(e, "principal_id"),
+        correlation_id: s(e, "correlation_id"),
+        schema_version: 1,
+        expected_revision: 0,
+        deadline: ts(&e["deadline"]),
+        command_type: s(e, "command_type"),
+        payload: vec![],
+        aggregate_id: "c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e04".into(),
+    };
+    assert!(validate_command(&cmd, &FixedClock(now)).is_ok());
+    cmd.aggregate_id = "nope".into();
+    assert_eq!(
+        validate_command(&cmd, &FixedClock(now)).unwrap_err().code,
+        "command.invalid_aggregate_id"
+    );
 }
