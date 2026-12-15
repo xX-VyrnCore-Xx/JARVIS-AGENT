@@ -42,7 +42,7 @@ Convert multimodal inputs into typed intents and constraints.
 
 **Acceptance (AT-INTENT-004):** Malicious document cannot change tool permissions.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 
 ## Design traceability

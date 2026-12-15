@@ -224,6 +224,10 @@ Tasks store a checkpoint reference and output hash under the fenced lease and ca
 
 Tag `v0.3.0` and a GitHub release with the DMG, its checksum, signed `SHA256SUMS`, source archive and SBOMs; downloaded back and verified. The release script now strips volatile SBOM fields so source archive and SBOMs rebuild identically.
 
+## Slice 41 — scheduled tasks and remaining verifiable NOT_RUN (migration 0028)
+
+Triggers can carry the task their run starts with (owner-set, atomic with the dedup key), so a scheduled task now completes in a real worker with no client connected. Added a prompt-injection suite through the real chat tool path, memory conflict detection, and an artifact secret scan in the DMG verification. Promoted: REQ-DEP-001, REQ-TOOL-005, REQ-EXS-002, REQ-INTENT-004, REQ-EXS-005, REQ-LIFE-002, REQ-TEST-002, REQ-TEST-003.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

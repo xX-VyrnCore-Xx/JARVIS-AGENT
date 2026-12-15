@@ -668,6 +668,21 @@ impl Store {
             &[&trigger, &now],
         )
         .await?;
+        if let Some(r) = tx
+            .query_opt(
+                "select task_kind, task_params from core.trigger where trigger_id = $1 and task_kind is not null",
+                &[&trigger],
+            )
+            .await?
+        {
+            let (kind, params): (String, String) = (r.get(0), r.get(1));
+            tx.execute(
+                "insert into execution.task (task_id, run_id, kind, params, state, max_attempts, created_at, updated_at)
+                 values ($1,$2,$3,$4,'READY',3,$5,$5)",
+                &[&Uuid::new_v4(), &run, &kind, &params, &now],
+            )
+            .await?;
+        }
         tx.execute("update core.goal set runs_started = runs_started + 1, revision = revision + 1, updated_at = $2 where goal_id = $1", &[&goal, &now]).await?;
         append(
             &tx,
@@ -682,6 +697,41 @@ impl Store {
         .await?;
         tx.commit().await?;
         Ok(FireOutcome::Started(run))
+    }
+
+    /// Sets the task that runs started by this trigger begin with. Owner only; the kind is validated by the
+    /// database and executed only by a worker the owner's policy lets claim it.
+    pub async fn set_trigger_task(
+        &self,
+        trigger: Uuid,
+        kind: &str,
+        params: &str,
+        by: &str,
+        now: OffsetDateTime,
+    ) -> Result<(), StoreError> {
+        owner_check(self, by, now).await?;
+        let c = self.pool().get().await?;
+        let n = c
+            .execute(
+                "update core.trigger set task_kind = $2, task_params = $3 where trigger_id = $1",
+                &[&trigger, &kind, &params],
+            )
+            .await
+            .map_err(|_| {
+                reject(
+                    ErrorClass::InvalidArgument,
+                    "trigger.bad_task",
+                    "invalid task kind or parameters",
+                )
+            })?;
+        if n == 0 {
+            return Err(reject(
+                ErrorClass::InvalidArgument,
+                "trigger.unknown",
+                "unknown trigger",
+            ));
+        }
+        Ok(())
     }
 
     /// Fires every schedule trigger whose latest slot is due and not yet fired. Only the latest slot is

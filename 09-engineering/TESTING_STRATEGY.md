@@ -26,7 +26,7 @@ Define layered testing, acceptance evidence and quality gates.
 
 **Acceptance (AT-TEST-002):** Recovery does not repeat unauthorized or unknown external effects.
 
-**Target:** M00 · **Evidence status:** NOT_RUN
+**Target:** M00 · **Evidence status:** PASS
 
 ### REQ-TEST-003 — Sec
 
@@ -34,7 +34,7 @@ Define layered testing, acceptance evidence and quality gates.
 
 **Acceptance (AT-TEST-003):** Critical security regressions block release.
 
-**Target:** M00 · **Evidence status:** NOT_RUN
+**Target:** M00 · **Evidence status:** PASS
 
 ### REQ-TEST-004 — Provider
 

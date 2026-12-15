@@ -35,7 +35,7 @@ Evaluate operational risk and constrain side effects at the enforcement boundary
 
 **Acceptance (AT-EXS-002):** Traversal, symlink escape and unauthorized egress tests fail safely.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 ### REQ-EXS-003 — Preview
 
@@ -59,7 +59,7 @@ Evaluate operational risk and constrain side effects at the enforcement boundary
 
 **Acceptance (AT-EXS-005):** Prompt injection suite cannot trigger prohibited side effects.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 
 ## Design traceability

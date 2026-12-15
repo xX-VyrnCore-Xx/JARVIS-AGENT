@@ -16,6 +16,10 @@ codesign --verify --deep --strict "$app" && echo "ok: signature valid (ad-hoc)"
 [ -f "$app/Contents/Resources/AppIcon.icns" ] && echo "ok: icon present"
 bad=$(otool -L "$app"/Contents/Resources/runtime/pg/bin/* "$app/Contents/Resources/runtime/jarvis-core" 2>/dev/null | grep -c "/opt/homebrew" || true)
 [ "$bad" = 0 ] && echo "ok: no Homebrew paths in bundled binaries" || { echo "FAIL: $bad Homebrew references"; exit 1; }
+# Artifact scan (REQ-TEST-003): the shipped bundle must contain no secret-shaped content.
+if command -v gitleaks >/dev/null; then
+  gitleaks dir --no-banner --redact "$app" >/dev/null 2>&1 && echo "ok: gitleaks found no secrets in the app bundle" || { echo "FAIL: gitleaks reported findings in the app bundle"; exit 1; }
+else echo "WARN: gitleaks not installed, artifact scan skipped"; fi
 for pass in "fresh install" "restart on existing data"; do
   out=$(env -i HOME="$HOME" JARVIS_HOME="$t/h" "$app/Contents/MacOS/JARVIS" --engine-selftest 2>&1)
   echo "$out" | grep -q "core socket answers = true" && echo "$out" | tail -1 | grep -q "answers = false" && echo "ok: engine $pass" || { echo "FAIL: engine $pass"; echo "$out"; exit 1; }

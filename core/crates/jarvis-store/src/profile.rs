@@ -119,4 +119,57 @@ impl Store {
         }
         Ok(profile::resolve(cands))
     }
+
+    /// Live memories that name the same attribute in the same scope but disagree. Nothing is merged or
+    /// overwritten: every claim keeps its source and version history, and the owner decides (REQ-LIFE-002).
+    pub async fn memory_conflicts(
+        &self,
+        principal: &str,
+        now: OffsetDateTime,
+    ) -> Result<Vec<(String, String, Vec<jarvis_domain::profile::Candidate>)>, StoreError> {
+        let rows: Vec<(Uuid, String, String)> = {
+            let c = self.pool().get().await?;
+            c.query(
+                "select memory_id, scope, attr_key from core.memory
+                 where principal_id = $1 and attr_key is not null and (expires_at is null or expires_at > $2)
+                 order by scope, attr_key, created_at",
+                &[&principal, &now],
+            )
+            .await?
+            .iter()
+            .map(|r| (r.get(0), r.get(1), r.get(2)))
+            .collect()
+        };
+        let mut groups: std::collections::BTreeMap<(String, String), Vec<Candidate>> =
+            std::collections::BTreeMap::new();
+        for (id, scope, key) in rows {
+            if let Some(m) = self.get_memory(principal, id).await? {
+                groups
+                    .entry((scope, key.clone()))
+                    .or_default()
+                    .push(Candidate {
+                        key,
+                        value: m.content,
+                        source_kind: m.source_kind,
+                        confirmed: m.confirmed,
+                        classification: m.classification,
+                        confidence: m.confidence,
+                        updated_at: m.updated_at,
+                        revision: m.revision,
+                        id: id.to_string(),
+                    });
+            }
+        }
+        Ok(groups
+            .into_iter()
+            .filter(|(_, v)| {
+                let mut seen: Vec<String> =
+                    v.iter().map(|c| c.value.trim().to_lowercase()).collect();
+                seen.sort();
+                seen.dedup();
+                seen.len() > 1
+            })
+            .map(|((scope, key), v)| (scope, key, v))
+            .collect())
+    }
 }

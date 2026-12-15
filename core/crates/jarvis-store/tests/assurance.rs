@@ -509,3 +509,85 @@ async fn an_exported_memory_round_trips_into_another_installation_with_ids_class
     );
     assert_eq!(b.export_memories("owner").await.unwrap().len(), 1);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_contradictory_fact_is_flagged_and_never_silently_overwritten() {
+    let (_cl, s) = setup().await;
+    let a = s
+        .remember(
+            &mem("lives in Rome", "owner_stated", true, "internal"),
+            t0(),
+        )
+        .await
+        .unwrap()
+        .memory_id;
+    s.set_memory_attribute("owner", a, "city").await.unwrap();
+    assert!(s.memory_conflicts("owner", t0()).await.unwrap().is_empty());
+    // A later conversation claims something else: stored next to the first, not over it.
+    let b = s
+        .remember(
+            &mem("lives in Milan", "conversation", false, "internal"),
+            t0() + Duration::days(5),
+        )
+        .await
+        .unwrap()
+        .memory_id;
+    s.set_memory_attribute("owner", b, "city").await.unwrap();
+    // The same value again is a duplicate, not a conflict.
+    let dup = s
+        .remember(
+            &mem("Lives in Rome ", "inferred", false, "internal"),
+            t0() + Duration::days(6),
+        )
+        .await
+        .unwrap()
+        .memory_id;
+    s.set_memory_attribute("owner", dup, "city").await.unwrap();
+    let c = s
+        .memory_conflicts("owner", t0() + Duration::days(7))
+        .await
+        .unwrap();
+    assert_eq!(c.len(), 1);
+    assert_eq!(
+        (c[0].0.as_str(), c[0].1.as_str(), c[0].2.len()),
+        ("global", "city", 2)
+    );
+    let both: Vec<_> = c[0]
+        .2
+        .iter()
+        .map(|x| (x.value.trim().to_lowercase(), x.source_kind.clone()))
+        .collect();
+    assert!(
+        both.contains(&("lives in rome".into(), "owner_stated".into()))
+            && both.contains(&("lives in milan".into(), "conversation".into()))
+    );
+    // Every record is still there with its provenance; the profile prefers the explicit one but keeps the rest.
+    let p = s
+        .user_profile("owner", t0() + Duration::days(7))
+        .await
+        .unwrap();
+    assert_eq!(p[0].winner.value, "lives in Rome");
+    assert_eq!(p[0].overridden.len(), 1);
+    // The owner resolves it by correcting the odd one out, with the history kept.
+    s.correct_memory(
+        "owner",
+        b,
+        "lives in Rome",
+        "owner resolved the conflict",
+        t0() + Duration::days(8),
+    )
+    .await
+    .unwrap();
+    assert!(
+        s.memory_conflicts("owner", t0() + Duration::days(9))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let hist = s.export_memories("owner").await.unwrap();
+    assert!(
+        hist.iter()
+            .any(|(m, h)| m.memory_id == b && h.iter().any(|x| x.1 == "lives in Milan")),
+        "the claim that was replaced is retained"
+    );
+}

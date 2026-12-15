@@ -26,7 +26,7 @@ Manage acquisition, consolidation, retention, correction and deletion.
 
 **Acceptance (AT-LIFE-002):** Contradictory fact is not silently overwritten.
 
-**Target:** M05 · **Evidence status:** NOT_RUN
+**Target:** M05 · **Evidence status:** PASS
 
 ### REQ-LIFE-003 — Retention
 

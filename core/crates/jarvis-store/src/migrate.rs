@@ -94,6 +94,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0027_checkpoints_profile",
         include_str!("../migrations/0027_checkpoints_profile.sql"),
     ),
+    (
+        "0028_trigger_task",
+        include_str!("../migrations/0028_trigger_task.sql"),
+    ),
 ];
 
 pub(crate) async fn run(pool: &Pool) -> Result<(), StoreError> {

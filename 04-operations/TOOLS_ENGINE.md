@@ -50,7 +50,7 @@ Register and execute typed tools through policy and isolated adapters.
 
 **Acceptance (AT-TOOL-005):** Oversized tool output cannot exhaust Core memory.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 
 ## Design traceability

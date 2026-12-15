@@ -18,7 +18,7 @@ Describe local-first, private server and hybrid deployment profiles.
 
 **Acceptance (AT-DEP-001):** Close the UI and observe an authorized scheduled task complete.
 
-**Target:** M11 · **Evidence status:** NOT_RUN
+**Target:** M11 · **Evidence status:** PASS
 
 ### REQ-DEP-002 — Server
 
