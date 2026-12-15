@@ -3,7 +3,13 @@ use sha2::{Digest, Sha256};
 
 use crate::StoreError;
 
-const MIGRATIONS: &[(&str, &str)] = &[("0001_core", include_str!("../migrations/0001_core.sql"))];
+const MIGRATIONS: &[(&str, &str)] = &[
+    ("0001_core", include_str!("../migrations/0001_core.sql")),
+    (
+        "0002_security",
+        include_str!("../migrations/0002_security.sql"),
+    ),
+];
 
 pub(crate) async fn run(pool: &Pool) -> Result<(), StoreError> {
     let mut client = pool.get().await?;

@@ -1,0 +1,12 @@
+// CoreService: the single command entry point (REQ-CORE-001). Owner: CORE_SPEC / COMMUNICATION_SPEC.
+syntax = "proto3";
+
+package jarvis.v1;
+
+import "jarvis/v1/common.proto";
+
+service CoreService {
+  // Authenticates the peer, validates the envelope, authorizes (default deny), then applies it exactly once.
+  // Domain refusals are returned inside CommandResult.error; transport-level failures use gRPC status.
+  rpc Execute(CommandEnvelope) returns (CommandResult);
+}

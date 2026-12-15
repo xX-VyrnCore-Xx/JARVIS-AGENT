@@ -19,7 +19,7 @@ tokio-postgres.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-tempfile.workspace = true
+jarvis-testkit = { path = "../jarvis-testkit" }
 prost-types.workspace = true
 time = { workspace = true, features = ["parsing"] }
 

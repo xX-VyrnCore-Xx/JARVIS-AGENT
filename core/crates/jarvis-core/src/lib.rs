@@ -1,0 +1,10 @@
+//! The JARVIS Core daemon (REQ-CORE-001, REQ-RUN-001/002, REQ-SEC-001, REQ-DEP-002).
+//!
+//! Slice 2 scope: gRPC over a Unix-domain socket only (no TCP listener exists), peer-credential
+//! authentication of the local owner, health, and a default-deny `Execute`. Device pairing, tokens,
+//! audit chain, event streams and recovery are NOT implemented yet.
+
+mod daemon;
+mod service;
+
+pub use daemon::{Daemon, ServeError};

@@ -6,6 +6,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let files = [
         proto_root.join("jarvis/v1/common.proto"),
         proto_root.join("jarvis/v1/health.proto"),
+        proto_root.join("jarvis/v1/core.proto"),
     ];
     for f in &files {
         println!("cargo:rerun-if-changed={}", f.display());
@@ -13,7 +14,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     tonic_prost_build::configure()
         .build_server(true)
         .build_client(true)
-        .build_transport(false)
         .compile_protos(&files, &[proto_root.to_path_buf()])?;
     Ok(())
 }

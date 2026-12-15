@@ -6,6 +6,15 @@ lint:
     - STANDARD
   except:
     - PACKAGE_VERSION_SUFFIX
+  ignore_only:
+    # CoreService.Execute deliberately takes the shared CommandEnvelope/CommandResult (CORE_SPEC),
+    # not per-RPC wrapper messages, so every command type shares one idempotent envelope.
+    RPC_REQUEST_RESPONSE_UNIQUE:
+      - proto/jarvis/v1/core.proto
+    RPC_REQUEST_STANDARD_NAME:
+      - proto/jarvis/v1/core.proto
+    RPC_RESPONSE_STANDARD_NAME:
+      - proto/jarvis/v1/core.proto
 breaking:
   use:
     - FILE

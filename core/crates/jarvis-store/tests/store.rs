@@ -2,13 +2,12 @@
 //! Needs PostgreSQL server binaries: set JARVIS_PG_BIN or install postgresql@17.
 #![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 
 use jarvis_contracts::v1::{CommandEnvelope, ErrorClass};
 use jarvis_domain::Clock;
 use jarvis_store::{CommandOutcome, Store, StoreError};
+use jarvis_testkit::Cluster;
 use time::OffsetDateTime;
 use tokio_postgres::{Config, NoTls};
 
@@ -16,103 +15,6 @@ struct Fixed(OffsetDateTime);
 impl Clock for Fixed {
     fn now(&self) -> OffsetDateTime {
         self.0
-    }
-}
-
-fn pg_bin() -> PathBuf {
-    if let Ok(p) = std::env::var("JARVIS_PG_BIN") {
-        return p.into();
-    }
-    for c in [
-        "/opt/homebrew/opt/postgresql@17/bin",
-        "/usr/lib/postgresql/17/bin",
-    ] {
-        if Path::new(c).join("initdb").exists() {
-            return c.into();
-        }
-    }
-    panic!("PostgreSQL binaries not found: install postgresql@17 or set JARVIS_PG_BIN");
-}
-
-struct Cluster {
-    dir: tempfile::TempDir,
-    bin: PathBuf,
-}
-
-impl Cluster {
-    fn start() -> Self {
-        let bin = pg_bin();
-        let dir = tempfile::Builder::new()
-            .prefix("jpg")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let data = dir.path().join("data");
-        let run = |prog: &str, args: &[&str]| {
-            let out = Command::new(bin.join(prog))
-                .args(args)
-                .env("LC_ALL", "en_US.UTF-8")
-                .output()
-                .unwrap();
-            assert!(
-                out.status.success(),
-                "{prog} failed: {}",
-                String::from_utf8_lossy(&out.stderr)
-            );
-        };
-        run(
-            "initdb",
-            &[
-                "-D",
-                data.to_str().unwrap(),
-                "-U",
-                "jarvis",
-                "--auth-local=trust",
-                "--locale=C",
-                "-E",
-                "UTF8",
-            ],
-        );
-        let opts = format!(
-            "-c listen_addresses= -c unix_socket_directories={} -c fsync=off -c max_connections=50",
-            dir.path().display()
-        );
-        run(
-            "pg_ctl",
-            &[
-                "-D",
-                data.to_str().unwrap(),
-                "-o",
-                &opts,
-                "-w",
-                "-l",
-                dir.path().join("log").to_str().unwrap(),
-                "start",
-            ],
-        );
-        Self { dir, bin }
-    }
-
-    fn config(&self) -> Config {
-        let mut c = Config::new();
-        c.host_path(self.dir.path())
-            .user("jarvis")
-            .dbname("postgres");
-        c
-    }
-}
-
-impl Drop for Cluster {
-    fn drop(&mut self) {
-        let _ = Command::new(self.bin.join("pg_ctl"))
-            .args([
-                "-D",
-                self.dir.path().join("data").to_str().unwrap(),
-                "-m",
-                "immediate",
-                "-w",
-                "stop",
-            ])
-            .output();
     }
 }
 
@@ -341,19 +243,78 @@ async fn plaintext_tcp_is_refused() {
 async fn ping_fails_when_database_is_down() {
     let (cl, store) = setup().await;
     store.ping().await.unwrap();
-    let _ = Command::new(cl.bin.join("pg_ctl"))
-        .args([
-            "-D",
-            cl.dir.path().join("data").to_str().unwrap(),
-            "-m",
-            "immediate",
-            "-w",
-            "stop",
-        ])
-        .output()
-        .unwrap();
+    cl.stop();
     assert!(
         store.ping().await.is_err(),
         "readiness must fail when the DB is unavailable"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn authorization_is_default_deny_with_revocation_and_deny_override() {
+    use jarvis_domain::{Decision, Effect};
+    let (_cl, store) = setup().await;
+    let t = now();
+    let act = "test.append";
+    // Unknown principal.
+    assert_eq!(
+        store.authorize("p1", act).await.unwrap(),
+        Decision::DenyPrincipal
+    );
+    store
+        .register_principal("p1", jarvis_store::PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    // Registered but no rule: default deny.
+    assert_eq!(
+        store.authorize("p1", act).await.unwrap(),
+        Decision::DenyDefault
+    );
+    let r1 = store.add_rule("p1", act, Effect::Allow, t).await.unwrap();
+    assert_eq!(store.authorize("p1", act).await.unwrap(), Decision::Allow);
+    // Other action stays denied; other principal stays denied (no cross-scope leakage).
+    assert_eq!(
+        store.authorize("p1", "other.action").await.unwrap(),
+        Decision::DenyDefault
+    );
+    store
+        .register_principal("p2", jarvis_store::PrincipalKind::Agent, t)
+        .await
+        .unwrap();
+    assert_eq!(
+        store.authorize("p2", act).await.unwrap(),
+        Decision::DenyDefault
+    );
+    // Deny overrides allow and the policy revision advances.
+    let r2 = store.add_rule("p1", act, Effect::Deny, t).await.unwrap();
+    assert!(r2 > r1);
+    assert_eq!(
+        store.authorize("p1", act).await.unwrap(),
+        Decision::DenyExplicit
+    );
+    // Revocation wins over everything.
+    store.revoke_principal("p1", t).await.unwrap();
+    assert_eq!(
+        store.authorize("p1", act).await.unwrap(),
+        Decision::DenyPrincipal
+    );
+    // Re-registering does not un-revoke.
+    store
+        .register_principal("p1", jarvis_store::PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    assert_eq!(
+        store.authorize("p1", act).await.unwrap(),
+        Decision::DenyPrincipal
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn authorize_errors_when_policy_store_is_down() {
+    let (cl, store) = setup().await;
+    cl.stop();
+    assert!(
+        store.authorize("p1", "x").await.is_err(),
+        "callers must map this to deny"
     );
 }

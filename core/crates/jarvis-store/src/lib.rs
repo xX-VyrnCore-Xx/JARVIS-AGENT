@@ -6,8 +6,10 @@
 
 mod execute;
 mod migrate;
+mod security;
 
 pub use execute::{CommandOutcome, Executed};
+pub use security::PrincipalKind;
 
 use deadpool_postgres::{Manager, ManagerConfig, Pool, RecyclingMethod};
 use jarvis_domain::DomainError;

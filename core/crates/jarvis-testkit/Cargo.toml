@@ -1,0 +1,15 @@
+[package]
+name = "jarvis-testkit"
+description = "Test-only helpers: a throwaway real PostgreSQL cluster. Never a runtime dependency."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tempfile.workspace = true
+tokio-postgres.workspace = true
+
+[lints.rust]
+unsafe_code = "forbid"

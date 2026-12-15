@@ -18,6 +18,17 @@ Evidence for AT-CORE-001 (replay + stale revision) exists at store level, but RE
 
 Still NOT implemented in M01: daemon process and gRPC/Axum servers, IAM/pairing/default-deny policy engine, audit hash chain, outbox delivery/inbox, event streams with cursors, DB roles/schema ownership, encryption/vault, startup recovery/leases, health endpoint, OpenTelemetry, kill-switch controls, backups. These gate M01.
 
+## M01 slice 2 (on `main`)
+
+Implemented and verified on macOS arm64 against real PostgreSQL 17.12 and real gRPC over a Unix socket (no mocks):
+* `jarvis-domain::policy` — deterministic default-deny evaluation (no rule = deny, explicit deny overrides allow, revoked/unknown principal denied first).
+* `jarvis-store::security` + migration `0002_security` — `security.principal`, `security.rule` (exact-match actions, no wildcards), policy revision counter; `authorize()` errors are mapped to denial by callers (fail closed).
+* `jarvis-core` daemon — gRPC on a Unix socket only (no TCP listener), socket mode 0600, peer-uid authentication (`UNAUTHENTICATED` for foreign uid), second instance on the same socket refused, `HealthService` (Live/Ready with real DB ping; ready=false when DB down while Live still answers), `CoreService.Execute` (phase gate -> envelope validation -> default-deny authorization -> exactly-once execution), graceful SIGINT/SIGTERM shutdown (SHUTTING_DOWN -> STOPPED, socket removed). 8 end-to-end tests.
+* `jarvis-testkit` — shared throwaway PostgreSQL cluster for tests only.
+* Contract: `core.proto` (`CoreService.Execute`); buf lint exemption for the shared envelope as RPC type is recorded in `contracts/buf.yaml`.
+
+Status impact: REQ-SEC-001 and REQ-CORE-001 stay NOT_RUN. Missing: paired-device authentication (peer uid is a local-owner placeholder, not IAM pairing), audit hash chain (denials are only logged), policy changes are not yet commands/audited, no TLS/remote transport, recovery/leases, outbox delivery, event streams, DB roles, vault, observability export.
+
 ## Done — M00 (verified on macOS arm64 only)
 
 | Item | Requirement | Evidence |
