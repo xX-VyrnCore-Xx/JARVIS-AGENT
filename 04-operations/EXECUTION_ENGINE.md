@@ -26,7 +26,7 @@ Provide durable workflow execution, checkpointing and reconciliation.
 
 **Acceptance (AT-EXE-002):** Stale worker cannot commit result after reassignment.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 ### REQ-EXE-003 — Effect
 
@@ -34,7 +34,7 @@ Provide durable workflow execution, checkpointing and reconciliation.
 
 **Acceptance (AT-EXE-003):** Crash after remote send does not blindly repeat send.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 ### REQ-EXE-004 — Checkpoint
 

@@ -182,6 +182,9 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 ## M07 slice 33 — local text to speech
 - `LocalSpeech`/`SpeechPlayer` (system voices, offline), "Voce" toggle in the dock (off by default), replies are read only when final, any new message, mic toggle or Interrompi stops the audio and reports the heard characters to the Core. Presence shows speaking only while audio really plays. Not heard or timed by anyone: REQ-VOC-003 stays NOT_RUN.
 
+## NOT_RUN review — pass 1
+- Re-checked every NOT_RUN requirement of M01-M05 against the existing tests. Promoted REQ-EXE-002, REQ-EXE-003 and REQ-LIFE-003 (new `tests/retention.rs`); the rest keep their named gaps in the evidence table.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

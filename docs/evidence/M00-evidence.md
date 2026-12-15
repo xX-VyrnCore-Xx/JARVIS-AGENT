@@ -260,3 +260,12 @@ Local no-fee TTS with the system voices (AVSpeechSynthesizer, 9 Italian and 41 E
 | test_id | requirement | command | status | limitations |
 |---|---|---|---|---|
 | AT-VOC-003 | REQ-VOC-003 | `swift test` (LocalSpeechTests) | NOT_RUN | verified: language detection it/en, best-quality installed voice selection, real synthesis into non-silent PCM buffers, empty text refused, heard-boundary arithmetic; the player feeds `PlaybackGate` and, on barge-in, `MarkDelivered`; NOT verified: audible playback, latency, barge-in on real output, "benchmark-qualified" voice choice (selection is by the system quality tier only) |
+
+## NOT_RUN review — pass 1 (macOS arm64, 2026-12-15)
+Status counts before the review: of the 238 requirements, 49 PASS, the rest NOT_RUN or BLOCKED (M00 5 BLOCKED). Each NOT_RUN requirement was compared with the tests that exist; only those whose requirement text and acceptance are both covered were promoted.
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-EXE-002 | REQ-EXE-002 | `cargo test -p jarvis-store --test runs` (stale worker, concurrent workers, heartbeat bounds, revoked principal) | PASS | workers use the store API directly: there is no worker RPC or separate worker process |
+| AT-EXE-003 | REQ-EXE-003 | `cargo test -p jarvis-store --test runs` (crash after effect, effect observed as done), `cargo test -p jarvis-core --test restart` | PASS | provider-side idempotency keys are not exercised against a real provider; only observation-based reconciliation |
+| AT-LIFE-003 | REQ-LIFE-003 | `cargo test -p jarvis-core --test retention` | PASS | purge runs when memory operations run, not on a timer; there is no separate search index to clean (ranking is computed from the table) |
+Reviewed and left NOT_RUN on purpose: EXE-001/004/005/006 (missing states, checkpoints, backoff/deadline, hash fault injection), TOOL-002..005 (no capability tokens, no terminal adapter, no artifact classification), EXS-002/005, INTENT-003/004, PLAN-002..004, RSN-002..004 (no planner/reasoner behaviours beyond the tested libraries), RET-001/003 and LIFE-002/004/005, USR-001..004, CNV-003 (no embedding model, no profile, no restore drill with canary), M08-M11 (not started).

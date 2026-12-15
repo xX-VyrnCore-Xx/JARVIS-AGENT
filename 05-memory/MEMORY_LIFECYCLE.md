@@ -34,7 +34,7 @@ Manage acquisition, consolidation, retention, correction and deletion.
 
 **Acceptance (AT-LIFE-003):** Expiry job removes eligible records and indexes.
 
-**Target:** M05 · **Evidence status:** NOT_RUN
+**Target:** M05 · **Evidence status:** PASS
 
 ### REQ-LIFE-004 — Delete
 
