@@ -11,7 +11,7 @@ Rejected: making the repo public, creating throwaway accounts/orgs to multiply q
 
 | Label set | Host | Purpose | Status |
 |---|---|---|---|
-| `self-hosted, macOS, ARM64` | owner's Mac | Rust/Python/.NET/buf/gitleaks gate + Swift + Xcode (macOS client) | NOT INSTALLED |
+| `self-hosted, macOS, ARM64, jarvis` | owner's Mac (runner v2.339.0, name `jarvis-mac`, dir `~/actions-runner-jarvis`) | Rust/Python/.NET/buf/gitleaks gate + Swift + Xcode (macOS client) | ONLINE 2026-12-15; runs as the owner's own user, started manually (`./run.sh`), not a service — deviates from the dedicated-user rule below |
 | `self-hosted, Windows` | Windows 11 VM (e.g. VMware Fusion ARM or x64 host) | .NET, WinUI 3 / Windows App SDK, DirectX (M03) | NOT AVAILABLE — needs a Windows VM/host |
 
 ## Security rules (runner = remote-code-execution surface on the owner's machine)
@@ -25,3 +25,4 @@ Rejected: making the repo public, creating throwaway accounts/orgs to multiply q
 
 ## Evidence
 * Run 49492963802 (hosted, commit a3834fa) — job `core-and-services (macos-latest)` **succeeded** (`just ci` green on GitHub-hosted macOS). ubuntu/windows/macos-native jobs failed on workflow install bugs, since removed. Windows `just ci` has never passed.
+* Run 49496228669 (self-hosted `jarvis-mac`, commit 310c77d): `macos-gate` (`just ci`) **succeeded**.
