@@ -42,7 +42,7 @@ Specify the authoritative Core lifecycle, command handling and service ports.
 
 **Acceptance (AT-CORE-004):** Killing a run leaves no new dispatched operations and records uncertain effects.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 
 Suggested ports: `CommandHandler.execute(CommandEnvelope) -> CommandResult`; `StateQuery.snapshot(scope, cursor)`; `EventSubscription.resume(cursor)`; `Clock.now()`. Domain errors are typed; no unbounded task spawning.

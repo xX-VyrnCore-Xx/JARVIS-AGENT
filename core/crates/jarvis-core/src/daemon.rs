@@ -107,10 +107,50 @@ impl Daemon {
             expired_claims = rec.expired_claims,
             "recovery complete"
         );
+        // The lease is exclusive, so any attempt still ACTIVE belongs to a previous Core that died
+        // or was killed: revoke it. Effects that were in flight become UNKNOWN, never re-sent blindly.
+        let rc = self.store.reconcile_leases(self.clock.now(), true).await?;
+        info!(
+            expired_attempts = rc.expired_attempts,
+            unknown_effects = rc.unknown_effects,
+            requeued = rc.requeued,
+            "task reconciliation complete"
+        );
         self.transition(RuntimePhase::Ready)?;
         self.set_connectivity(Connectivity::Online);
         info!("core ready");
         Ok(())
+    }
+
+    /// Claims the next task for a worker. Refused (returns `None`) unless the Core is `READY`, so
+    /// suspension, emergency stop, safe mode and shutdown all stop new dispatch (REQ-CORE-004).
+    pub async fn claim_task(
+        &self,
+        worker_id: &str,
+        lease_ttl: time::Duration,
+    ) -> Result<Option<jarvis_store::Claim>, ServeError> {
+        if self.status().phase != RuntimePhase::Ready {
+            self.inc("tasks.dispatch_refused");
+            return Ok(None);
+        }
+        let c = self
+            .store
+            .claim_task(worker_id, lease_ttl, self.clock.now())
+            .await?;
+        if c.is_some() {
+            self.inc("tasks.dispatched");
+        }
+        Ok(c)
+    }
+
+    /// Cancels a run: no further dispatch, leases revoked, uncertain effects recorded.
+    pub async fn cancel_run(
+        &self,
+        run_id: uuid::Uuid,
+    ) -> Result<jarvis_store::CancelReport, ServeError> {
+        let r = self.store.cancel_run(run_id, self.clock.now()).await?;
+        self.inc("runs.cancelled");
+        Ok(r)
     }
 
     /// Requests a lifecycle transition; illegal ones are rejected without changing state.
@@ -269,6 +309,15 @@ impl Daemon {
                     // Lease lost or store unreachable: stop accepting work (fail safe).
                     error!(error = %e, "core lease not renewed; entering SAFE_MODE");
                     let _ = renewer.transition(RuntimePhase::SafeMode);
+                    continue;
+                }
+                // Workers that stopped heartbeating lose their lease; their effects become UNKNOWN.
+                if let Err(e) = renewer
+                    .store
+                    .reconcile_leases(renewer.clock.now(), false)
+                    .await
+                {
+                    warn!(error = %e, "lease reconciliation failed");
                 }
             }
         });
@@ -291,6 +340,10 @@ impl Daemon {
         // Best-effort final transitions; STOPPED is reachable only through SHUTTING_DOWN.
         let _ = self.transition(RuntimePhase::ShuttingDown);
         renew.abort();
+        // Drain: revoke every worker lease before giving up the Core lease (REQ-RUN-004).
+        if let Err(e) = self.store.reconcile_leases(self.clock.now(), true).await {
+            warn!(error = %e, "could not revoke task leases at shutdown");
+        }
         if let Err(e) = self.store.release_core_lease(self.holder).await {
             warn!(error = %e, "could not release the core lease");
         }

@@ -885,3 +885,49 @@ async fn metrics_count_outcomes_without_identifiers() {
     }));
     shutdown(e).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn suspension_and_emergency_stop_stop_new_dispatch_and_cancel_records_uncertainty() {
+    let e = boot(None).await;
+    e.store
+        .register_principal("agent", PrincipalKind::OwnerDevice, now())
+        .await
+        .unwrap();
+    let run = e.store.create_run("agent", now()).await.unwrap();
+    let t1 = e.store.add_task(run, "a", 3, now()).await.unwrap();
+    e.store
+        .add_task(run, "b", 3, now() + time::Duration::seconds(1))
+        .await
+        .unwrap();
+    let ttl = time::Duration::seconds(30);
+
+    let mut k = ControlServiceClient::new(channel(&e.sock).await);
+    k.apply(ctl(ControlAction::Suspend)).await.unwrap();
+    assert!(
+        e.daemon.claim_task("w", ttl).await.unwrap().is_none(),
+        "no dispatch while suspended"
+    );
+    k.apply(ctl(ControlAction::Resume)).await.unwrap();
+
+    let c = e.daemon.claim_task("w", ttl).await.unwrap().unwrap();
+    assert_eq!(c.task_id, t1);
+    e.store
+        .begin_effect(c.attempt_id, c.fencing_token, "call", now())
+        .await
+        .unwrap();
+    // Owner kills the run: the in-flight effect is recorded as uncertain, nothing else dispatches.
+    let rep = e.daemon.cancel_run(run).await.unwrap();
+    assert_eq!((rep.unknown_effect_tasks, rep.cancelled), (1, 1));
+    assert!(e.daemon.claim_task("w", ttl).await.unwrap().is_none());
+    k.apply(ctl(ControlAction::EmergencyStop)).await.unwrap();
+    assert!(e.daemon.claim_task("w", ttl).await.unwrap().is_none());
+    assert_eq!(
+        e.daemon
+            .counters()
+            .get("tasks.dispatch_refused")
+            .copied()
+            .unwrap_or(0),
+        2
+    );
+    shutdown(e).await;
+}

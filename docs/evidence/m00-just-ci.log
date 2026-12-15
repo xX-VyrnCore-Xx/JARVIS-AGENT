@@ -31,13 +31,11 @@ if git rev-parse --verify -q HEAD >/dev/null && git cat-file -e HEAD:contracts/b
 cd core && cargo fmt --all -- --check
 cd core && cargo clippy --workspace --all-targets --locked -- -D warnings
     Checking jarvis-core v0.0.0 (/Users/matts/Documents/JARVIS/core/crates/jarvis-core)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.25s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.21s
 cd core && cargo test --workspace --locked
    Compiling jarvis-store v0.0.0 (/Users/matts/Documents/JARVIS/core/crates/jarvis-store)
-   Compiling jarvis-contracts v0.0.0 (/Users/matts/Documents/JARVIS/core/crates/jarvis-contracts)
-   Compiling jarvis-domain v0.0.0 (/Users/matts/Documents/JARVIS/core/crates/jarvis-domain)
    Compiling jarvis-core v0.0.0 (/Users/matts/Documents/JARVIS/core/crates/jarvis-core)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.12s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.73s
      Running unittests src/lib.rs (target/debug/deps/jarvis_contracts-f63e709a066ab5e6)
 
 running 0 tests
@@ -58,30 +56,31 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
      Running tests/daemon.rs (target/debug/deps/daemon-6b3a1c01f309b8d1)
 
-running 21 tests
-test network_isolation_blocks_egress_and_restore_needs_ready ... ok
+running 22 tests
 test metrics_count_outcomes_without_identifiers ... ok
-test every_decision_is_audited_without_payloads_and_the_chain_verifies ... ok
+test a_gap_in_the_log_is_never_skipped ... ok
+test network_isolation_blocks_egress_and_restore_needs_ready ... ok
 test health_reports_real_state_and_degrades_with_the_database ... ok
+test every_decision_is_audited_without_payloads_and_the_chain_verifies ... ok
 test emergency_stop_works_with_the_database_down ... ok
 test allowed_command_applies_once_replays_and_revocation_takes_effect_immediately ... ok
-test a_gap_in_the_log_is_never_skipped ... ok
-test graceful_shutdown_is_not_blocked_by_open_streams ... ok
 test expired_or_impossible_cursors_trigger_resync ... ok
-test only_ready_phase_accepts_work_and_invalid_envelopes_are_typed_errors ... ok
-test peer_with_a_foreign_uid_is_unauthenticated ... ok
-test second_core_on_the_same_database_is_refused_until_the_first_releases ... ok
-test socket_is_owner_only_and_removed_on_shutdown ... ok
+test graceful_shutdown_is_not_blocked_by_open_streams ... ok
 test controls_reject_foreign_peers_and_unspecified_actions ... ok
-test policy_unavailable_fails_closed ... ok
 test revoke_control_takes_effect_on_the_next_command_and_is_audited ... ok
+test peer_with_a_foreign_uid_is_unauthenticated ... ok
+test socket_is_owner_only_and_removed_on_shutdown ... ok
+test only_ready_phase_accepts_work_and_invalid_envelopes_are_typed_errors ... ok
+test second_core_on_the_same_database_is_refused_until_the_first_releases ... ok
+test policy_unavailable_fails_closed ... ok
 test stream_requires_authorization_and_leaks_no_events ... ok
 test unknown_or_unauthorized_principals_are_denied_before_any_side_effect ... ok
+test suspension_and_emergency_stop_stop_new_dispatch_and_cancel_records_uncertainty ... ok
 test stream_replays_tails_live_and_resumes_from_a_cursor ... ok
-test suspend_and_safe_mode_stop_work_and_resume_restores_it ... ok
 test slow_consumer_does_not_block_writers_and_loses_nothing ... ok
+test suspend_and_safe_mode_stop_work_and_resume_restores_it ... ok
 
-test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.05s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.17s
 
      Running tests/remote.rs (target/debug/deps/remote-8f4e634a02123783)
 
@@ -94,24 +93,26 @@ test a_pairing_code_cannot_be_replayed_by_another_device_or_reused ... ok
 test pairing_attempts_are_throttled_per_certificate ... ok
 test revocation_closes_a_remote_stream_within_the_enforcement_interval ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.06s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.01s
 
      Running tests/restart.rs (target/debug/deps/restart-0570d774cb96c145)
 
-running 2 tests
-keyring written to /tmp/jpgWesNpL/keys (mode 0600); back it up separately
-keyring written to /tmp/jpgc9RNkJ/keys (mode 0600); back it up separately
+running 3 tests
+keyring written to /tmp/jpgsq2JZI/keys (mode 0600); back it up separately
+keyring written to /tmp/jpgokq6JK/keys (mode 0600); back it up separately
+keyring written to /tmp/jpg4JdyxJ/keys (mode 0600); back it up separately
 test canary_payload_never_reaches_logs_or_storage_but_authorized_readers_get_it ... ok
+test sigkill_with_an_effect_in_flight_is_reconciled_without_a_repeat ... ok
 test core_survives_sigkill_restart_and_stays_default_deny ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.44s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.37s
 
      Running unittests src/lib.rs (target/debug/deps/jarvis_crypto-e2230e92f3f5d9cf)
 
 running 7 tests
 test tests::purposes_use_independent_keys ... ok
-test tests::wrong_key_purpose_or_context_fail_identically ... ok
 test tests::round_trip_and_nonce_uniqueness ... ok
+test tests::wrong_key_purpose_or_context_fail_identically ... ok
 test tests::rotation_keeps_old_data_readable_until_rewrapped ... ok
 test keyring::tests::corrupt_files_are_rejected_and_active_key_cannot_be_retired ... ok
 test tests::every_single_byte_flip_fails_authentication ... ok
@@ -122,13 +123,13 @@ test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running unittests src/lib.rs (target/debug/deps/jarvis_domain-169148b68cbbdc10)
 
 running 7 tests
-test policy::tests::default_is_deny ... ok
 test policy::tests::allow_requires_active_principal ... ok
 test policy::tests::deny_overrides_allow_in_any_order ... ok
+test policy::tests::default_is_deny ... ok
 test policy::tests::only_allow_is_allowed ... ok
-test runtime::tests::active_offline_work_is_representable_and_only_ready_accepts_work ... ok
-test runtime::tests::every_pair_matches_table_and_invalid_leaves_state_unchanged ... ok
 test runtime::tests::stopped_is_terminal_and_shutdown_only_reaches_stopped ... ok
+test runtime::tests::every_pair_matches_table_and_invalid_leaves_state_unchanged ... ok
+test runtime::tests::active_offline_work_is_representable_and_only_ready_accepts_work ... ok
 
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -136,8 +137,8 @@ test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 3 tests
 test aggregate_id_must_be_uuid_when_present ... ok
-test event_cases ... ok
 test command_cases ... ok
+test event_cases ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -147,38 +148,53 @@ running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
+     Running tests/runs.rs (target/debug/deps/runs-63b196656ca80f92)
+
+running 9 tests
+test an_effect_observed_as_done_is_skipped_on_the_next_attempt ... ok
+test a_revoked_principal_cannot_obtain_new_execution_leases ... ok
+test concurrent_workers_never_share_a_task_and_tokens_are_unique ... ok
+test permanent_failure_does_not_retry_and_transient_failure_stops_at_the_cap ... ok
+test success_requires_confirmed_effects_and_failure_with_an_effect_in_flight_is_unknown ... ok
+test a_stale_worker_cannot_commit_after_its_lease_expired_and_the_task_was_reassigned ... ok
+test forced_shutdown_reconciliation_revokes_every_active_lease ... ok
+test killing_a_run_stops_dispatch_and_records_uncertain_effects ... ok
+test a_crash_after_the_effect_was_sent_is_never_blindly_repeated ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.16s
+
      Running tests/store.rs (target/debug/deps/store-05fc69e46719d18e)
 
 running 27 tests
-test audit_log_is_append_only_for_ordinary_sql ... ok
-test authorization_is_default_deny_with_revocation_and_deny_override ... ok
-test audit_chain_verifies_and_policy_changes_are_audited ... ok
-test authorize_errors_when_policy_store_is_down ... ok
-test command_id_reuse_with_different_content_conflicts ... ok
-test concurrent_audit_appends_keep_a_valid_chain ... ok
+test concurrent_distinct_commands_serialize_into_gapless_sequence ... ok
 test concurrent_duplicates_apply_exactly_once ... ok
 test apply_then_replay_returns_recorded_outcome ... ok
+test authorization_is_default_deny_with_revocation_and_deny_override ... ok
+test audit_log_is_append_only_for_ordinary_sql ... ok
+test authorize_errors_when_policy_store_is_down ... ok
+test command_id_reuse_with_different_content_conflicts ... ok
+test audit_chain_verifies_and_policy_changes_are_audited ... ok
 test concurrent_claimers_never_share_a_live_claim ... ok
-test concurrent_distinct_commands_serialize_into_gapless_sequence ... ok
+test concurrent_audit_appends_keep_a_valid_chain ... ok
 test core_lease_is_exclusive_fenced_and_expires ... ok
-test global_cursor_is_gapless_and_unaffected_by_rollbacks_and_rejections ... ok
-test plaintext_tcp_is_refused ... ok
 test migrations_are_idempotent_and_tamper_evident ... ok
-test pairing_code_is_single_use_expiring_and_grants_nothing ... ok
-test key_rotation_keeps_history_readable_and_new_writes_use_the_new_key ... ok
+test plaintext_tcp_is_refused ... ok
 test invalid_envelope_has_no_side_effects ... ok
 test outbox_is_at_least_once_redelivers_after_expired_claim_and_inbox_deduplicates ... ok
+test key_rotation_keeps_history_readable_and_new_writes_use_the_new_key ... ok
+test pairing_code_is_single_use_expiring_and_grants_nothing ... ok
 test database_roles_enforce_write_ownership ... ok
+test global_cursor_is_gapless_and_unaffected_by_rollbacks_and_rejections ... ok
 test payloads_are_encrypted_at_rest_and_decrypted_on_read ... ok
 test crash_mid_flight_loses_no_acknowledged_event ... ok
 test ping_fails_when_database_is_down ... ok
 test recovery_reports_what_the_outbox_still_owes ... ok
 test schema_enforces_unique_aggregate_sequence ... ok
-test stale_revision_is_conflict_recorded_and_replayable ... ok
 test tampered_swapped_or_wrong_key_ciphertext_is_rejected ... ok
+test stale_revision_is_conflict_recorded_and_replayable ... ok
 test superuser_tampering_is_detected_by_chain_and_by_anchor ... ok
 
-test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.80s
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.98s
 
      Running unittests src/lib.rs (target/debug/deps/jarvis_testkit-cbc989c9633abe9c)
 
@@ -223,7 +239,7 @@ running 0 tests
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
 cd services && uv sync --all-packages --frozen && uv run --all-packages python ../scripts/gen_contracts_py.py
-Checked 11 packages in 2ms
+Checked 11 packages in 1ms
 generated 3 proto files into services/jarvis-contracts-py/src/jarvis_contracts/gen
 cd services && uv run --all-packages ruff check . ../scripts
 All checks passed!
@@ -231,10 +247,10 @@ cd services && uv run --all-packages ruff format --check . ../scripts
 6 files already formatted
 cd services && uv run --all-packages pytest -q
 ......................                                                   [100%]
-22 passed in 0.06s
+22 passed in 0.05s
 cd apps/windows/tests/Jarvis.Contracts.Tests && dotnet test --property:RestoreLockedMode=true
   Individuazione dei progetti da ripristinare...
-  /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/Jarvis.Contracts.Tests.csproj ripristinato (in 1,1 sec).
+  /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/Jarvis.Contracts.Tests.csproj ripristinato (in 90 ms).
   Jarvis.Contracts.Tests -> /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/bin/Debug/net10.0/Jarvis.Contracts.Tests.dll
 Esecuzione dei test per /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/bin/Debug/net10.0/Jarvis.Contracts.Tests.dll (.NETCoreApp,Version=v10.0)
 Un totale di 1 file di test corrisponde al criterio specificato.
@@ -251,15 +267,15 @@ No known vulnerabilities found
 ok: no known vulnerabilities (Rust, Python, .NET)
 bash scripts/test_secret_scan.sh
 ok: scanner detects planted canary
-11:58AM INF scanned ~598501 bytes (598.50 KB) in 38.1ms
-11:58AM INF no leaks found
+12:06PM INF scanned ~652353 bytes (652.35 KB) in 37.4ms
+12:06PM INF no leaks found
 ok: repository working tree is clean
 cd apps/macos/JarvisContracts && swift test
 Building for debugging...
 [1 / 5]
-Build complete! (0,29 s)
-Test Suite 'All tests' started at 2026-12-15 11:58:18.461.
-Test Suite 'All tests' passed at 2026-12-15 11:58:18.462.
+Build complete! (0,33 s)
+Test Suite 'All tests' started at 2026-12-15 12:06:34.721.
+Test Suite 'All tests' passed at 2026-12-15 12:06:34.721.
 	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
 ◇ Test run started.
 ↳ Testing Library Version: 2503

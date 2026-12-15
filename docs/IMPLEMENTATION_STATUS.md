@@ -84,6 +84,16 @@ Honest gaps: the daemon itself still connects as the schema owner, so the roles 
 
 Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the data it protects unless the owner places it elsewhere), automatic re-wrap job and key-rotation command, encryption of other columns (event_type, ids, ledger, audit are plaintext metadata), encrypted backups and restore (REQ-PRV-004), scoped connector secret handles, egress classification (PRV-003), export/delete/retention controls (PRV-005), vault. REQ-PRV-002..005 stay NOT_RUN.
 
+## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
+
+* Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.
+* Effects are journaled as INTENT before they happen. An attempt that ends, expires, is cancelled or dies with an effect in flight turns it into UNKNOWN and the task into UNKNOWN_EFFECT; nothing is dispatched or re-sent until `resolve_effect` records what observation showed (CONFIRMED → skipped later, ABSENT → may retry). Success needs every effect confirmed; permanent failures do not retry; transient ones stop at `max_attempts`.
+* Daemon: `claim_task` only dispatches while the Core is READY (suspend, emergency stop, safe mode, shutdown stop dispatch); `cancel_run`; at start and on every lease-renewal tick expired leases are reconciled, at start and graceful shutdown all leases are revoked. Verified with a real SIGKILL of the binary with an effect in flight.
+* A real bug was caught by the tests and fixed: a self-referencing subquery in reconciliation marked unrelated tasks UNKNOWN_EFFECT.
+* REQ-CORE-004, REQ-RUN-004, REQ-IAM-002 PASS (14 of 54 M01 requirements PASS).
+
+Not done: no worker protocol/RPC (workers use the store API directly; `ClaimTask/Heartbeat/ReportAttempt/CancelTask` are not in the proto), no worker process was killed (ARC-005 stays NOT_RUN), no checkpoints/output hashes/backoff timers (EXE-004/005/006, M04), RETRY_WAIT has no delay, cancel/unknown effects emit no outbox events or stream notifications, Core still connects as schema owner rather than the `jarvis_core_writer` role.
+
 ## M01 slice 9 — remote pairing (on `main`)
 
 * Opt-in remote listener (`--remote-listen ip:port --identity-dir dir`; `jarvis-core init-identity <dir>` prints the Core fingerprint to give the device out of band): TCP + TLS 1.3 only, ALPN h2, mutual authentication by pinned SHA-256 certificate fingerprints (device pins the Core; Core binds the device). Wildcard addresses refused, handshakes bounded (64) with a 5 s deadline. Only CoreService, EventService and PairingService are mounted remotely; Control and Health stay on the Unix socket.

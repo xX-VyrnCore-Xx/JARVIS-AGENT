@@ -59,3 +59,11 @@ Raw output of the local gate: `m00-just-ci.log` (exit status 0 on the last line)
 | AT-CTX-002 | REQ-CTX-002 | same (unpaired device refused by every service; paired device default-deny until granted; forged principal refused) | PASS | |
 | AT-DEP-002 | REQ-DEP-002 | same (unpaired client cannot call anything; wildcard bind refused; no listener unless `--remote-listen`; paired client revokes itself) | PASS | loopback only; not exercised across a real LAN/VPN; Control and Health are local-only by design |
 | AT-IAM-005 (observed) | REQ-IAM-005 | same (revoked principal's open stream ends within 4 s) | NOT_RUN as requirement | interval is a fixed 1 s poll, not configurable; no inactivity expiry; no OS secure storage for session material |
+
+## M01 slice 10 — tasks, runs, kill and reconciliation (real PostgreSQL 17.12, real binary, macOS arm64 only)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-CORE-004 | REQ-CORE-004 | `cargo test -p jarvis-store --test runs` (killing_a_run...), `cargo test -p jarvis-core --test daemon suspension...` | PASS | cancellation is a store/daemon operation; no worker process receives a cancel signal yet (workers learn at heartbeat/commit as `lease.stale`); no child-task tree beyond run→task |
+| AT-RUN-004 | REQ-RUN-004 | `cargo test -p jarvis-core --test restart sigkill_with_an_effect_in_flight...` (real binary, SIGKILL, restart) | PASS | graceful drain revokes leases but there is no configurable force-termination deadline or checkpoint API; audit flush is implicit in transactions |
+| AT-IAM-002 | REQ-IAM-002 | `cargo test -p jarvis-store --test runs a_revoked_principal...` | PASS | acceptance only: there are no short-lived credentials to issue or rotate yet |
+| AT-ARC-005 (observed) | REQ-ARC-005 | `runs` tests: stale worker refused, no blind repeat of an in-flight effect | NOT_RUN as requirement | no separate worker process was killed; bounded queues, health checks and degraded states for workers are not implemented |

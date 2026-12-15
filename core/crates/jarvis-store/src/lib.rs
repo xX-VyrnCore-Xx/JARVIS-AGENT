@@ -8,12 +8,16 @@ mod audit;
 mod delivery;
 mod execute;
 mod migrate;
+mod runs;
 mod security;
 mod stream;
 
 pub use audit::{Anchor, AuditEvent, AuditReport};
 pub use delivery::{OutboxItem, RecoveryReport};
 pub use execute::{CommandOutcome, Executed};
+pub use runs::{
+    AttemptOutcome, CancelReport, Claim, EffectGate, Observation, ReconcileReport, TaskInfo,
+};
 pub use security::PrincipalKind;
 pub use stream::{StreamBounds, StreamEvent};
 

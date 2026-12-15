@@ -42,7 +42,7 @@ Specify daemon operation, health, recovery and shutdown.
 
 **Acceptance (AT-RUN-004):** Restart after forced termination reconciles unfinished tasks.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 
 ## Design traceability

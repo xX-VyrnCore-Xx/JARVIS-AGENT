@@ -336,3 +336,98 @@ async fn canary_payload_never_reaches_logs_or_storage_but_authorized_readers_get
         assert!(!has(&bytes), "canary found in {}", f.display());
     }
 }
+
+/// REQ-RUN-004 / REQ-ARC-005 / REQ-CORE-004: the real Core is SIGKILLed while a worker holds a
+/// lease with an external effect in flight. After restart the unfinished task is reconciled, the
+/// effect is recorded as UNKNOWN and nothing is dispatched or repeated until it is resolved.
+#[tokio::test(flavor = "multi_thread")]
+async fn sigkill_with_an_effect_in_flight_is_reconciled_without_a_repeat() {
+    let cl = Cluster::start();
+    let sock = cl.dir().join("core.sock");
+    let keys = cl.dir().join("keys");
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+            .arg("init-keys")
+            .arg(&keys)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    store.migrate().await.unwrap();
+    let t = OffsetDateTime::now_utc();
+    store
+        .register_principal("dev1", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    let run = store.create_run("dev1", t).await.unwrap();
+    let in_flight = store.add_task(run, "send", 3, t).await.unwrap();
+    let idle = store
+        .add_task(run, "other", 3, t + time::Duration::seconds(1))
+        .await
+        .unwrap();
+
+    let mut core = spawn_core(&cl, &sock, &keys);
+    let _ = connect(&sock, Duration::from_secs(20)).await;
+    // A worker with a long lease claims both tasks and starts an effect on the first.
+    let ttl = time::Duration::minutes(10);
+    let a = store
+        .claim_task("w1", ttl, OffsetDateTime::now_utc())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(a.task_id, in_flight);
+    store
+        .begin_effect(
+            a.attempt_id,
+            a.fencing_token,
+            "mail-1",
+            OffsetDateTime::now_utc(),
+        )
+        .await
+        .unwrap();
+    let b = store
+        .claim_task("w1", ttl, OffsetDateTime::now_utc())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(b.task_id, idle);
+
+    core.kill().unwrap();
+    core.wait().unwrap();
+    // Leases are still nominally valid: only the restart reconciliation can revoke them.
+    let mut core = spawn_core(&cl, &sock, &keys);
+    let _ = connect(&sock, Duration::from_secs(30)).await;
+
+    let st = |id| {
+        let s = store.clone();
+        async move { s.task_info(id).await.unwrap().unwrap().state }
+    };
+    assert_eq!(st(in_flight).await, "UNKNOWN_EFFECT");
+    assert_eq!(st(idle).await, "RETRY_WAIT");
+    assert_eq!(
+        store.unknown_effects().await.unwrap(),
+        vec![(in_flight, "mail-1".to_owned())]
+    );
+    // The killed worker's token is dead; the safe task is dispatchable, the uncertain one is not.
+    let now = OffsetDateTime::now_utc();
+    assert!(
+        store
+            .heartbeat(a.attempt_id, a.fencing_token, ttl, now)
+            .await
+            .is_err()
+    );
+    let c = store.claim_task("w2", ttl, now).await.unwrap().unwrap();
+    assert_eq!(c.task_id, idle);
+    assert!(store.claim_task("w2", ttl, now).await.unwrap().is_none());
+    assert_eq!(
+        scalar(
+            &cl,
+            "select count(*) from execution.effect where state = 'UNKNOWN'"
+        )
+        .await,
+        1
+    );
+    core.kill().unwrap();
+    core.wait().unwrap();
+}

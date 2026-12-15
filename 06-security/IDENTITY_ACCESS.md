@@ -26,7 +26,7 @@ Manage owner, device, service and agent identities and granular permissions.
 
 **Acceptance (AT-IAM-002):** Revoked principal cannot obtain new execution leases.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-IAM-003 — Policy
 
