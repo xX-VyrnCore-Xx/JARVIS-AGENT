@@ -1,0 +1,488 @@
+//! M04 acceptance: an authorized file workflow with diff, approval and postcondition, through the
+//! real `jarvis-core` binary, real gRPC and real PostgreSQL (REQ-TOOL-001..003, REQ-TOOL-005,
+//! REQ-EXE-001, REQ-EXE-003, REQ-EXE-006). Negative paths are first-class.
+#![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use hyper_util::rt::TokioIo;
+use jarvis_contracts::v1::{
+    ApproveRequest, ExecuteRequest, ProposeRequest, ReadyRequest, ToolArg,
+    health_service_client::HealthServiceClient, tool_service_client::ToolServiceClient,
+};
+use jarvis_domain::Effect;
+use jarvis_domain::tool::sha256_hex;
+use jarvis_store::{NewRun, PrincipalKind, Store};
+use jarvis_testkit::Cluster;
+use time::OffsetDateTime;
+use tokio::net::UnixStream;
+use tonic::Code;
+use tonic::transport::{Channel, Endpoint};
+use tower::service_fn;
+
+fn spawn_core(cl: &Cluster, sock: &Path, keys: &Path, ws: &Path) -> Child {
+    Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+        .arg("--socket")
+        .arg(sock)
+        .arg("--pg-socket-dir")
+        .arg(cl.dir())
+        .args(["--pg-user", "jarvis", "--lease-ttl-secs", "3"])
+        .arg("--key-file")
+        .arg(keys)
+        .arg("--workspace-root")
+        .arg(ws)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap()
+}
+
+async fn connect(sock: &Path) -> Channel {
+    let start = Instant::now();
+    loop {
+        let p = sock.to_path_buf();
+        let attempt = Endpoint::try_from("http://[::]:50051")
+            .unwrap()
+            .connect_with_connector(service_fn(move |_| {
+                let p = p.clone();
+                async move { Ok::<_, std::io::Error>(TokioIo::new(UnixStream::connect(p).await?)) }
+            }))
+            .await;
+        if let Ok(ch) = attempt
+            && HealthServiceClient::new(ch.clone())
+                .ready(ReadyRequest {})
+                .await
+                .is_ok_and(|r| r.into_inner().ready)
+        {
+            return ch;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(25),
+            "Core did not become ready"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+fn args(v: &[(&str, &str)]) -> Vec<ToolArg> {
+    v.iter()
+        .map(|(n, x)| ToolArg {
+            name: (*n).into(),
+            value: (*x).into(),
+        })
+        .collect()
+}
+
+fn propose(p: &str, tool: &str, v: &[(&str, &str)]) -> ProposeRequest {
+    ProposeRequest {
+        principal_id: p.into(),
+        tool: tool.into(),
+        args: args(v),
+    }
+}
+
+fn exec(p: &str, run: &str, id: &str, nonce: &str) -> ExecuteRequest {
+    ExecuteRequest {
+        principal_id: p.into(),
+        run_id: run.into(),
+        approval_id: id.into(),
+        nonce: nonce.into(),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn authorized_file_workflow_with_diff_approval_and_postcondition() {
+    let cl = Cluster::start();
+    let sock = cl.dir().join("core.sock");
+    let keys = cl.dir().join("keys");
+    let ws = cl.dir().join("ws");
+    let outside = cl.dir().join("outside");
+    std::fs::create_dir_all(ws.join("notes")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("secret.txt"), "outside").unwrap();
+    std::os::unix::fs::symlink(&outside, ws.join("link")).unwrap();
+    std::fs::write(ws.join("notes/todo.txt"), "milk\neggs\n").unwrap();
+    std::fs::write(
+        ws.join("creds.env"),
+        "user=bob\npassword = hunter2\nnote=ok\n",
+    )
+    .unwrap();
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+            .arg("init-keys")
+            .arg(&keys)
+            .status()
+            .unwrap()
+            .success()
+    );
+
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    store.migrate().await.unwrap();
+    let t = OffsetDateTime::now_utc();
+    for p in ["owner", "other"] {
+        store
+            .register_principal(p, PrincipalKind::OwnerDevice, t)
+            .await
+            .unwrap();
+    }
+    for a in [
+        "tool.fs.list",
+        "tool.fs.read",
+        "tool.fs.write",
+        "tool.approve",
+        "tool.cancel",
+        "tool.runs.read",
+    ] {
+        store.add_rule("owner", a, Effect::Allow, t).await.unwrap();
+    }
+
+    // Crash reconciliation: runs left in RUNNING are settled by observation before serving.
+    let applied = std::fs::write(ws.join("applied.txt"), "approved content\n");
+    applied.unwrap();
+    let mk = |target: &str, content: &str| NewRun {
+        principal: "owner",
+        tool: "fs.write",
+        target: Box::leak(target.to_owned().into_boxed_str()),
+        params_digest: [7; 32],
+        risk: "medium",
+        expect_sha256: Some(Box::leak(sha256_hex(content.as_bytes()).into_boxed_str())),
+        state: "READY",
+    };
+    let done = store
+        .create_tool_run(&mk("applied.txt", "approved content\n"), t)
+        .await
+        .unwrap();
+    let lost = store
+        .create_tool_run(&mk("never.txt", "never written\n"), t)
+        .await
+        .unwrap();
+    for r in [done, lost] {
+        store
+            .transition_tool_run(r, "READY", "RUNNING", None, None, t)
+            .await
+            .unwrap();
+    }
+
+    let mut core = spawn_core(&cl, &sock, &keys, &ws);
+    let mut tools = ToolServiceClient::new(connect(&sock).await);
+    assert_eq!(
+        store.get_tool_run(done).await.unwrap().unwrap().state,
+        "SUCCEEDED",
+        "effect observed after the crash"
+    );
+    assert_eq!(
+        store.get_tool_run(lost).await.unwrap().unwrap().state,
+        "FAILED",
+        "effect never happened"
+    );
+
+    // Read tools: no approval, redacted output, listing.
+    let p = tools
+        .propose(propose("owner", "fs.list", &[("path", "notes")]))
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(!p.requires_approval && p.state == "READY" && p.risk == "low");
+    let l = tools
+        .execute(exec("owner", &p.run_id, "", ""))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        (l.state.as_str(), l.output.as_str()),
+        ("SUCCEEDED", "todo.txt")
+    );
+    let p = tools
+        .propose(propose("owner", "fs.read", &[("path", "creds.env")]))
+        .await
+        .unwrap()
+        .into_inner();
+    let r = tools
+        .execute(exec("owner", &p.run_id, "", ""))
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(
+        r.output_redacted && r.output.contains("user=bob") && !r.output.contains("hunter2"),
+        "{}",
+        r.output
+    );
+
+    // A huge file cannot exhaust the Core: the read is bounded and flagged as partial.
+    std::fs::write(ws.join("big.bin"), vec![b'a'; 6 * 1024 * 1024]).unwrap();
+    let p = tools
+        .propose(propose("owner", "fs.read", &[("path", "big.bin")]))
+        .await
+        .unwrap()
+        .into_inner();
+    let big = tools
+        .execute(exec("owner", &p.run_id, "", ""))
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(
+        big.output_truncated && big.output.len() <= 64 * 1024,
+        "{}",
+        big.output.len()
+    );
+    let w = tools
+        .propose(propose(
+            "owner",
+            "fs.write",
+            &[
+                ("path", "big.bin"),
+                ("content", "x"),
+                ("expected", "absent"),
+            ],
+        ))
+        .await;
+    assert!(
+        w.is_err(),
+        "a file over the size limit is not diffed or replaced"
+    );
+
+    // Authorization and confinement are enforced before anything runs.
+    assert_eq!(
+        tools
+            .propose(propose("other", "fs.read", &[("path", "notes/todo.txt")]))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied
+    );
+    for bad in [
+        "../outside/secret.txt",
+        "/etc/passwd",
+        "link/secret.txt",
+        "notes/../../outside/secret.txt",
+    ] {
+        let e = tools
+            .propose(propose("owner", "fs.read", &[("path", bad)]))
+            .await;
+        let code = e.unwrap_err().code();
+        assert!(
+            matches!(
+                code,
+                Code::InvalidArgument | Code::PermissionDenied | Code::NotFound
+            ),
+            "{bad}: {code:?}"
+        );
+    }
+    assert_eq!(
+        tools
+            .propose(propose(
+                "owner",
+                "fs.read",
+                &[("path", "notes/todo.txt"), ("mode", "x")]
+            ))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::InvalidArgument
+    );
+    assert_eq!(
+        tools
+            .propose(propose("owner", "rm.rf", &[("path", "x")]))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::InvalidArgument
+    );
+
+    // The write workflow: diff -> no approval = refused -> approval -> apply -> postcondition.
+    let old_hash = sha256_hex(b"milk\neggs\n");
+    let write = [
+        ("path", "notes/todo.txt"),
+        ("content", "milk\nbread\neggs\n"),
+        ("expected", old_hash.as_str()),
+    ];
+    let p = tools
+        .propose(propose("owner", "fs.write", &write))
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(p.requires_approval && p.state == "WAITING_APPROVAL");
+    assert_eq!(
+        p.diff, " milk\n+bread\n eggs\n",
+        "dry-run shows exactly the change"
+    );
+    assert_eq!(
+        std::fs::read_to_string(ws.join("notes/todo.txt")).unwrap(),
+        "milk\neggs\n",
+        "propose changes nothing"
+    );
+    assert_eq!(
+        tools
+            .execute(exec("owner", &p.run_id, "", ""))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied
+    );
+    assert_eq!(
+        std::fs::read_to_string(ws.join("notes/todo.txt")).unwrap(),
+        "milk\neggs\n"
+    );
+    let a = tools
+        .approve(ApproveRequest {
+            principal_id: "owner".into(),
+            run_id: p.run_id.clone(),
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    // A guessed nonce, or another run's approval, never works.
+    assert_eq!(
+        tools
+            .execute(exec("owner", &p.run_id, &a.approval_id, "wrong"))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied
+    );
+    let p2 = tools
+        .propose(propose(
+            "owner",
+            "fs.write",
+            &[
+                ("path", "notes/new.txt"),
+                ("content", "hello\n"),
+                ("expected", "absent"),
+            ],
+        ))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        tools
+            .execute(exec("owner", &p2.run_id, &a.approval_id, &a.nonce))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied,
+        "approval is bound to its own arguments"
+    );
+    let ok = tools
+        .execute(exec("owner", &p.run_id, &a.approval_id, &a.nonce))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(ok.state, "SUCCEEDED");
+    assert!(ok.postcondition_checked && ok.postcondition_ok);
+    assert_eq!(
+        std::fs::read_to_string(ws.join("notes/todo.txt")).unwrap(),
+        "milk\nbread\neggs\n"
+    );
+    assert_eq!(ok.result_sha256, sha256_hex(b"milk\nbread\neggs\n"));
+    assert!(
+        std::fs::read_dir(ws.join("notes")).unwrap().all(|e| !e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".jarvis-tmp")),
+        "no temp file left"
+    );
+    // Replay of the same approval executes nothing.
+    let replay = tools
+        .execute(exec("owner", &p.run_id, &a.approval_id, &a.nonce))
+        .await
+        .unwrap_err()
+        .code();
+    assert!(
+        matches!(replay, Code::NotFound | Code::FailedPrecondition),
+        "{replay:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(ws.join("notes/todo.txt")).unwrap(),
+        "milk\nbread\neggs\n",
+        "replay executes nothing"
+    );
+
+    // A file that changed between proposal and execution is not overwritten (stale precondition).
+    let cur = sha256_hex(b"milk\nbread\neggs\n");
+    let p3 = tools
+        .propose(propose(
+            "owner",
+            "fs.write",
+            &[
+                ("path", "notes/todo.txt"),
+                ("content", "replaced\n"),
+                ("expected", cur.as_str()),
+            ],
+        ))
+        .await
+        .unwrap()
+        .into_inner();
+    let a3 = tools
+        .approve(ApproveRequest {
+            principal_id: "owner".into(),
+            run_id: p3.run_id.clone(),
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    std::fs::write(ws.join("notes/todo.txt"), "edited by someone else\n").unwrap();
+    let stale = tools
+        .execute(exec("owner", &p3.run_id, &a3.approval_id, &a3.nonce))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(stale.state, "FAILED");
+    assert!(
+        stale.detail.starts_with("precondition_failed"),
+        "{}",
+        stale.detail
+    );
+    assert_eq!(
+        std::fs::read_to_string(ws.join("notes/todo.txt")).unwrap(),
+        "edited by someone else\n"
+    );
+    // A proposal against a stale view is refused up front.
+    assert_eq!(
+        tools
+            .propose(propose(
+                "owner",
+                "fs.write",
+                &[
+                    ("path", "notes/todo.txt"),
+                    ("content", "x\n"),
+                    ("expected", cur.as_str())
+                ]
+            ))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::FailedPrecondition
+    );
+
+    // A cancelled run cannot be executed; the pending proposal p2 can be cancelled.
+    tools
+        .cancel(jarvis_contracts::v1::CancelRunRequest {
+            principal_id: "owner".into(),
+            run_id: p2.run_id.clone(),
+        })
+        .await
+        .unwrap();
+    assert!(!ws.join("notes/new.txt").exists());
+
+    // The history is durable and the audit chain stays intact.
+    let runs = tools
+        .list_runs(jarvis_contracts::v1::ListRunsRequest {
+            principal_id: "owner".into(),
+            limit: 50,
+        })
+        .await
+        .unwrap()
+        .into_inner()
+        .runs;
+    assert!(
+        runs.iter()
+            .any(|r| r.state == "SUCCEEDED" && r.tool == "fs.write")
+            && runs.iter().any(|r| r.state == "CANCELLED")
+    );
+    assert!(store.verify_audit(None).await.is_ok());
+    core.kill().unwrap();
+    core.wait().unwrap();
+}

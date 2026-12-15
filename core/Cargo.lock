@@ -750,6 +750,7 @@ dependencies = [
  "jarvis-contracts",
  "prost-types",
  "serde_json",
+ "sha2",
  "thiserror",
  "time",
  "uuid",

@@ -71,3 +71,8 @@ not exist, or a migration is not mentioned (REQ-SEC-005, AT-SEC-005).
 - Threat delta: conversations now hold user content centrally; a second principal could read or write another's thread, a retrying client could duplicate a consequential command, and a vague destructive follow-up ("delete it") could be resolved to the wrong file.
 - Negative test: `core/crates/jarvis-core/tests/conversation.rs::two_clients_share_one_ordered_ledger_across_a_core_restart_without_duplicates`
 - Negative test: `core/crates/jarvis-eval/tests/gate.rs::the_release_gate_fails_when_a_critical_security_case_regresses`
+
+### Slice 25 — typed file tools and durable tool runs (migration 0017)
+- Threat delta: the Core can now read and change files on the owner's machine. Risks: path traversal and symlink escape out of the workspace, a write applied without the owner having seen the exact change, an approval reused or moved to other arguments, a stale write overwriting a file that changed meanwhile, secrets leaking through tool output, oversized files exhausting memory, and a crash leaving an unknown effect.
+- Negative test: `core/crates/jarvis-core/tests/tools.rs::authorized_file_workflow_with_diff_approval_and_postcondition`
+- Negative test: `core/crates/jarvis-core/tests/cognition.rs::a_model_generated_tool_request_cannot_bypass_policy_or_execute_directly`

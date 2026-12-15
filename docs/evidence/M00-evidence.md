@@ -181,3 +181,9 @@ The provider side in these tests is a real TCP server speaking the OpenAI-compat
 |---|---|---|---|---|
 | live owner chat | REQ-CNV-001 | `JARVIS_DEV_NIM=1 scripts/dev_core.sh start`; `JARVIS_CORE_SOCKET=~/.jarvis/run/core.sock cargo test -p jarvis-core --test live_chat -- --ignored` | NOT_RUN | passed once: path=model, status=final, provider nim, answer "4", overview requests_total +1, in_flight 0; ignored test needs a running dev Core and the owner's NIM key, so it is not part of `just ci` |
 | native chat view | REQ-UX-004 | app built; Core and ClientKit tests pass | NOT_RUN | the SwiftUI chat view compiles and the Core path it uses is verified, but the view itself was NOT exercised on screen: computer-use was unavailable over Remote Control and the display capture came back black |
+
+## M04 slice 25 — typed file tools, approvals, durable runs (macOS arm64, 2026-12-15)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-TOOL-001 | REQ-TOOL-001 | `cargo test -p jarvis-domain tool`; `cargo test -p jarvis-core --test tools` | PASS | manifests exist for fs.list, fs.read, fs.write; unknown tool, unknown/duplicate/oversized/NUL arguments and missing fields fail at Propose, before any run exists |
+| file workflow | REQ-TOOL-002, REQ-TOOL-003, REQ-TOOL-005, REQ-EXE-001, REQ-EXE-003, REQ-EXE-006 | `cargo test -p jarvis-core --test tools` | NOT_RUN | diff, approval bound to the exact arguments (wrong nonce, other run's approval, replay refused), atomic write, read-back postcondition, stale-precondition refusal, traversal and symlink refusal, redaction, bounded reads, crash reconciliation: verified; NOT done: capability-token issuance (TOOL-002), terminal/browser/computer-use adapters (TOOL-003), artifact classification (TOOL-005), the full state set PENDING/LEASED/RETRY_WAIT (EXE-001), a fault-injected wrong-hash case (EXE-006) |

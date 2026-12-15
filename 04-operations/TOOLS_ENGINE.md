@@ -18,7 +18,7 @@ Register and execute typed tools through policy and isolated adapters.
 
 **Acceptance (AT-TOOL-001):** Invalid parameters fail before execution.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 ### REQ-TOOL-002 — Gate
 

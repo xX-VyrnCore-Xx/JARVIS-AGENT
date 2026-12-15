@@ -11,6 +11,7 @@ rust-version.workspace = true
 jarvis-contracts = { path = "../jarvis-contracts" }
 time.workspace = true
 thiserror.workspace = true
+sha2.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]

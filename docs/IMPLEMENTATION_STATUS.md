@@ -139,6 +139,12 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 
 `ConversationService` (Create / Ask / List) over the same Unix-socket and mTLS listeners, default-deny policy per action (`conversation.create|ask|read`), idempotent by `client_turn_id`, gapless `seq`, content sealed with the data key, reply stored only when final (an unfinished stream becomes an explicit `unavailable` turn). Deterministic answers (clock) and the capability-unavailable report need no model; other chat goes through the inference gateway when one is attached (`Daemon::set_inference`), otherwise an honest "unavailable". Promoted: REQ-CNV-002. Core halves of CNV-001, PROD-001 and UX-004 are tested but stay `NOT_RUN` until a native client exercises them.
 
+## M04 slice 25 — typed file tools
+- Domain `tool` module: manifests, validation, workspace confinement, line diff, redaction, caps (6 unit tests).
+- Migration 0017 `core.tool_run` + `core.tool_run_event`: durable run with revision CAS and one event per transition; no arguments or contents stored.
+- `ToolService` (Propose / Approve / Execute / Cancel / ListRuns) with `--workspace-root`; owner-only approval over the local socket; startup reconciliation of runs left RUNNING.
+- REQ-TOOL-001 PASS. The other M04 requirements stay NOT_RUN; the remaining gaps are named in the evidence table.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

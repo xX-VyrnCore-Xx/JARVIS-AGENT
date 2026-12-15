@@ -17,6 +17,7 @@ mod service;
 mod stream;
 mod system;
 pub mod tls;
+mod tools;
 mod worker;
 
 pub use daemon::{Daemon, InferenceInfo, ServeError};

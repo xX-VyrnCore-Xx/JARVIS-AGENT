@@ -17,6 +17,7 @@ pub mod queue;
 pub mod reference;
 mod runtime;
 pub mod style;
+pub mod tool;
 mod validate;
 
 pub use capability::Scope;

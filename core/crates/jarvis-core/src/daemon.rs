@@ -7,7 +7,7 @@ use jarvis_contracts::v1::{
     conversation_service_server::ConversationServiceServer, core_service_server::CoreServiceServer,
     event_service_server::EventServiceServer, health_service_server::HealthServiceServer,
     pairing_service_server::PairingServiceServer, system_service_server::SystemServiceServer,
-    worker_service_server::WorkerServiceServer,
+    tool_service_server::ToolServiceServer, worker_service_server::WorkerServiceServer,
 };
 use jarvis_domain::{Clock, DomainError, RuntimeStatus};
 use jarvis_store::{Store, StoreError};
@@ -63,6 +63,9 @@ pub struct Daemon {
     pub(crate) inference: std::sync::OnceLock<Arc<crate::inference::InferenceGateway>>,
     /// What the inference gateway is bound to, for the overview.
     pub(crate) inference_info: std::sync::OnceLock<InferenceInfo>,
+    pub(crate) workspace: std::sync::OnceLock<std::path::PathBuf>,
+    pub(crate) proposals:
+        std::sync::Mutex<std::collections::HashMap<uuid::Uuid, crate::tools::Proposal>>,
     model_in_flight: std::sync::atomic::AtomicU32,
     model_requests: std::sync::Mutex<std::collections::VecDeque<std::time::Instant>>,
 }
@@ -159,6 +162,8 @@ impl Daemon {
             peer_uid: RwLock::new(peer_uid),
             inference: std::sync::OnceLock::new(),
             inference_info: std::sync::OnceLock::new(),
+            workspace: std::sync::OnceLock::new(),
+            proposals: std::sync::Mutex::default(),
             model_in_flight: std::sync::atomic::AtomicU32::new(0),
             model_requests: std::sync::Mutex::default(),
         })
@@ -506,6 +511,7 @@ impl Daemon {
             .add_service(EventServiceServer::new(svc.clone()))
             .add_service(ConversationServiceServer::new(svc.clone()))
             .add_service(SystemServiceServer::new(svc.clone()))
+            .add_service(ToolServiceServer::new(svc.clone()))
             .add_service(HealthServiceServer::new(svc))
             .serve_with_incoming_shutdown(UnixListenerStream::new(listener), async move {
                 tokio::select! {

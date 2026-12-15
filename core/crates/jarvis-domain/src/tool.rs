@@ -1,0 +1,443 @@
+//! Typed tool manifests, workspace path confinement, line diffs and output hygiene
+//! (REQ-TOOL-001, REQ-TOOL-005, REQ-EXS-002). Pure: no I/O.
+
+use std::path::{Component, Path, PathBuf};
+
+use sha2::{Digest, Sha256};
+
+/// Risk class; anything above `Low` needs a bound owner approval.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Risk {
+    /// Reads inside the workspace.
+    Low,
+    /// Reversible local writes.
+    Medium,
+    /// Destructive or outward effects.
+    High,
+}
+
+/// What a tool does to the world.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SideEffect {
+    /// Observes only.
+    None,
+    /// Changes files inside the workspace.
+    WorkspaceWrite,
+}
+
+/// One declared input field.
+#[derive(Debug, Clone, Copy)]
+pub struct Field {
+    /// Argument name.
+    pub name: &'static str,
+    /// Must be present.
+    pub required: bool,
+    /// Maximum length in bytes.
+    pub max_len: usize,
+}
+
+/// Declarative description of a tool (REQ-TOOL-001).
+#[derive(Debug, Clone, Copy)]
+pub struct ToolManifest {
+    /// Stable name, also the policy action suffix (`tool.<name>`).
+    pub name: &'static str,
+    /// Manifest version.
+    pub version: u32,
+    /// Input schema.
+    pub inputs: &'static [Field],
+    /// Side effect class.
+    pub side_effect: SideEffect,
+    /// Risk class.
+    pub risk: Risk,
+    /// Hard runtime limit.
+    pub timeout_ms: u64,
+    /// Safe to repeat with the same inputs.
+    pub idempotent: bool,
+    /// Can show what it would do without doing it.
+    pub dry_run: bool,
+    /// How success is verified.
+    pub verification: &'static str,
+    /// Output cap in bytes.
+    pub max_output_bytes: usize,
+}
+
+const PATH: Field = Field {
+    name: "path",
+    required: true,
+    max_len: 1024,
+};
+
+/// The built-in typed file tools.
+pub const MANIFESTS: &[ToolManifest] = &[
+    ToolManifest {
+        name: "fs.list",
+        version: 1,
+        inputs: &[PATH],
+        side_effect: SideEffect::None,
+        risk: Risk::Low,
+        timeout_ms: 5_000,
+        idempotent: true,
+        dry_run: false,
+        verification: "none",
+        max_output_bytes: 16 * 1024,
+    },
+    ToolManifest {
+        name: "fs.read",
+        version: 1,
+        inputs: &[PATH],
+        side_effect: SideEffect::None,
+        risk: Risk::Low,
+        timeout_ms: 5_000,
+        idempotent: true,
+        dry_run: false,
+        verification: "none",
+        max_output_bytes: 64 * 1024,
+    },
+    ToolManifest {
+        name: "fs.write",
+        version: 1,
+        inputs: &[
+            PATH,
+            Field {
+                name: "content",
+                required: true,
+                max_len: 1024 * 1024,
+            },
+            // `absent` (must not exist) or the sha256 of the content the author saw.
+            Field {
+                name: "expected",
+                required: true,
+                max_len: 64,
+            },
+        ],
+        side_effect: SideEffect::WorkspaceWrite,
+        risk: Risk::Medium,
+        timeout_ms: 10_000,
+        idempotent: true,
+        dry_run: true,
+        verification: "read-back sha256 equals the approved content",
+        max_output_bytes: 8 * 1024,
+    },
+];
+
+/// Looks a manifest up by name.
+#[must_use]
+pub fn manifest(name: &str) -> Option<&'static ToolManifest> {
+    MANIFESTS.iter().find(|m| m.name == name)
+}
+
+/// Why an input was refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ToolError {
+    /// Unknown tool.
+    #[error("unknown tool")]
+    UnknownTool,
+    /// Missing, unknown or oversized argument.
+    #[error("invalid argument: {0}")]
+    Argument(&'static str),
+    /// Path leaves the workspace or is not a plain relative path.
+    #[error("path is outside the workspace")]
+    Escape,
+}
+
+/// Validates `args` against the manifest: required present, nothing unknown, length bounded.
+pub fn validate(m: &ToolManifest, args: &[(String, String)]) -> Result<(), ToolError> {
+    for (k, v) in args {
+        let f = m
+            .inputs
+            .iter()
+            .find(|f| f.name == k)
+            .ok_or(ToolError::Argument("unknown field"))?;
+        if v.len() > f.max_len {
+            return Err(ToolError::Argument("field too long"));
+        }
+        if v.contains('\0') {
+            return Err(ToolError::Argument("NUL byte"));
+        }
+    }
+    for f in m.inputs {
+        if f.required && !args.iter().any(|(k, _)| k == f.name) {
+            return Err(ToolError::Argument("missing required field"));
+        }
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    if args.iter().any(|(k, _)| !seen.insert(k.as_str())) {
+        return Err(ToolError::Argument("duplicate field"));
+    }
+    Ok(())
+}
+
+/// Resolves `rel` under `root` lexically. Absolute paths, `..`, prefixes and empty paths are refused;
+/// the caller must still resolve symlinks before touching the file system.
+pub fn confine(root: &Path, rel: &str) -> Result<PathBuf, ToolError> {
+    let p = Path::new(rel);
+    if rel.is_empty() || p.is_absolute() {
+        return Err(ToolError::Escape);
+    }
+    let mut out = root.to_path_buf();
+    for c in p.components() {
+        match c {
+            Component::Normal(s) => out.push(s),
+            Component::CurDir => {}
+            _ => return Err(ToolError::Escape),
+        }
+    }
+    if out == root {
+        Err(ToolError::Escape)
+    } else {
+        Ok(out)
+    }
+}
+
+/// Lower-case hex sha256.
+#[must_use]
+pub fn sha256_hex(data: &[u8]) -> String {
+    use std::fmt::Write;
+    Sha256::digest(data).iter().fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+
+/// Canonical bytes the approval digest binds: sorted `name=value` pairs, length-prefixed.
+#[must_use]
+pub fn canonical_args(args: &[(String, String)]) -> Vec<u8> {
+    let mut v: Vec<&(String, String)> = args.iter().collect();
+    v.sort();
+    let mut out = Vec::new();
+    for (k, val) in v {
+        for part in [k.as_bytes(), val.as_bytes()] {
+            out.extend_from_slice(&u64::try_from(part.len()).unwrap_or(u64::MAX).to_be_bytes());
+            out.extend_from_slice(part);
+        }
+    }
+    out
+}
+
+/// Unified-style line diff (longest common subsequence). Capped so a huge file cannot stall the Core.
+#[must_use]
+pub fn line_diff(old: &str, new: &str) -> String {
+    let (a, b): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
+    if a.len().saturating_mul(b.len()) > 4_000_000 {
+        return format!(
+            "(diff omitted: {} -> {} lines is too large to compare)",
+            a.len(),
+            b.len()
+        );
+    }
+    let mut t = vec![vec![0u32; b.len() + 1]; a.len() + 1];
+    for i in (0..a.len()).rev() {
+        for j in (0..b.len()).rev() {
+            t[i][j] = if a[i] == b[j] {
+                t[i + 1][j + 1] + 1
+            } else {
+                t[i + 1][j].max(t[i][j + 1])
+            };
+        }
+    }
+    let (mut i, mut j, mut out) = (0, 0, String::new());
+    while i < a.len() || j < b.len() {
+        if i < a.len() && j < b.len() && a[i] == b[j] {
+            out.push_str(&format!(" {}\n", a[i]));
+            i += 1;
+            j += 1;
+        } else if i < a.len() && (j == b.len() || t[i + 1][j] >= t[i][j + 1]) {
+            out.push_str(&format!("-{}\n", a[i]));
+            i += 1;
+        } else {
+            out.push_str(&format!("+{}\n", b[j]));
+            j += 1;
+        }
+    }
+    out
+}
+
+/// Masks well-known secret shapes in tool output (REQ-TOOL-005). Conservative by construction: it may
+/// over-mask, it must never leave a recognizable credential.
+#[must_use]
+pub fn redact(text: &str) -> (String, bool) {
+    let mut changed = false;
+    let mut out = String::with_capacity(text.len());
+    let mut in_key_block = false;
+    for line in text.split_inclusive('\n') {
+        let l = line.trim_end();
+        if l.contains("-----BEGIN") && l.contains("PRIVATE KEY") {
+            in_key_block = true;
+        }
+        if in_key_block {
+            changed = true;
+            if l.contains("-----END") {
+                in_key_block = false;
+            }
+            out.push_str("[REDACTED private key]\n");
+            continue;
+        }
+        let masked = mask_line(line);
+        changed |= masked != line;
+        out.push_str(&masked);
+    }
+    (out, changed)
+}
+
+fn mask_line(line: &str) -> String {
+    const WORD_KEYS: [&str; 6] = ["password", "passwd", "secret", "token", "api_key", "apikey"];
+    let lower = line.to_ascii_lowercase();
+    let mut s = line.to_owned();
+    for k in WORD_KEYS {
+        if let Some(pos) = lower.find(k) {
+            let rest = &line[pos + k.len()..];
+            if let Some(sep) = rest.find(['=', ':'])
+                && rest[..sep].trim().is_empty()
+            {
+                let cut = pos + k.len() + sep + 1;
+                let tail = if line.ends_with('\n') { "\n" } else { "" };
+                return format!("{} [REDACTED]{tail}", &line[..cut]);
+            }
+        }
+    }
+    // Provider-style tokens: long runs after a known prefix.
+    for prefix in ["nvapi-", "sk-", "ghp_", "gho_", "AKIA", "xox"] {
+        while let Some(i) = s.find(prefix) {
+            let end = s[i..]
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+                .map_or(s.len(), |e| i + e);
+            if end - i < prefix.len() + 8 {
+                break;
+            }
+            s.replace_range(i..end, "[REDACTED]");
+        }
+    }
+    s
+}
+
+/// Cuts `text` to at most `max` bytes on a char boundary; the flag says whether anything was dropped.
+#[must_use]
+pub fn cap(text: &str, max: usize) -> (String, bool) {
+    if text.len() <= max {
+        return (text.to_owned(), false);
+    }
+    let mut end = max;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    (text[..end].to_owned(), true)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn a(k: &str, v: &str) -> (String, String) {
+        (k.into(), v.into())
+    }
+
+    #[test]
+    fn validation_refuses_unknown_missing_duplicate_and_oversized() {
+        let w = manifest("fs.write").unwrap();
+        let ok = [
+            a("path", "a.txt"),
+            a("content", "x"),
+            a("expected", "absent"),
+        ];
+        assert!(validate(w, &ok).is_ok());
+        assert!(validate(w, &[a("path", "a.txt")]).is_err());
+        assert!(
+            validate(
+                w,
+                &[
+                    a("path", "a"),
+                    a("content", "x"),
+                    a("expected", "absent"),
+                    a("mode", "777")
+                ]
+            )
+            .is_err()
+        );
+        assert!(
+            validate(
+                w,
+                &[
+                    a("path", "a"),
+                    a("path", "b"),
+                    a("content", "x"),
+                    a("expected", "absent")
+                ]
+            )
+            .is_err()
+        );
+        assert!(
+            validate(
+                w,
+                &[
+                    a("path", &"p".repeat(2000)),
+                    a("content", "x"),
+                    a("expected", "absent")
+                ]
+            )
+            .is_err()
+        );
+        assert!(
+            validate(
+                w,
+                &[
+                    a("path", "a\0b"),
+                    a("content", "x"),
+                    a("expected", "absent")
+                ]
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn confinement_refuses_every_escape_shape() {
+        let root = Path::new("/ws");
+        assert_eq!(confine(root, "a/b.txt").unwrap(), Path::new("/ws/a/b.txt"));
+        assert_eq!(confine(root, "./a.txt").unwrap(), Path::new("/ws/a.txt"));
+        for bad in ["", "/etc/passwd", "../x", "a/../../x", "a/..", ".", "./"] {
+            assert_eq!(confine(root, bad), Err(ToolError::Escape), "{bad}");
+        }
+    }
+
+    #[test]
+    fn diff_marks_additions_removals_and_context() {
+        let d = line_diff("a\nb\nc\n", "a\nB\nc\nd\n");
+        assert_eq!(d, " a\n-b\n+B\n c\n+d\n");
+        assert_eq!(line_diff("same\n", "same\n"), " same\n");
+        assert_eq!(line_diff("", "x\n"), "+x\n");
+    }
+
+    #[test]
+    fn redaction_masks_credentials_and_reports_it() {
+        let (o, ch) = redact("user=bob\npassword = hunter2\nkey nvapi-abcdefghijklmnop1234 end\n");
+        assert!(ch);
+        assert!(o.contains("user=bob"));
+        assert!(
+            !o.contains("hunter2") && !o.contains("abcdefghijklmnop"),
+            "{o}"
+        );
+        let (o, ch) = redact(
+            "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\nafter\n",
+        );
+        assert!(ch && !o.contains("AAAA") && o.contains("after"));
+        assert!(!redact("nothing here\n").1);
+    }
+
+    #[test]
+    fn cap_cuts_on_char_boundaries() {
+        assert_eq!(cap("héllo", 2), ("h".into(), true));
+        assert_eq!(cap("abc", 10), ("abc".into(), false));
+    }
+
+    #[test]
+    fn canonical_args_ignore_order_but_not_content() {
+        let x = canonical_args(&[a("b", "2"), a("a", "1")]);
+        assert_eq!(x, canonical_args(&[a("a", "1"), a("b", "2")]));
+        assert_ne!(x, canonical_args(&[a("a", "1"), a("b", "3")]));
+        assert_ne!(
+            canonical_args(&[a("ab", "c")]),
+            canonical_args(&[a("a", "bc")])
+        );
+    }
+}

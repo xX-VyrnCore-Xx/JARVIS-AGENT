@@ -305,3 +305,92 @@ message OverviewResponse {
   bool database_size_known = 4;
   uint64 database_size_bytes = 5;
 }
+
+// ToolService: typed, scoped file tools with a durable run per use (REQ-TOOL-001..005, REQ-EXE-*).
+// Propose validates and dry-runs (a diff for writes); a write needs an owner approval bound to the
+// exact arguments; Execute re-checks policy, applies atomically and verifies the postcondition.
+service ToolService {
+  rpc Propose(ProposeRequest) returns (ProposeResponse);
+  rpc Approve(ApproveRequest) returns (ApproveResponse);
+  rpc Execute(ExecuteRequest) returns (ExecuteResponse);
+  rpc Cancel(CancelRunRequest) returns (CancelRunResponse);
+  rpc ListRuns(ListRunsRequest) returns (ListRunsResponse);
+}
+
+message ToolArg {
+  string name = 1;
+  string value = 2;
+}
+
+message ProposeRequest {
+  string principal_id = 1;
+  string tool = 2;
+  repeated ToolArg args = 3;
+}
+
+message ProposeResponse {
+  string run_id = 1;
+  string tool = 2;
+  string target = 3;
+  string risk = 4;               // low | medium | high
+  bool requires_approval = 5;
+  string state = 6;              // WAITING_APPROVAL | READY
+  string diff = 7;               // dry-run result for writing tools (unified-style lines)
+  string params_digest = 8;      // hex; what an approval binds to
+}
+
+message ApproveRequest {
+  string principal_id = 1;
+  string run_id = 2;
+}
+
+message ApproveResponse {
+  string approval_id = 1;
+  string nonce = 2;              // secret handle: shown once, never logged
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message ExecuteRequest {
+  string principal_id = 1;
+  string run_id = 2;
+  string approval_id = 3;
+  string nonce = 4;
+}
+
+message ExecuteResponse {
+  string run_id = 1;
+  string state = 2;
+  string output = 3;
+  bool output_truncated = 4;
+  bool output_redacted = 5;
+  bool postcondition_checked = 6;
+  bool postcondition_ok = 7;
+  string result_sha256 = 8;
+  string detail = 9;
+}
+
+message CancelRunRequest {
+  string principal_id = 1;
+  string run_id = 2;
+}
+
+message CancelRunResponse {
+  string state = 1;
+}
+
+message RunInfo {
+  string run_id = 1;
+  string tool = 2;
+  string target = 3;
+  string state = 4;
+  string detail = 5;
+}
+
+message ListRunsRequest {
+  string principal_id = 1;
+  uint32 limit = 2;
+}
+
+message ListRunsResponse {
+  repeated RunInfo runs = 1;
+}

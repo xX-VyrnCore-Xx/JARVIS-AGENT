@@ -1,0 +1,660 @@
+//! `ToolService`: typed file tools behind one gate (REQ-TOOL-001..003, REQ-TOOL-005, REQ-EXE-001,
+//! REQ-EXE-003, REQ-EXE-006).
+//!
+//! Gate order for every use: authenticate -> validate against the manifest -> confine the path ->
+//! policy (`tool.<name>`) -> for writes a dry-run diff and an owner approval bound to the exact
+//! arguments -> journal `RUNNING` -> apply atomically -> verify the postcondition by reading back.
+//! A run is durable; arguments and file contents are never stored in it.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use jarvis_contracts::v1::{
+    ApproveRequest, ApproveResponse, CancelRunRequest, CancelRunResponse, ExecuteRequest,
+    ExecuteResponse, ListRunsRequest, ListRunsResponse, ProposeRequest, ProposeResponse, RunInfo,
+    tool_service_server::ToolService,
+};
+use jarvis_domain::tool::{self, Risk, SideEffect, ToolError, ToolManifest};
+use jarvis_store::{AuditEvent, NewRun, action_digest};
+use tonic::{Request, Response, Status};
+use uuid::Uuid;
+
+use crate::Daemon;
+use crate::service::Svc;
+
+/// A proposal waits in memory for approval and execution; after a restart it is gone and the caller
+/// proposes again (the durable run row stays as the record).
+pub(crate) struct Proposal {
+    principal: String,
+    tool: &'static ToolManifest,
+    args: Vec<(String, String)>,
+    created: Instant,
+}
+
+const PROPOSAL_TTL: Duration = Duration::from_secs(15 * 60);
+
+fn arg<'a>(args: &'a [(String, String)], name: &str) -> &'a str {
+    args.iter()
+        .find(|(k, _)| k == name)
+        .map_or("", |(_, v)| v.as_str())
+}
+
+fn bad(e: &ToolError) -> Status {
+    Status::invalid_argument(e.to_string())
+}
+
+fn hex(d: &[u8; 32]) -> String {
+    d.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Resolves `rel` inside `root` and refuses anything whose real location leaves it (symlinks included).
+/// The file itself need not exist; its parent must, and must resolve inside the workspace.
+fn resolve(root: &Path, rel: &str) -> Result<PathBuf, Status> {
+    let lexical = tool::confine(root, rel).map_err(|e| bad(&e))?;
+    let parent = lexical.parent().ok_or_else(|| bad(&ToolError::Escape))?;
+    let real_parent = std::fs::canonicalize(parent)
+        .map_err(|_| Status::not_found("parent directory does not exist"))?;
+    let name = lexical.file_name().ok_or_else(|| bad(&ToolError::Escape))?;
+    let real = real_parent.join(name);
+    if !real.starts_with(root) {
+        return Err(bad(&ToolError::Escape));
+    }
+    if let Ok(meta) = std::fs::symlink_metadata(&real)
+        && meta.file_type().is_symlink()
+    {
+        return Err(Status::permission_denied("symbolic links are not followed"));
+    }
+    Ok(real)
+}
+
+/// Largest file a tool will load into memory (REQ-TOOL-005): bigger files are refused for writes and
+/// read only up to the output cap.
+const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Reads at most `limit` bytes; the flag says the file was longer.
+fn read_bounded(path: &Path, limit: u64) -> std::io::Result<(Vec<u8>, bool)> {
+    use std::io::Read;
+    let mut buf = Vec::new();
+    std::fs::File::open(path)?
+        .take(limit + 1)
+        .read_to_end(&mut buf)?;
+    let more = buf.len() as u64 > limit;
+    buf.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    Ok((buf, more))
+}
+
+fn current_hash(path: &Path) -> Result<Option<String>, Status> {
+    match read_bounded(path, MAX_FILE_BYTES) {
+        Ok((_, true)) => Err(Status::failed_precondition(
+            "file is too large for this tool",
+        )),
+        Ok((b, false)) => Ok(Some(tool::sha256_hex(&b))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(Status::failed_precondition("target cannot be read")),
+    }
+}
+
+impl Daemon {
+    /// Fixes the workspace root all tools are confined to. Done once, at startup.
+    pub fn set_workspace(&self, root: &Path) -> Result<(), String> {
+        let real = std::fs::canonicalize(root).map_err(|e| format!("workspace: {e}"))?;
+        if !real.is_dir() {
+            return Err("workspace is not a directory".into());
+        }
+        self.workspace
+            .set(real)
+            .map_err(|_| "workspace already set".to_owned())
+    }
+
+    /// After a crash, runs left in RUNNING/VERIFYING are settled by observing the file system: the
+    /// atomic rename means the target either has the approved content (effect happened) or it does not.
+    pub async fn reconcile_tool_runs(&self) -> Result<usize, jarvis_store::StoreError> {
+        let Some(root) = self.workspace.get() else {
+            return Ok(0);
+        };
+        let now = self.clock.now();
+        let mut settled = 0;
+        for r in self.store.interrupted_tool_runs().await? {
+            let observed = resolve(root, &r.target)
+                .ok()
+                .and_then(|p| current_hash(&p).ok().flatten());
+            let (to, detail) = match (&observed, &r.expect_sha256) {
+                (Some(o), Some(e)) if o == e => {
+                    ("SUCCEEDED", "reconciled: approved content observed")
+                }
+                _ => ("FAILED", "reconciled: effect not applied"),
+            };
+            self.store
+                .transition_tool_run(
+                    r.run_id,
+                    &r.state,
+                    to,
+                    observed.as_deref().filter(|_| to == "SUCCEEDED"),
+                    Some(detail),
+                    now,
+                )
+                .await?;
+            settled += 1;
+        }
+        Ok(settled)
+    }
+
+    async fn run_audit(&self, actor: &str, run: Uuid, outcome: &str) {
+        let ev = AuditEvent {
+            actor,
+            action: "tool.run",
+            subject: &run.to_string(),
+            outcome,
+        };
+        if let Err(e) = self.store.audit(&ev, self.clock.now()).await {
+            tracing::error!(error = %e, "tool audit failed");
+        }
+    }
+}
+
+#[tonic::async_trait]
+impl ToolService for Svc {
+    async fn propose(
+        &self,
+        req: Request<ProposeRequest>,
+    ) -> Result<Response<ProposeResponse>, Status> {
+        let tool_name = req.get_ref().tool.clone();
+        let m = tool::manifest(&tool_name).ok_or_else(|| bad(&ToolError::UnknownTool))?;
+        let principal = self
+            .authorize_principal(
+                &req,
+                |r| r.principal_id.clone(),
+                &format!("tool.{}", m.name),
+            )
+            .await?;
+        let args: Vec<(String, String)> = req
+            .get_ref()
+            .args
+            .iter()
+            .map(|a| (a.name.clone(), a.value.clone()))
+            .collect();
+        tool::validate(m, &args).map_err(|e| bad(&e))?;
+        let d = &self.0;
+        let root = d
+            .workspace
+            .get()
+            .ok_or_else(|| Status::failed_precondition("no workspace is configured"))?;
+        let rel = arg(&args, "path").to_owned();
+        let rel = rel.as_str();
+        let target = resolve(root, rel)?;
+
+        let (mut diff, mut expect) = (String::new(), None);
+        if m.side_effect == SideEffect::WorkspaceWrite {
+            let content = arg(&args, "content");
+            let expected = arg(&args, "expected");
+            let now_hash = current_hash(&target)?;
+            match (expected, &now_hash) {
+                ("absent", None) => {}
+                (e, Some(h)) if e == h => {}
+                _ => {
+                    return Err(Status::failed_precondition(
+                        "the file is not in the state the author saw",
+                    ));
+                }
+            }
+            let old = if now_hash.is_some() {
+                String::from_utf8_lossy(
+                    &read_bounded(&target, MAX_FILE_BYTES)
+                        .map_err(|_| Status::failed_precondition("target cannot be read"))?
+                        .0,
+                )
+                .into_owned()
+            } else {
+                String::new()
+            };
+            diff = tool::cap(&tool::line_diff(&old, content), 64 * 1024).0;
+            expect = Some(tool::sha256_hex(content.as_bytes()));
+        }
+        let needs_approval = m.risk > Risk::Low;
+        let digest = action_digest(
+            &format!("tool.{}", m.name),
+            rel,
+            &tool::canonical_args(&args),
+        );
+        let state = if needs_approval {
+            "WAITING_APPROVAL"
+        } else {
+            "READY"
+        };
+        let risk = match m.risk {
+            Risk::Low => "low",
+            Risk::Medium => "medium",
+            Risk::High => "high",
+        };
+        let run = d
+            .store
+            .create_tool_run(
+                &NewRun {
+                    principal: &principal,
+                    tool: m.name,
+                    target: rel,
+                    params_digest: digest,
+                    risk,
+                    expect_sha256: expect.as_deref(),
+                    state,
+                },
+                d.clock.now(),
+            )
+            .await
+            .map_err(|_| Status::unavailable("run store unavailable"))?;
+        {
+            let mut p = d
+                .proposals
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            p.retain(|_, v| v.created.elapsed() < PROPOSAL_TTL);
+            p.insert(
+                run,
+                Proposal {
+                    principal: principal.clone(),
+                    tool: m,
+                    args,
+                    created: Instant::now(),
+                },
+            );
+        }
+        d.run_audit(&principal, run, state).await;
+        diff.shrink_to_fit();
+        Ok(Response::new(ProposeResponse {
+            run_id: run.to_string(),
+            tool: m.name.into(),
+            target: rel.into(),
+            risk: risk.into(),
+            requires_approval: needs_approval,
+            state: state.into(),
+            diff,
+            params_digest: hex(&digest),
+        }))
+    }
+
+    async fn approve(
+        &self,
+        req: Request<ApproveRequest>,
+    ) -> Result<Response<ApproveResponse>, Status> {
+        // Only the local owner approves; a remote device can neither grant nor forward an approval.
+        self.check_peer(&req)?;
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "tool.approve")
+            .await?;
+        let run = Uuid::parse_str(&req.get_ref().run_id)
+            .map_err(|_| Status::invalid_argument("run_id"))?;
+        let d = &self.0;
+        let (tool_name, args) = {
+            let p = d
+                .proposals
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let pr = p
+                .get(&run)
+                .filter(|p| p.principal == principal && p.created.elapsed() < PROPOSAL_TTL)
+                .ok_or_else(|| Status::not_found("proposal expired or unknown: propose again"))?;
+            (pr.tool.name, pr.args.clone())
+        };
+        let rel = arg(&args, "path").to_owned();
+        let ttl = time::Duration::minutes(10);
+        let now = d.clock.now();
+        let token = d
+            .store
+            .grant_approval(
+                &principal,
+                &format!("tool.{tool_name}"),
+                &rel,
+                &tool::canonical_args(&args),
+                ttl,
+                now,
+            )
+            .await
+            .map_err(|_| Status::unavailable("approval store unavailable"))?;
+        d.run_audit(&principal, run, "approved").await;
+        Ok(Response::new(ApproveResponse {
+            approval_id: token.approval_id.to_string(),
+            nonce: token.nonce,
+            expires_at: Some(prost_types::Timestamp {
+                seconds: (now + ttl).unix_timestamp(),
+                nanos: 0,
+            }),
+        }))
+    }
+
+    async fn execute(
+        &self,
+        req: Request<ExecuteRequest>,
+    ) -> Result<Response<ExecuteResponse>, Status> {
+        let r = req.get_ref().clone();
+        let run = Uuid::parse_str(&r.run_id).map_err(|_| Status::invalid_argument("run_id"))?;
+        let d = &self.0;
+        let row = d
+            .store
+            .get_tool_run(run)
+            .await
+            .map_err(|_| Status::unavailable("run store unavailable"))?
+            .ok_or_else(|| Status::not_found("unknown run"))?;
+        let m = tool::manifest(&row.tool).ok_or_else(|| bad(&ToolError::UnknownTool))?;
+        let principal = self
+            .authorize_principal(
+                &req,
+                |x| x.principal_id.clone(),
+                &format!("tool.{}", m.name),
+            )
+            .await?;
+        if row.principal_id != principal {
+            return Err(Status::permission_denied(
+                "the run belongs to another principal",
+            ));
+        }
+        let args = {
+            let p = d
+                .proposals
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            p.get(&run)
+                .filter(|p| p.principal == principal && p.created.elapsed() < PROPOSAL_TTL)
+                .map(|p| p.args.clone())
+        }
+        .ok_or_else(|| Status::not_found("proposal expired or unknown: propose again"))?;
+        let root = d
+            .workspace
+            .get()
+            .ok_or_else(|| Status::failed_precondition("no workspace is configured"))?
+            .clone();
+        let now = d.clock.now();
+
+        // Approval: consumed exactly once, in the transaction that re-evaluates policy.
+        if row.state == "WAITING_APPROVAL" {
+            let id = Uuid::parse_str(&r.approval_id)
+                .map_err(|_| Status::permission_denied("approval is not valid for this action"))?;
+            let token = jarvis_store::ApprovalToken {
+                approval_id: id,
+                nonce: r.nonce,
+            };
+            d.store
+                .consume_approval(
+                    &token,
+                    &principal,
+                    &format!("tool.{}", m.name),
+                    &row.target,
+                    &tool::canonical_args(&args),
+                    now,
+                )
+                .await
+                .map_err(|_| Status::permission_denied("approval is not valid for this action"))?;
+            d.store
+                .transition_tool_run(run, "WAITING_APPROVAL", "READY", None, None, now)
+                .await
+                .map_err(|_| Status::aborted("the run changed state"))?;
+        } else if row.state != "READY" {
+            return Err(Status::failed_precondition("the run is not ready"));
+        }
+        // Journal intent before touching anything (REQ-EXE-003).
+        d.store
+            .transition_tool_run(run, "READY", "RUNNING", None, None, d.clock.now())
+            .await
+            .map_err(|_| Status::aborted("the run changed state"))?;
+        d.inc("tool.runs");
+
+        let work = {
+            let (args, m) = (args.clone(), m);
+            tokio::task::spawn_blocking(move || perform(&root, m, &args, run))
+        };
+        let outcome = match tokio::time::timeout(Duration::from_millis(m.timeout_ms), work).await {
+            Ok(Ok(o)) => o,
+            Ok(Err(_)) => Err(Failure::Failed("worker panicked")),
+            Err(_) => Err(Failure::Unknown("timed out; effect not confirmed")),
+        };
+        let out = match outcome {
+            Ok(done) => {
+                let (state, ok) = if let Some(want) = &row.expect_sha256 {
+                    d.store
+                        .transition_tool_run(run, "RUNNING", "VERIFYING", None, None, d.clock.now())
+                        .await
+                        .map_err(|_| Status::aborted("the run changed state"))?;
+                    if done.observed.as_deref() == Some(want.as_str()) {
+                        ("SUCCEEDED", true)
+                    } else {
+                        ("FAILED", false)
+                    }
+                } else {
+                    ("SUCCEEDED", true)
+                };
+                let from = if row.expect_sha256.is_some() {
+                    "VERIFYING"
+                } else {
+                    "RUNNING"
+                };
+                let detail = if ok {
+                    None
+                } else {
+                    Some("postcondition_failed")
+                };
+                d.store
+                    .transition_tool_run(
+                        run,
+                        from,
+                        state,
+                        done.observed.as_deref().filter(|_| ok),
+                        detail,
+                        d.clock.now(),
+                    )
+                    .await
+                    .map_err(|_| Status::aborted("the run changed state"))?;
+                let (text, redacted) = tool::redact(&done.output);
+                let (text, truncated) = tool::cap(&text, m.max_output_bytes);
+                ExecuteResponse {
+                    run_id: run.to_string(),
+                    state: state.into(),
+                    output: text,
+                    output_truncated: truncated || done.truncated,
+                    output_redacted: redacted,
+                    postcondition_checked: row.expect_sha256.is_some(),
+                    postcondition_ok: ok,
+                    result_sha256: if ok {
+                        done.observed.unwrap_or_default()
+                    } else {
+                        String::new()
+                    },
+                    detail: detail.unwrap_or_default().into(),
+                }
+            }
+            Err(f) => {
+                let (to, why) = match f {
+                    Failure::Failed(w) => ("FAILED", w),
+                    Failure::Unknown(w) => ("UNKNOWN_EFFECT", w),
+                };
+                d.store
+                    .transition_tool_run(run, "RUNNING", to, None, Some(why), d.clock.now())
+                    .await
+                    .map_err(|_| Status::aborted("the run changed state"))?;
+                ExecuteResponse {
+                    run_id: run.to_string(),
+                    state: to.into(),
+                    detail: why.into(),
+                    ..Default::default()
+                }
+            }
+        };
+        d.proposals
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&run);
+        d.run_audit(&principal, run, &out.state).await;
+        Ok(Response::new(out))
+    }
+
+    async fn cancel(
+        &self,
+        req: Request<CancelRunRequest>,
+    ) -> Result<Response<CancelRunResponse>, Status> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "tool.cancel")
+            .await?;
+        let run = Uuid::parse_str(&req.get_ref().run_id)
+            .map_err(|_| Status::invalid_argument("run_id"))?;
+        let d = &self.0;
+        let row = d
+            .store
+            .get_tool_run(run)
+            .await
+            .map_err(|_| Status::unavailable("run store unavailable"))?
+            .ok_or_else(|| Status::not_found("unknown run"))?;
+        if row.principal_id != principal {
+            return Err(Status::permission_denied(
+                "the run belongs to another principal",
+            ));
+        }
+        // Only a run that has not started can be cancelled; a running effect is never abandoned mid-way.
+        d.store
+            .transition_tool_run(
+                run,
+                &row.state,
+                "CANCELLED",
+                None,
+                Some("cancelled by owner"),
+                d.clock.now(),
+            )
+            .await
+            .map_err(|_| Status::failed_precondition("the run can no longer be cancelled"))?;
+        d.proposals
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&run);
+        d.run_audit(&principal, run, "CANCELLED").await;
+        Ok(Response::new(CancelRunResponse {
+            state: "CANCELLED".into(),
+        }))
+    }
+
+    async fn list_runs(
+        &self,
+        req: Request<ListRunsRequest>,
+    ) -> Result<Response<ListRunsResponse>, Status> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "tool.runs.read")
+            .await?;
+        let runs = self
+            .0
+            .store
+            .list_tool_runs(&principal, i64::from(req.get_ref().limit.max(1)))
+            .await
+            .map_err(|_| Status::unavailable("run store unavailable"))?;
+        Ok(Response::new(ListRunsResponse {
+            runs: runs
+                .into_iter()
+                .map(|r| RunInfo {
+                    run_id: r.run_id.to_string(),
+                    tool: r.tool,
+                    target: r.target,
+                    state: r.state,
+                    detail: r.detail.unwrap_or_default(),
+                })
+                .collect(),
+        }))
+    }
+}
+
+enum Failure {
+    Failed(&'static str),
+    Unknown(&'static str),
+}
+
+struct Done {
+    output: String,
+    truncated: bool,
+    observed: Option<String>,
+}
+
+fn perform(
+    root: &Path,
+    m: &'static ToolManifest,
+    args: &[(String, String)],
+    run: Uuid,
+) -> Result<Done, Failure> {
+    let target = resolve(root, arg(args, "path"))
+        .map_err(|_| Failure::Failed("path no longer resolves inside the workspace"))?;
+    match m.name {
+        "fs.list" => {
+            let mut names: Vec<String> = std::fs::read_dir(&target)
+                .map_err(|_| Failure::Failed("not a readable directory"))?
+                .filter_map(Result::ok)
+                .map(|e| {
+                    format!(
+                        "{}{}",
+                        e.file_name().to_string_lossy(),
+                        if e.path().is_dir() { "/" } else { "" }
+                    )
+                })
+                .collect();
+            names.sort();
+            Ok(Done {
+                output: names.join("\n"),
+                truncated: false,
+                observed: None,
+            })
+        }
+        "fs.read" => {
+            let limit = u64::try_from(m.max_output_bytes).unwrap_or(u64::MAX);
+            let (bytes, more) =
+                read_bounded(&target, limit).map_err(|_| Failure::Failed("not a readable file"))?;
+            let (text, cut) = tool::cap(&String::from_utf8_lossy(&bytes), m.max_output_bytes);
+            Ok(Done {
+                output: text,
+                truncated: more || cut,
+                observed: None,
+            })
+        }
+        "fs.write" => {
+            let content = arg(args, "content");
+            let expected = arg(args, "expected");
+            // Re-check the precondition at the moment of the effect, not only at proposal time.
+            match (
+                expected,
+                current_hash(&target).map_err(|_| Failure::Failed("target cannot be read"))?,
+            ) {
+                ("absent", None) => {}
+                (e, Some(h)) if e == h => {}
+                _ => {
+                    return Err(Failure::Failed(
+                        "precondition_failed: the file changed since the proposal",
+                    ));
+                }
+            }
+            let dir = target.parent().ok_or(Failure::Failed("no parent"))?;
+            let tmp = dir.join(format!(".jarvis-tmp-{run}"));
+            let write = || -> std::io::Result<()> {
+                use std::io::Write;
+                let mut f = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&tmp)?;
+                f.write_all(content.as_bytes())?;
+                f.sync_all()?;
+                std::fs::rename(&tmp, &target)?;
+                std::fs::File::open(dir).and_then(|d| d.sync_all())
+            };
+            if write().is_err() {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(Failure::Unknown(
+                    "write did not complete; the file system was not observed afterwards",
+                ));
+            }
+            // Postcondition input: what is really on disk now, read back independently of what we wrote.
+            let observed =
+                current_hash(&target).map_err(|_| Failure::Unknown("written but not readable"))?;
+            Ok(Done {
+                output: format!("wrote {} bytes to {}", content.len(), arg(args, "path")),
+                truncated: false,
+                observed,
+            })
+        }
+        _ => Err(Failure::Failed("tool has no adapter")),
+    }
+}
+
+/// Keeps the module's `Arc` import honest for the daemon handle used in tests.
+#[allow(dead_code)]
+type _D = Arc<Daemon>;

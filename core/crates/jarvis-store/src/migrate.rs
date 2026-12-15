@@ -56,6 +56,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0016_conversation",
         include_str!("../migrations/0016_conversation.sql"),
     ),
+    (
+        "0017_tool_run",
+        include_str!("../migrations/0017_tool_run.sql"),
+    ),
 ];
 
 pub(crate) async fn run(pool: &Pool) -> Result<(), StoreError> {

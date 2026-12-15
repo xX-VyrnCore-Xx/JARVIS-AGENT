@@ -23,6 +23,7 @@ struct Args {
     lease_ttl_secs: i64,
     key_file: PathBuf,
     owner_principal: Option<String>,
+    workspace: Option<PathBuf>,
     nim: Option<Nim>,
     remote: Option<(std::net::SocketAddr, PathBuf)>,
     worker_socket: Option<PathBuf>,
@@ -45,6 +46,7 @@ fn parse() -> Result<Args, String> {
     let mut key_file = None;
     let mut worker_socket = None;
     let (mut remote_addr, mut identity_dir) = (None, None);
+    let mut workspace = None;
     let (mut owner_principal, mut nim_key, mut nim_model, mut nim_accept) =
         (None, None, None, false);
     let mut it = std::env::args().skip(1);
@@ -64,6 +66,7 @@ fn parse() -> Result<Args, String> {
                         .map_err(|_| "--remote-listen must be ip:port")?,
                 );
             }
+            "--workspace-root" => workspace = Some(PathBuf::from(val()?)),
             "--owner-principal" => owner_principal = Some(val()?),
             "--nim-key-file" => nim_key = Some(PathBuf::from(val()?)),
             "--nim-model" => nim_model = Some(val()?),
@@ -94,6 +97,7 @@ fn parse() -> Result<Args, String> {
         },
         key_file: key_file.ok_or("--key-file is required (encryption at rest is mandatory)")?,
         owner_principal,
+        workspace,
         nim: match (nim_key, nim_model) {
             (Some(key_file), Some(model)) => Some(Nim {
                 key_file,
@@ -389,6 +393,11 @@ async fn main() -> std::process::ExitCode {
                 )
                 .await?;
             tracing::info!(principal = %owner, "owner principal ready (conversation actions only)");
+        }
+        if let Some(ws) = &args.workspace {
+            daemon.set_workspace(ws)?;
+            let n = daemon.reconcile_tool_runs().await?;
+            tracing::info!(workspace = %ws.display(), reconciled = n, "tool workspace ready");
         }
         if let Some(nim) = &args.nim {
             configure_nim(&daemon, nim, args.owner_principal.as_deref()).await?;

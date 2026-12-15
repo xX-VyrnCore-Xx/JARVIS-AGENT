@@ -2453,3 +2453,657 @@ extension Jarvis_V1_SystemService.ClientProtocol {
         )
     }
 }
+
+// MARK: - jarvis.v1.ToolService
+
+/// Namespace containing generated types for the "jarvis.v1.ToolService" service.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+public enum Jarvis_V1_ToolService: Sendable {
+    /// Service descriptor for the "jarvis.v1.ToolService" service.
+    public static let descriptor = GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ToolService")
+    /// Namespace for method metadata.
+    public enum Method: Sendable {
+        /// Namespace for "Propose" metadata.
+        public enum Propose: Sendable {
+            /// Request type for "Propose".
+            public typealias Input = Jarvis_V1_ProposeRequest
+            /// Response type for "Propose".
+            public typealias Output = Jarvis_V1_ProposeResponse
+            /// Descriptor for "Propose".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ToolService"),
+                method: "Propose",
+                type: .unary
+            )
+        }
+        /// Namespace for "Approve" metadata.
+        public enum Approve: Sendable {
+            /// Request type for "Approve".
+            public typealias Input = Jarvis_V1_ApproveRequest
+            /// Response type for "Approve".
+            public typealias Output = Jarvis_V1_ApproveResponse
+            /// Descriptor for "Approve".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ToolService"),
+                method: "Approve",
+                type: .unary
+            )
+        }
+        /// Namespace for "Execute" metadata.
+        public enum Execute: Sendable {
+            /// Request type for "Execute".
+            public typealias Input = Jarvis_V1_ExecuteRequest
+            /// Response type for "Execute".
+            public typealias Output = Jarvis_V1_ExecuteResponse
+            /// Descriptor for "Execute".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ToolService"),
+                method: "Execute",
+                type: .unary
+            )
+        }
+        /// Namespace for "Cancel" metadata.
+        public enum Cancel: Sendable {
+            /// Request type for "Cancel".
+            public typealias Input = Jarvis_V1_CancelRunRequest
+            /// Response type for "Cancel".
+            public typealias Output = Jarvis_V1_CancelRunResponse
+            /// Descriptor for "Cancel".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ToolService"),
+                method: "Cancel",
+                type: .unary
+            )
+        }
+        /// Namespace for "ListRuns" metadata.
+        public enum ListRuns: Sendable {
+            /// Request type for "ListRuns".
+            public typealias Input = Jarvis_V1_ListRunsRequest
+            /// Response type for "ListRuns".
+            public typealias Output = Jarvis_V1_ListRunsResponse
+            /// Descriptor for "ListRuns".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ToolService"),
+                method: "ListRuns",
+                type: .unary
+            )
+        }
+        /// Descriptors for all methods in the "jarvis.v1.ToolService" service.
+        public static let descriptors: [GRPCCore.MethodDescriptor] = [
+            Propose.descriptor,
+            Approve.descriptor,
+            Execute.descriptor,
+            Cancel.descriptor,
+            ListRuns.descriptor
+        ]
+    }
+}
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension GRPCCore.ServiceDescriptor {
+    /// Service descriptor for the "jarvis.v1.ToolService" service.
+    public static let jarvis_v1_ToolService = GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ToolService")
+}
+
+// MARK: jarvis.v1.ToolService (client)
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_ToolService {
+    /// Generated client protocol for the "jarvis.v1.ToolService" service.
+    ///
+    /// You don't need to implement this protocol directly, use the generated
+    /// implementation, ``Client``.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > ToolService: typed, scoped file tools with a durable run per use (REQ-TOOL-001..005, REQ-EXE-*).
+    /// > Propose validates and dry-runs (a diff for writes); a write needs an owner approval bound to the
+    /// > exact arguments; Execute re-checks policy, applies atomically and verifies the postcondition.
+    public protocol ClientProtocol: Sendable {
+        /// Call the "Propose" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ProposeRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ProposeRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ProposeResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func propose<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ProposeRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ProposeRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ProposeResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ProposeResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "Approve" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ApproveRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ApproveRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ApproveResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func approve<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ApproveRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ApproveRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ApproveResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ApproveResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "Execute" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ExecuteRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ExecuteRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ExecuteResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func execute<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ExecuteRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ExecuteRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ExecuteResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ExecuteResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "Cancel" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_CancelRunRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_CancelRunRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_CancelRunResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func cancel<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_CancelRunRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_CancelRunRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_CancelRunResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_CancelRunResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "ListRuns" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ListRunsRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ListRunsRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ListRunsResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func listRuns<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ListRunsRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ListRunsRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ListRunsResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ListRunsResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+    }
+
+    /// Generated client for the "jarvis.v1.ToolService" service.
+    ///
+    /// The ``Client`` provides an implementation of ``ClientProtocol`` which wraps
+    /// a `GRPCCore.GRPCCClient`. The underlying `GRPCClient` provides the long-lived
+    /// means of communication with the remote peer.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > ToolService: typed, scoped file tools with a durable run per use (REQ-TOOL-001..005, REQ-EXE-*).
+    /// > Propose validates and dry-runs (a diff for writes); a write needs an owner approval bound to the
+    /// > exact arguments; Execute re-checks policy, applies atomically and verifies the postcondition.
+    public struct Client<Transport>: ClientProtocol where Transport: GRPCCore.ClientTransport {
+        private let client: GRPCCore.GRPCClient<Transport>
+
+        /// Creates a new client wrapping the provided `GRPCCore.GRPCClient`.
+        ///
+        /// - Parameters:
+        ///   - client: A `GRPCCore.GRPCClient` providing a communication channel to the service.
+        public init(wrapping client: GRPCCore.GRPCClient<Transport>) {
+            self.client = client
+        }
+
+        /// Call the "Propose" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ProposeRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ProposeRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ProposeResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func propose<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ProposeRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ProposeRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ProposeResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ProposeResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_ToolService.Method.Propose.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "Approve" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ApproveRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ApproveRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ApproveResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func approve<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ApproveRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ApproveRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ApproveResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ApproveResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_ToolService.Method.Approve.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "Execute" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ExecuteRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ExecuteRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ExecuteResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func execute<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ExecuteRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ExecuteRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ExecuteResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ExecuteResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_ToolService.Method.Execute.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "Cancel" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_CancelRunRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_CancelRunRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_CancelRunResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func cancel<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_CancelRunRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_CancelRunRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_CancelRunResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_CancelRunResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_ToolService.Method.Cancel.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "ListRuns" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ListRunsRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ListRunsRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ListRunsResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func listRuns<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ListRunsRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ListRunsRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ListRunsResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ListRunsResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_ToolService.Method.ListRuns.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+    }
+}
+
+// Helpers providing default arguments to 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_ToolService.ClientProtocol {
+    /// Call the "Propose" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_ProposeRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func propose<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_ProposeRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ProposeResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.propose(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_ProposeRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ProposeResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Approve" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_ApproveRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func approve<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_ApproveRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ApproveResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.approve(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_ApproveRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ApproveResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Execute" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_ExecuteRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func execute<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_ExecuteRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ExecuteResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.execute(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_ExecuteRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ExecuteResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Cancel" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_CancelRunRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func cancel<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_CancelRunRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_CancelRunResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.cancel(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_CancelRunRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_CancelRunResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ListRuns" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_ListRunsRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func listRuns<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_ListRunsRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ListRunsResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.listRuns(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_ListRunsRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ListRunsResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}
+
+// Helpers providing sugared APIs for 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_ToolService.ClientProtocol {
+    /// Call the "Propose" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func propose<Result>(
+        _ message: Jarvis_V1_ProposeRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ProposeResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_ProposeRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.propose(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Approve" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func approve<Result>(
+        _ message: Jarvis_V1_ApproveRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ApproveResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_ApproveRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.approve(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Execute" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func execute<Result>(
+        _ message: Jarvis_V1_ExecuteRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ExecuteResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_ExecuteRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.execute(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Cancel" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func cancel<Result>(
+        _ message: Jarvis_V1_CancelRunRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_CancelRunResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_CancelRunRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.cancel(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ListRuns" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func listRuns<Result>(
+        _ message: Jarvis_V1_ListRunsRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ListRunsResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_ListRunsRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.listRuns(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}
