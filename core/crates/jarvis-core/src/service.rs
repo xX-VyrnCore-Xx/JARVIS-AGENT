@@ -5,7 +5,7 @@ use jarvis_contracts::v1::{
     LiveRequest, LiveResponse, ReadyRequest, ReadyResponse, RuntimePhase, command_result::Outcome,
     core_service_server::CoreService, health_service_server::HealthService,
 };
-use jarvis_domain::{Decision, DomainError, validate_command};
+use jarvis_domain::{DomainError, validate_command};
 use jarvis_store::{CommandOutcome, StoreError};
 use tonic::transport::server::UdsConnectInfo;
 use tonic::{Request, Response, Status};
@@ -88,23 +88,13 @@ impl CoreService for Svc {
         if let Err(e) = validate_command(&cmd, d.clock.as_ref()) {
             return Ok(Response::new(from_domain(id, &e)));
         }
-        // Default deny, fail closed: any error obtaining the decision is a denial.
-        match d
+        // Default deny, fail closed: any error obtaining or recording the decision is a denial.
+        let decision = match d
             .store
             .authorize(&cmd.principal_id, &cmd.command_type)
             .await
         {
-            Ok(Decision::Allow) => {}
-            Ok(reason) => {
-                warn!(principal = ?loggable(&cmd.principal_id), action = ?loggable(&cmd.command_type), ?reason, "denied");
-                return Ok(Response::new(failure(
-                    id,
-                    ErrorClass::PermissionDenied,
-                    "policy.denied",
-                    "the principal is not permitted to perform this action",
-                    false,
-                )));
-            }
+            Ok(x) => x,
             Err(e) => {
                 error!(error = %e, "policy store unavailable; denying");
                 return Ok(Response::new(failure(
@@ -115,6 +105,36 @@ impl CoreService for Svc {
                     true,
                 )));
             }
+        };
+        // Every decision, allow or deny, is audited before it takes effect (REQ-SEC-003).
+        let audited = d
+            .store
+            .audit_decision(
+                &cmd.principal_id,
+                &cmd.command_type,
+                decision,
+                d.clock.now(),
+            )
+            .await;
+        if let Err(e) = audited {
+            error!(error = %e, "audit unavailable; denying");
+            return Ok(Response::new(failure(
+                id,
+                ErrorClass::Unavailable,
+                "audit.unavailable",
+                "the decision could not be audited; request denied",
+                true,
+            )));
+        }
+        if !decision.is_allowed() {
+            warn!(principal = ?loggable(&cmd.principal_id), action = ?loggable(&cmd.command_type), ?decision, "denied");
+            return Ok(Response::new(failure(
+                id,
+                ErrorClass::PermissionDenied,
+                "policy.denied",
+                "the principal is not permitted to perform this action",
+                false,
+            )));
         }
         let result = match d.store.execute(&cmd, d.clock.as_ref()).await {
             Ok(done) => match done.outcome {

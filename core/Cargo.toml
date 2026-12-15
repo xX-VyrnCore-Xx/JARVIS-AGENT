@@ -34,6 +34,7 @@ tracing-subscriber = { version = "=0.3.24", default-features = false, features =
 tokio-postgres = { version = "=0.7.19", default-features = false, features = ["with-uuid-1", "with-time-0_3"] }
 deadpool-postgres = { version = "=0.15.0", default-features = false, features = ["rt_tokio_1"] }
 sha2 = "=0.11.3"
+hmac = "=0.13.0"
 tempfile = "=3.27.0"
 
 [workspace.lints.rust]

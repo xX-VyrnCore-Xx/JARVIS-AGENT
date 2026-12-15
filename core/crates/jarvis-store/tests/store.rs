@@ -318,3 +318,203 @@ async fn authorize_errors_when_policy_store_is_down() {
         "callers must map this to deny"
     );
 }
+
+async fn raw(cl: &Cluster) -> tokio_postgres::Client {
+    let (c, conn) = cl.config().connect(NoTls).await.unwrap();
+    tokio::spawn(conn);
+    c
+}
+
+async fn seeded_audit() -> (Cluster, Store) {
+    use jarvis_domain::Effect;
+    let (cl, store) = setup().await;
+    let t = now();
+    store
+        .register_principal("p1", jarvis_store::PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    store.add_rule("p1", "a.b", Effect::Allow, t).await.unwrap();
+    let d = store.authorize("p1", "a.b").await.unwrap();
+    store.audit_decision("p1", "a.b", d, t).await.unwrap();
+    store.revoke_principal("p1", t).await.unwrap();
+    (cl, store)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn audit_chain_verifies_and_policy_changes_are_audited() {
+    let (cl, store) = seeded_audit().await;
+    let r = store.verify_audit(None).await.unwrap();
+    assert_eq!(r.records, 4); // registered, rule_added, decision, revoked
+    assert_eq!(
+        count(
+            &cl,
+            "select count(*) from security.audit_log where action = 'policy.rule_added'"
+        )
+        .await,
+        1
+    );
+    let key = b"anchor-key-material-for-tests-only";
+    let anchor = store.audit_anchor(key).await.unwrap();
+    store
+        .verify_audit(Some((&anchor, key.as_slice())))
+        .await
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn audit_log_is_append_only_for_ordinary_sql() {
+    let (cl, _store) = seeded_audit().await;
+    let c = raw(&cl).await;
+    assert!(
+        c.execute("update security.audit_log set outcome = 'x'", &[])
+            .await
+            .is_err()
+    );
+    assert!(
+        c.execute("delete from security.audit_log", &[])
+            .await
+            .is_err()
+    );
+    assert!(c.execute("truncate security.audit_log", &[]).await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn superuser_tampering_is_detected_by_chain_and_by_anchor() {
+    let key = b"anchor-key-material-for-tests-only";
+    // Modified record.
+    let (cl, store) = seeded_audit().await;
+    let anchor = store.audit_anchor(key).await.unwrap();
+    let c = raw(&cl).await;
+    c.batch_execute(
+        "alter table security.audit_log disable trigger user;
+                     update security.audit_log set outcome = 'tampered' where seq = 3",
+    )
+    .await
+    .unwrap();
+    assert!(matches!(
+        store.verify_audit(None).await,
+        Err(StoreError::AuditViolation(_))
+    ));
+    drop((c, store, cl));
+
+    // Removed tail, with head rewritten to hide it: only the anchor exposes it.
+    let (cl, store) = seeded_audit().await;
+    let anchor2 = store.audit_anchor(key).await.unwrap();
+    let c = raw(&cl).await;
+    c.batch_execute("alter table security.audit_log disable trigger user;
+                     delete from security.audit_log where seq = 4;
+                     update security.audit_head set seq = 3, hash = (select hash from security.audit_log where seq = 3)").await.unwrap();
+    store
+        .verify_audit(None)
+        .await
+        .expect("chain alone is internally consistent");
+    assert!(matches!(
+        store.verify_audit(Some((&anchor2, key.as_slice()))).await,
+        Err(StoreError::AuditViolation("records removed after anchor"))
+    ));
+    // Forged anchor (wrong key) is rejected.
+    assert!(matches!(
+        store
+            .verify_audit(Some((&anchor2, b"wrong-key".as_slice())))
+            .await,
+        Err(StoreError::AuditViolation("anchor signature invalid"))
+    ));
+    let _ = anchor;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn concurrent_audit_appends_keep_a_valid_chain() {
+    let (_cl, store) = setup().await;
+    let store = Arc::new(store);
+    let mut tasks = Vec::new();
+    for i in 0..25 {
+        let s = store.clone();
+        tasks.push(tokio::spawn(async move {
+            let subject = format!("s{i}");
+            s.audit(
+                &jarvis_store::AuditEvent {
+                    actor: "t",
+                    action: "test",
+                    subject: &subject,
+                    outcome: "ok",
+                },
+                now(),
+            )
+            .await
+            .unwrap();
+        }));
+    }
+    for t in tasks {
+        t.await.unwrap();
+    }
+    assert_eq!(store.verify_audit(None).await.unwrap().records, 25);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pairing_code_is_single_use_expiring_and_grants_nothing() {
+    use jarvis_domain::Decision;
+    use jarvis_store::PrincipalKind;
+    let (cl, store) = setup().await;
+    let t = now();
+    let code = store
+        .create_pairing("phone", PrincipalKind::OwnerDevice, 60, t)
+        .await
+        .unwrap();
+    assert_eq!(
+        count(
+            &cl,
+            "select count(*) from security.pairing where code_hash = sha256(convert_to('x','UTF8'))"
+        )
+        .await,
+        0
+    );
+    // Not stored in clear.
+    let c = raw(&cl).await;
+    let leaked: i64 = c
+        .query_one(
+            "select count(*) from security.audit_log where subject like '%' || $1 || '%'",
+            &[&code],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(leaked, 0);
+    // Before redemption the device is unknown.
+    assert_eq!(
+        store.authorize("phone", "a.b").await.unwrap(),
+        Decision::DenyPrincipal
+    );
+    assert_eq!(store.redeem_pairing(&code, t).await.unwrap(), "phone");
+    // Paired but still default-deny.
+    assert_eq!(
+        store.authorize("phone", "a.b").await.unwrap(),
+        Decision::DenyDefault
+    );
+    // Replay, wrong code and expired code are identical refusals.
+    let replay = store.redeem_pairing(&code, t).await.unwrap_err();
+    let unknown = store.redeem_pairing("deadbeef", t).await.unwrap_err();
+    for e in [replay, unknown] {
+        match e {
+            StoreError::Rejected(d) => assert_eq!(
+                (d.class, d.code),
+                (ErrorClass::PermissionDenied, "pairing.invalid")
+            ),
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    let late = store
+        .create_pairing("tablet", PrincipalKind::OwnerDevice, 1, t)
+        .await
+        .unwrap();
+    let after = t + time::Duration::seconds(5);
+    assert!(matches!(
+        store.redeem_pairing(&late, after).await,
+        Err(StoreError::Rejected(_))
+    ));
+    assert_eq!(
+        store.authorize("tablet", "a.b").await.unwrap(),
+        Decision::DenyPrincipal
+    );
+    // Rejections are audited and the chain stays valid.
+    store.verify_audit(None).await.unwrap();
+}

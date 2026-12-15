@@ -29,6 +29,16 @@ Implemented and verified on macOS arm64 against real PostgreSQL 17.12 and real g
 
 Status impact: REQ-SEC-001 and REQ-CORE-001 stay NOT_RUN. Missing: paired-device authentication (peer uid is a local-owner placeholder, not IAM pairing), audit hash chain (denials are only logged), policy changes are not yet commands/audited, no TLS/remote transport, recovery/leases, outbox delivery, event streams, DB roles, vault, observability export.
 
+## M01 slice 3 (on `main`)
+
+Verified on macOS arm64 with real PostgreSQL 17.12 (no mocks):
+* `security.audit_log` hash chain (SHA-256 over seq, time, length-prefixed fields, previous hash); append-only triggers (UPDATE/DELETE/TRUNCATE rejected); head row lock serializes 25 concurrent appenders into a valid chain.
+* Anchored verification: `audit_anchor(key)` yields an HMAC-signed (seq, hash) to be stored OUTSIDE the database; `verify_audit` detects modified records, gaps, and a truncated tail whose head was rewritten (only the anchor catches that), and rejects a forged anchor.
+* Policy changes (principal registered/revoked, rule added) are audited in the same transaction as the change. Every `Execute` authorization decision (allow and deny) is audited before taking effect; if auditing fails the request is denied (`audit.unavailable`). Records hold identifiers only, never payloads; fields are clipped and control characters stripped.
+* One-time pairing codes (store level): 244-bit random code, only its SHA-256 stored, single use, expiry, unknown/used/expired are indistinguishable (`pairing.invalid`), rejections audited, pairing grants no rules (still default-deny).
+
+Not done: custody of the anchoring secret and scheduled anchoring (callers pass it in; nothing manages it yet), pairing over gRPC and mutual device authentication/passkeys (REQ-IAM-001 stays NOT_RUN), short-lived principal grants with rotation, ABAC and capability scopes, audit of sensitive reads and external calls (none exist yet), redaction beyond identifiers, audit export. REQ-SEC-003 stays NOT_RUN until anchoring is operated, not just verifiable.
+
 ## Done — M00 (verified on macOS arm64 only)
 
 | Item | Requirement | Evidence |

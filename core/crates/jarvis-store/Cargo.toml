@@ -12,6 +12,7 @@ jarvis-contracts = { path = "../jarvis-contracts" }
 jarvis-domain = { path = "../jarvis-domain" }
 deadpool-postgres.workspace = true
 sha2.workspace = true
+hmac.workspace = true
 thiserror.workspace = true
 time.workspace = true
 tokio.workspace = true

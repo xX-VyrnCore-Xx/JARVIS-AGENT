@@ -4,10 +4,12 @@
 //! checks, an ordered per-aggregate event log and a transactional outbox. Authorization,
 //! encryption at rest, DB roles and outbox delivery are NOT implemented here yet.
 
+mod audit;
 mod execute;
 mod migrate;
 mod security;
 
+pub use audit::{Anchor, AuditEvent, AuditReport};
 pub use execute::{CommandOutcome, Executed};
 pub use security::PrincipalKind;
 
@@ -36,6 +38,9 @@ pub enum StoreError {
     /// A stored value violated an invariant the schema should prevent.
     #[error("corrupt state: {0}")]
     Corrupt(&'static str),
+    /// The audit chain failed verification (tampering or corruption).
+    #[error("audit violation: {0}")]
+    AuditViolation(&'static str),
     /// Applied migration differs from the one shipped in this binary.
     #[error("migration {0} checksum mismatch")]
     MigrationChecksum(&'static str),

@@ -357,3 +357,42 @@ async fn second_core_on_the_same_socket_is_refused() {
     assert!(matches!(r, Err(jarvis_core::ServeError::AlreadyRunning)));
     shutdown(e).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_decision_is_audited_without_payloads_and_the_chain_verifies() {
+    let e = boot(None).await;
+    let mut c = CoreServiceClient::new(channel(&e.sock).await);
+    e.store
+        .register_principal("dev1", PrincipalKind::OwnerDevice, now())
+        .await
+        .unwrap();
+    e.store
+        .add_rule("dev1", ACT, Effect::Allow, now())
+        .await
+        .unwrap();
+    c.execute(cmd(&id(1), "dev1", ACT)).await.unwrap();
+    c.execute(cmd(&id(2), "dev1", "other.action"))
+        .await
+        .unwrap();
+    c.execute(cmd(&id(3), "ghost", ACT)).await.unwrap();
+    let (db, conn) = e.cl.config().connect(tokio_postgres::NoTls).await.unwrap();
+    tokio::spawn(conn);
+    let rows = db
+        .query("select actor, subject, outcome from security.audit_log where action = 'authz.decision' order by seq", &[])
+        .await
+        .unwrap();
+    let got: Vec<(String, String, String)> = rows
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            ("dev1".into(), ACT.into(), "allow".into()),
+            ("dev1".into(), "other.action".into(), "deny_default".into()),
+            ("ghost".into(), ACT.into(), "deny_principal".into()),
+        ]
+    );
+    assert_eq!(e.store.verify_audit(None).await.unwrap().records, 2 + 3);
+    shutdown(e).await;
+}
