@@ -7,6 +7,7 @@
 mod audit;
 mod delivery;
 mod execute;
+mod grants;
 mod migrate;
 mod runs;
 mod security;
@@ -16,6 +17,7 @@ mod stream;
 pub use audit::{Anchor, AuditEvent, AuditReport};
 pub use delivery::{OutboxItem, RecoveryReport};
 pub use execute::{CommandOutcome, Executed};
+pub use grants::{ApprovalToken, CapDecision, Origin, OriginRule, action_digest};
 pub use runs::{
     AttemptOutcome, CancelReport, Claim, EffectGate, Observation, ReconcileReport, TaskInfo,
 };

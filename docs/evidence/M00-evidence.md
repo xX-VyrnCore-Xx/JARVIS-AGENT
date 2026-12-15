@@ -87,3 +87,9 @@ Raw output of the local gate: `m00-just-ci.log` (exit status 0 on the last line)
 |---|---|---|---|---|
 | AT-ARC-005 | REQ-ARC-005 | `cargo test -p jarvis-worker` (real `jarvis-worker` processes SIGKILLed before and after the external effect; Core stays READY; effect file has exactly one line after reconciliation and retry) | PASS | the external effect is a local file append; bounded queues and degraded states beyond lease/phase gating are not extended to workers |
 | AT-SEC-002 (observed) | REQ-SEC-002 | same crate, `a_worker_can_reach_only_the_worker_service...` | NOT_RUN as requirement | worker socket exposes only WorkerService and requires the `worker.execute` grant, but the worker runs as the same OS user (it can read the key file); the Core still connects to PostgreSQL as schema owner. OS-level isolation and Core under least-privilege DB roles are still missing |
+
+## M01 slice 13 — capability tokens, delegation, approvals (real PostgreSQL 17.12, macOS arm64 only)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-IAM-003 | REQ-IAM-003 | `cargo test -p jarvis-store --test grants` (cross-scope, holder, expiry, deny override, revoked principal, origin, intersection-only delegation, cascade revocation) | PASS | ABAC context is limited to origin (local/remote); not yet wired into the gRPC Execute path (no capability-bearing commands exist before M04) |
+| AT-IAM-004 | REQ-IAM-004 | same (parameter/target/action/principal substitution, wrong nonce, replay, expiry, policy-revision change, revoked principal, 8-way concurrent consume = 1 winner) | PASS | approvals are created through the store API; no owner UI or RPC to review the exact payload yet (EXE-security M04) |

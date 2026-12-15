@@ -91,6 +91,13 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 * Verified with real processes: SIGKILL before the effect leaves it absent and the retry performs it once; SIGKILL after the effect (before confirmation) never repeats it. The Core stays READY and reconciles by itself within its lease tick.
 * REQ-ARC-005 PASS. REQ-SEC-002 stays NOT_RUN (same-uid worker, Core connects as schema owner).
 
+## M01 slice 13 — capabilities and approvals (on `main`)
+
+* `jarvis_domain::Scope` (pure): exact actions + segment-aware resource prefix, `intersect` for delegation. Migration 0010 adds `security.capability` and `security.approval`.
+* Capabilities only narrow RBAC: allow requires rule-allow (deny overrides) AND a valid chain AND scope AND origin. Delegation grants the intersection with the parent, an expiry no later than the parent's, inherits origin restrictions, and chains are re-validated on every use so revocation cascades.
+* Approvals bind action, target, parameter digest, principal, policy revision, expiry and a secret nonce (hash stored); one generic rejection code; consumed atomically in the transaction that re-evaluates policy. A pool-exhaustion deadlock found by the concurrency test was fixed by evaluating policy on the same connection.
+* REQ-IAM-003 and REQ-IAM-004 PASS (17 of 54 M01 requirements PASS).
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

@@ -28,6 +28,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0009_task_params",
         include_str!("../migrations/0009_task_params.sql"),
     ),
+    (
+        "0010_capability_approval",
+        include_str!("../migrations/0010_capability_approval.sql"),
+    ),
 ];
 
 pub(crate) async fn run(pool: &Pool) -> Result<(), StoreError> {

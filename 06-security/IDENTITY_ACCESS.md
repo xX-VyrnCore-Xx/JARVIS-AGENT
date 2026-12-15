@@ -34,7 +34,7 @@ Manage owner, device, service and agent identities and granular permissions.
 
 **Acceptance (AT-IAM-003):** Cross-scope negative tests and expiry tests pass.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-IAM-004 — Approval
 
@@ -42,7 +42,7 @@ Manage owner, device, service and agent identities and granular permissions.
 
 **Acceptance (AT-IAM-004):** Parameter substitution, replay or expired approval is rejected.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-IAM-005 — Session
 
