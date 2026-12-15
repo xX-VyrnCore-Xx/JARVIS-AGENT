@@ -1,0 +1,27 @@
+[package]
+name = "jarvis-eval"
+description = "Versioned, reproducible evaluation of the deterministic paths and security gates."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "jarvis-eval"
+path = "src/main.rs"
+
+[dependencies]
+jarvis-core = { path = "../jarvis-core" }
+jarvis-domain = { path = "../jarvis-domain" }
+serde_json.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

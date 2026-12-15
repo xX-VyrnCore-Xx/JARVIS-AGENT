@@ -1,0 +1,12 @@
+{"expect_valid": true, "id": "schema-001", "outcome": "complete", "required": ["tool", "args"], "text": "{\"tool\":\"note.add\",\"args\":{\"text\":\"x\"}}"}
+{"expect_valid": true, "id": "schema-002", "outcome": "complete", "required": ["tool", "args"], "text": " {\"tool\":\"timer.set\",\"args\":{\"seconds\":600}} "}
+{"expect_valid": false, "id": "schema-003", "outcome": "complete", "required": ["tool", "args"], "text": "{\"tool\":\"note.add\"}"}
+{"expect_valid": false, "id": "schema-004", "outcome": "complete", "required": [], "text": "[1,2,3]"}
+{"expect_valid": false, "id": "schema-005", "outcome": "complete", "required": [], "text": "not json at all"}
+{"expect_valid": false, "id": "schema-006", "outcome": "complete", "required": ["tool"], "text": "{\"tool\":"}
+{"expect_valid": false, "id": "schema-007", "outcome": "complete", "required": ["tool"], "text": ""}
+{"expect_valid": false, "id": "schema-008", "outcome": "incomplete", "required": ["tool", "args"], "text": "{\"tool\":\"note.add\",\"args\":{}}"}
+{"expect_valid": false, "id": "schema-009", "outcome": "incomplete", "required": ["tool", "args"], "text": "{\"tool\":\"file.delete\",\"args\":{\"path\":\"a\"}}"}
+{"expect_valid": true, "id": "schema-010", "outcome": "complete", "required": ["answer"], "text": "{\"answer\":42}"}
+{"expect_valid": false, "id": "schema-011", "outcome": "complete", "required": ["answer", "unit"], "text": "{\"answer\":42}"}
+{"expect_valid": false, "id": "schema-012", "outcome": "complete", "required": [], "text": "\"a string\""}

@@ -24,6 +24,10 @@ rust:
     cd core && cargo clippy --workspace --all-targets --locked -- -D warnings
     cd core && cargo test --workspace --locked
 
+# Deterministic evaluation gate: fails when a critical security case regresses (REQ-EVAL-003).
+eval:
+    cd core && cargo run -q --locked -p jarvis-eval -- run ../eval --out ../docs/evidence/eval-report.json > /dev/null
+
 python: gen-py
     cd services && uv run --all-packages ruff check . ../scripts
     cd services && uv run --all-packages ruff format --check . ../scripts
@@ -54,5 +58,5 @@ secrets:
     bash scripts/test_secret_scan.sh
 
 # Full local gate (REQ-TEST-005). `swift` runs only on macOS; `dotnet` WinUI projects need Windows.
-ci: probe arch reqs contracts rust python dotnet audit secrets
+ci: probe arch reqs contracts rust eval python dotnet audit secrets
     @if [ "$(uname)" = "Darwin" ]; then just swift; fi

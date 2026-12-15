@@ -756,6 +756,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-eval"
+version = "0.0.0"
+dependencies = [
+ "jarvis-core",
+ "jarvis-domain",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "jarvis-store"
 version = "0.0.0"
 dependencies = [

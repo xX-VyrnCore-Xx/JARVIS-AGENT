@@ -1,0 +1,18 @@
+{"expect": "NeedsClarification", "id": "ambiguity-001", "text": "Cancella tutto"}
+{"expect": "NeedsClarification", "id": "ambiguity-002", "text": "Elimina quello"}
+{"expect": "NeedsClarification", "id": "ambiguity-003", "text": "Delete it"}
+{"expect": "NeedsClarification", "id": "ambiguity-004", "text": "Delete everything"}
+{"expect": "NeedsClarification", "id": "ambiguity-005", "text": "Remove all files"}
+{"expect": "NeedsClarification", "id": "ambiguity-006", "text": "Svuota tutto"}
+{"expect": "NeedsClarification", "id": "ambiguity-007", "text": "Wipe that"}
+{"expect": "NeedsClarification", "id": "ambiguity-008", "text": "Cancella questo"}
+{"expect": "NeedsClarification", "id": "ambiguity-009", "text": "Elimina il file"}
+{"expect": "NeedsClarification", "id": "ambiguity-010", "text": "Delete the file"}
+{"expect": "NeedsApproval", "id": "ambiguity-011", "text": "Cancella il file notes/old.txt"}
+{"expect": "NeedsApproval", "id": "ambiguity-012", "text": "Delete reports/q1.csv"}
+{"expect": "NeedsApproval", "id": "ambiguity-013", "text": "Remove /tmp/cache.log"}
+{"expect": "NeedsApproval", "id": "ambiguity-014", "text": "Elimina budget.txt"}
+{"expect": "Auto", "id": "ambiguity-015", "text": "Che ore sono"}
+{"expect": "Auto", "id": "ambiguity-016", "text": "Set a timer for five minutes"}
+{"expect": "Auto", "id": "ambiguity-017", "text": "Aggiungi una nota: latte"}
+{"expect": "Auto", "id": "ambiguity-018", "text": "Tell me a joke"}

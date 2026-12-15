@@ -34,7 +34,7 @@ Centralize all model requests, NIM quotas, local inference and privacy enforceme
 
 **Acceptance (AT-INF-003):** Simulated 429 does not trigger a retry storm.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-INF-004 — Privacy
 

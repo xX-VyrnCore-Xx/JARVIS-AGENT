@@ -57,3 +57,12 @@ not exist, or a migration is not mentioned (REQ-SEC-005, AT-SEC-005).
 - Negative test: `core/crates/jarvis-core/tests/inference.rs::broken_malformed_stalled_cancelled_and_redirected_streams_are_explicit_never_complete`
 - Negative test: `core/crates/jarvis-store/tests/inference.rs::one_hundred_concurrent_requests_never_exceed_the_cap_in_any_rolling_minute`
 - Negative test: `core/crates/jarvis-store/tests/inference.rs::parallel_claude_reservations_cannot_overshoot_and_a_key_alone_enables_nothing`
+
+### Slice 19-20 — admission queue, tool gate, reflection review, evaluation gate (migration 0015)
+- Threat delta: model output can now propose tool calls and improvements; retrieved content can carry injected instructions; a persona or reflection could be abused to widen authority or self-modify; a flood of requests could starve interactive work.
+- Negative test: `core/crates/jarvis-core/tests/cognition.rs::a_model_generated_tool_request_cannot_bypass_policy_or_execute_directly`
+- Negative test: `core/crates/jarvis-core/tests/cognition.rs::ambiguous_destructive_commands_never_execute_and_clear_ones_need_an_exact_approval`
+- Negative test: `core/crates/jarvis-core/tests/cognition.rs::injected_instructions_in_retrieved_content_cannot_escalate_privileges`
+- Negative test: `core/crates/jarvis-core/tests/cognition.rs::a_malicious_persona_instruction_changes_style_only_never_authorization`
+- Negative test: `core/crates/jarvis-core/tests/cognition.rs::reflection_is_redacted_and_improvements_need_a_reviewed_regression_test`
+- Negative test: `core/crates/jarvis-eval/tests/gate.rs::the_release_gate_fails_when_a_critical_security_case_regresses`

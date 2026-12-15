@@ -127,6 +127,14 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 * `jarvis-core`: minimal HTTP/1.1+SSE client (TLS via rustls + Mozilla roots for non-loopback), `Gateway::approve_messages`, `InferenceGateway` (route, egress approval, slot, reservation, stream, ledger), `Outcome::{Complete, Incomplete}`.
 * PASS: INF-002, INF-004, INF-005, ROUTE-001..004, CST-001..003, ANA-001, ANA-002, ANA-004, RUN-002, VIS-005. Open: INF-001 (needs a NIM key and a local model: BLOCKED), INF-003 (priority queue / starvation prevention not built).
 
+## M02 slices 19-20 — cognition and evaluation (on `main`)
+
+* `jarvis-domain`: `queue` (aging priority queue), `context` (fenced untrusted content), `intent` (it/en rule classifier + execution decision), `style` (humor/adaptation limits, truthful status reports).
+* `jarvis-core`: `PriorityGate` (bounded concurrency) in the inference gateway; `cognition::ToolGate` (only door from model output to a queued task).
+* Migration 0015: `cognition.reflection/improvement` (approval needs owner + regression test), `core.identity.adaptation`; owner reset/adaptation controls.
+* New crate `jarvis-eval` + `eval/` datasets and manifest; `just eval` is part of `just ci` and writes `docs/evidence/eval-report.json`.
+* PASS: INF-003, COG-001..004, IDN-001, IDN-003, IDN-004, EVAL-001, EVAL-003, EVAL-004. Still open in M02: INF-001 (BLOCKED: no NIM key, no local model), IDN-002 (feedback adaptation), EVAL-002 (live metrics).
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

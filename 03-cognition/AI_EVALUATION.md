@@ -18,7 +18,7 @@ Measure cognitive quality, tool reliability and routing behavior.
 
 **Acceptance (AT-EVAL-001):** Dataset manifest records source, consent and expected results.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-EVAL-002 — Metrics
 
@@ -34,7 +34,7 @@ Measure cognitive quality, tool reliability and routing behavior.
 
 **Acceptance (AT-EVAL-003):** Release fails when critical security cases regress.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-EVAL-004 — Repro
 
@@ -42,7 +42,7 @@ Measure cognitive quality, tool reliability and routing behavior.
 
 **Acceptance (AT-EVAL-004):** Repeated evaluation produces comparable documented results.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 
 ## Design traceability

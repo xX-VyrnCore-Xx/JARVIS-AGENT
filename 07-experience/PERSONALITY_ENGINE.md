@@ -18,7 +18,7 @@ Maintain coherent persistent identity independent of provider.
 
 **Acceptance (AT-IDN-001):** Model swap preserves selected identity and style configuration.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-IDN-002 — Adapt
 
@@ -34,7 +34,7 @@ Maintain coherent persistent identity independent of provider.
 
 **Acceptance (AT-IDN-003):** Failure fixture produces transparent error rather than success claim.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-IDN-004 — Control
 
@@ -42,7 +42,7 @@ Maintain coherent persistent identity independent of provider.
 
 **Acceptance (AT-IDN-004):** Malicious persona instruction fails authorization.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 
 ## Design traceability

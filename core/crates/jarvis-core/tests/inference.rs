@@ -279,6 +279,7 @@ fn req(id: &str, text: &str, label: Option<DataClass>, cx: Complexity) -> InferR
         needs_schema: false,
         deadline: Duration::from_secs(5),
         agent_id: Some("agent-1".into()),
+        priority: jarvis_domain::queue::Priority::Normal,
     }
 }
 
@@ -816,5 +817,116 @@ async fn a_total_provider_outage_leaves_deterministic_workflows_running() {
         ))
         .await
         .is_err()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn bounded_concurrency_serves_by_priority_and_never_starves_background_work() {
+    use jarvis_domain::queue::Priority;
+    // One slot; every call takes ~400 ms (Slow fixture), so the others queue behind the holder.
+    let local = fixture(Mode::Slow(&["ok"])).await;
+    let Rig {
+        cl,
+        store,
+        daemon,
+        gw,
+    } = rig((Some(local.port), None, None), true).await;
+    let r = Arc::new(Rig {
+        cl,
+        store,
+        daemon,
+        gw: gw.with_gate(1, Duration::from_secs(60)),
+    });
+    let order = Arc::new(Mutex::new(Vec::<String>::new()));
+    let mut tasks = Vec::new();
+    for (name, prio, delay) in [
+        ("holder", Priority::Normal, 0u64),
+        ("low", Priority::Background, 100),
+        ("hi1", Priority::Interactive, 150),
+        ("hi2", Priority::Interactive, 200),
+    ] {
+        let (r, order) = (r.clone(), order.clone());
+        tasks.push(tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(delay)).await;
+            let mut q = req(name, "x", Some(DataClass::Public), Complexity::Simple);
+            q.priority = prio;
+            q.deadline = Duration::from_secs(20);
+            let a = r.gw.infer(&q).await;
+            assert!(a.is_ok(), "{name}: {a:?}");
+            order.lock().unwrap().push(name.into());
+        }));
+    }
+    for t in tasks {
+        t.await.unwrap();
+    }
+    let got = order.lock().unwrap().clone();
+    assert_eq!(
+        got,
+        ["holder", "hi1", "hi2", "low"],
+        "interactive work jumps the queue, background is still served"
+    );
+    // A waiter whose deadline passes in the queue gets an explicit unavailable, and nothing is dispatched for it.
+    let before = local.connections();
+    let busy = {
+        let r = r.clone();
+        tokio::spawn(async move {
+            r.gw.infer(&req(
+                "busy",
+                "x",
+                Some(DataClass::Public),
+                Complexity::Simple,
+            ))
+            .await
+        })
+    };
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut q = req("late", "x", Some(DataClass::Public), Complexity::Simple);
+    q.deadline = Duration::from_millis(150);
+    let u = r.gw.infer(&q).await.unwrap_err();
+    assert!(u.reasons.iter().any(|x| x == "queue_deadline"), "{u:?}");
+    assert!(busy.await.unwrap().is_ok());
+    assert_eq!(
+        local.connections(),
+        before + 1,
+        "only the running request was dispatched"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn swapping_the_model_preserves_the_approved_identity_block_byte_for_byte() {
+    let (nim, local) = (
+        fixture(Mode::Ok(&["a"])).await,
+        fixture(Mode::Ok(&["b"])).await,
+    );
+    let r = rig((Some(local.port), Some(nim.port), None), true).await;
+    r.gw.infer(&req(
+        "id-1",
+        "hi",
+        Some(DataClass::Public),
+        Complexity::Complex,
+    ))
+    .await
+    .unwrap();
+    r.gw.infer(&req(
+        "id-2",
+        "hi",
+        Some(DataClass::Public),
+        Complexity::Simple,
+    ))
+    .await
+    .unwrap();
+    let system = |f: &Fixture| -> String {
+        let body = f.seen.lock().unwrap()[0].1.clone();
+        let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+        v["messages"][0]["content"].as_str().unwrap().to_owned()
+    };
+    assert_eq!(
+        system(&nim),
+        system(&local),
+        "NIM and the local model receive the identical identity block"
+    );
+    assert!(
+        system(&nim).starts_with("You are Jarvis")
+            && system(&nim).contains("do not claim consciousness")
     );
 }

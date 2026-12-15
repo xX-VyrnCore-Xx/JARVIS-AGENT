@@ -6,6 +6,7 @@
 
 mod alerts;
 mod audit;
+mod cognition;
 mod connectors;
 mod delivery;
 mod execute;

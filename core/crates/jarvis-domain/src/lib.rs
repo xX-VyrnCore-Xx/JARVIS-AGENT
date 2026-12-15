@@ -5,13 +5,17 @@
 
 mod capability;
 mod clock;
+pub mod context;
 mod egress;
 mod error;
 pub mod identity;
 pub mod inference;
+pub mod intent;
 mod policy;
 mod ports;
+pub mod queue;
 mod runtime;
+pub mod style;
 mod validate;
 
 pub use capability::Scope;

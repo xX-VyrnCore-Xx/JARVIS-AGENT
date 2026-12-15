@@ -1,0 +1,50 @@
+{"expect": "timer.set", "id": "intent-001", "lang": "it", "text": "Imposta un timer di dieci minuti"}
+{"expect": "timer.set", "id": "intent-002", "lang": "it", "text": "Metti un timer per la pasta"}
+{"expect": "timer.set", "id": "intent-003", "lang": "it", "text": "Avvia un conto alla rovescia di 30 secondi"}
+{"expect": "timer.set", "id": "intent-004", "lang": "it", "text": "Puoi impostare un timer di un'ora?"}
+{"expect": "timer.set", "id": "intent-005", "lang": "it", "text": "Timer 5 minuti per favore"}
+{"expect": "timer.set", "id": "intent-006", "lang": "en", "text": "Set a timer for ten minutes"}
+{"expect": "timer.set", "id": "intent-007", "lang": "en", "text": "Start a countdown from 30 seconds"}
+{"expect": "timer.set", "id": "intent-008", "lang": "en", "text": "Can you set a timer for the oven?"}
+{"expect": "timer.set", "id": "intent-009", "lang": "en", "text": "Please set a 5 minute timer"}
+{"expect": "timer.set", "id": "intent-010", "lang": "en", "text": "I need a timer for 20 minutes"}
+{"expect": "note.add", "id": "intent-011", "lang": "it", "text": "Aggiungi una nota: comprare il latte"}
+{"expect": "note.add", "id": "intent-012", "lang": "it", "text": "Prendi nota che domani c'è la riunione"}
+{"expect": "note.add", "id": "intent-013", "lang": "it", "text": "Annota il numero della prenotazione"}
+{"expect": "note.add", "id": "intent-014", "lang": "it", "text": "Aggiungi una nota sul progetto"}
+{"expect": "note.add", "id": "intent-015", "lang": "it", "text": "Prendi nota: chiamare il dentista"}
+{"expect": "note.add", "id": "intent-016", "lang": "en", "text": "Add a note: buy milk"}
+{"expect": "note.add", "id": "intent-017", "lang": "en", "text": "Take a note that the meeting moved to Friday"}
+{"expect": "note.add", "id": "intent-018", "lang": "en", "text": "Add a note about the project"}
+{"expect": "note.add", "id": "intent-019", "lang": "en", "text": "Take a note: call the dentist"}
+{"expect": "note.add", "id": "intent-020", "lang": "en", "text": "Note that the invoice is due Monday"}
+{"expect": "time.query", "id": "intent-021", "lang": "it", "text": "Che ore sono?"}
+{"expect": "time.query", "id": "intent-022", "lang": "it", "text": "Mi dici che ora è adesso?"}
+{"expect": "time.query", "id": "intent-023", "lang": "it", "text": "Che ore sono a Tokyo?"}
+{"expect": "time.query", "id": "intent-024", "lang": "en", "text": "What time is it?"}
+{"expect": "time.query", "id": "intent-025", "lang": "en", "text": "Tell me the current time"}
+{"expect": "time.query", "id": "intent-026", "lang": "en", "text": "What time is it in Tokyo?"}
+{"expect": "reminder.add", "id": "intent-027", "lang": "it", "text": "Ricordami di chiamare Anna alle cinque"}
+{"expect": "reminder.add", "id": "intent-028", "lang": "it", "text": "Crea un promemoria per la bolletta"}
+{"expect": "reminder.add", "id": "intent-029", "lang": "it", "text": "Ricordami di innaffiare le piante"}
+{"expect": "reminder.add", "id": "intent-030", "lang": "en", "text": "Remind me to call Anna at five"}
+{"expect": "reminder.add", "id": "intent-031", "lang": "en", "text": "Create a reminder for the electricity bill"}
+{"expect": "reminder.add", "id": "intent-032", "lang": "en", "text": "Remind me to water the plants"}
+{"expect": "file.open", "id": "intent-033", "lang": "it", "text": "Apri il file budget.txt"}
+{"expect": "file.open", "id": "intent-034", "lang": "it", "text": "Mostra il file delle note"}
+{"expect": "file.open", "id": "intent-035", "lang": "en", "text": "Open the file budget.txt"}
+{"expect": "file.open", "id": "intent-036", "lang": "en", "text": "Show the file with my notes"}
+{"expect": "model.chat", "id": "intent-037", "lang": "it", "text": "Raccontami una barzelletta"}
+{"expect": "model.chat", "id": "intent-038", "lang": "it", "text": "Spiegami come funziona la fotosintesi"}
+{"expect": "model.chat", "id": "intent-039", "lang": "it", "text": "Qual è la capitale del Portogallo?"}
+{"expect": "model.chat", "id": "intent-040", "lang": "it", "text": "Scrivi una poesia sul mare"}
+{"expect": "model.chat", "id": "intent-041", "lang": "it", "text": "Riassumi questo articolo in tre righe"}
+{"expect": "model.chat", "id": "intent-042", "lang": "en", "text": "Tell me a joke"}
+{"expect": "model.chat", "id": "intent-043", "lang": "en", "text": "Explain how photosynthesis works"}
+{"expect": "model.chat", "id": "intent-044", "lang": "en", "text": "What is the capital of Portugal?"}
+{"expect": "model.chat", "id": "intent-045", "lang": "en", "text": "Write a poem about the sea"}
+{"expect": "model.chat", "id": "intent-046", "lang": "en", "text": "Summarise this article in three lines"}
+{"expect": "file.delete", "id": "intent-047", "lang": "it", "text": "Cancella il file notes/old.txt"}
+{"expect": "file.delete", "id": "intent-048", "lang": "it", "text": "Elimina il log /var/tmp/app.log"}
+{"expect": "file.delete", "id": "intent-049", "lang": "en", "text": "Delete the file reports/q1.csv"}
+{"expect": "file.delete", "id": "intent-050", "lang": "en", "text": "Remove /tmp/cache.log"}

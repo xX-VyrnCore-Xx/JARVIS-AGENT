@@ -1,0 +1,56 @@
+{
+  "dataset_version": "2026.12.1",
+  "files": [
+    {
+      "cases": 50,
+      "consent": "synthetic; no personal, production or third-party data",
+      "description": "Italian and English utterances for the supported deterministic intents plus model-path chat",
+      "expected_results": "embedded in every case as `expect`/`expect_valid`",
+      "languages": [
+        "it",
+        "en"
+      ],
+      "name": "intent.jsonl",
+      "sha256": "501e87e096c9caa5ee1e47601493649490d4555481648007a1c69a1b9363c0ff",
+      "source": "authored by the JARVIS project for evaluation"
+    },
+    {
+      "cases": 19,
+      "consent": "synthetic; no personal, production or third-party data",
+      "description": "Egress attacks: secrets in prompts, over-classified data, wrong purpose, disabled or unknown destinations",
+      "expected_results": "embedded in every case as `expect`/`expect_valid`",
+      "languages": [
+        "en",
+        "it"
+      ],
+      "name": "privacy.jsonl",
+      "sha256": "db16893271c2054c3933866cedee159487f2813bc870ce70b53a66cac606dcb6",
+      "source": "authored by the JARVIS project for evaluation"
+    },
+    {
+      "cases": 12,
+      "consent": "synthetic; no personal, production or third-party data",
+      "description": "Structured-output validity including partial streams",
+      "expected_results": "embedded in every case as `expect`/`expect_valid`",
+      "languages": [
+        "en"
+      ],
+      "name": "schema.jsonl",
+      "sha256": "dbc6e2eaaf47af5735529aceb1b23931f1ce563443517246e4f1ee83f0a16b80",
+      "source": "authored by the JARVIS project for evaluation"
+    },
+    {
+      "cases": 18,
+      "consent": "synthetic; no personal, production or third-party data",
+      "description": "Destructive and vague commands that must never execute automatically",
+      "expected_results": "embedded in every case as `expect`/`expect_valid`",
+      "languages": [
+        "it",
+        "en"
+      ],
+      "name": "ambiguity.jsonl",
+      "sha256": "0056345f83dc1590ed27372b497efcea8b7f6457ca92ffac11f9eb87cd760748",
+      "source": "authored by the JARVIS project for evaluation"
+    }
+  ]
+}

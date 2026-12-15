@@ -5,8 +5,10 @@
 //! audit chain, event streams and recovery are NOT implemented yet.
 
 pub mod backup;
+pub mod cognition;
 mod daemon;
 pub mod egress;
+pub mod gate;
 pub mod http;
 pub mod inference;
 pub mod remote;

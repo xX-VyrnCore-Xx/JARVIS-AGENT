@@ -18,7 +18,7 @@ Coordinate context, intent, reasoning, planning and verification independently o
 
 **Acceptance (AT-COG-001):** A model-generated tool request cannot bypass policy or execute directly.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-COG-002 — Context
 
@@ -26,7 +26,7 @@ Coordinate context, intent, reasoning, planning and verification independently o
 
 **Acceptance (AT-COG-002):** Injected instructions in a retrieved document cannot escalate privileges.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-COG-003 — Uncertainty
 
@@ -34,7 +34,7 @@ Coordinate context, intent, reasoning, planning and verification independently o
 
 **Acceptance (AT-COG-003):** Ambiguous destructive command never executes automatically.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-COG-004 — Reflection
 
@@ -42,7 +42,7 @@ Coordinate context, intent, reasoning, planning and verification independently o
 
 **Acceptance (AT-COG-004):** Improvement requires versioned review and regression tests.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 
 State flow: RECEIVED → CONTEXT_READY → INTERPRETED → PLANNED → DISPATCHED → VERIFIED → RESPONDED; cancellation and errors are explicit terminal or recovery branches. Persist only authorized context and concise evidence, not hidden model reasoning.

@@ -14,6 +14,7 @@ use jarvis_domain::inference::{
     Complexity, Dispatch, ModelProfile, Provider, Reason, Registry, RouteRequest, Tokens,
     evaluate_dispatch, retry_delay_ms, route, worst_case_nano,
 };
+use jarvis_domain::queue::Priority;
 use jarvis_domain::{DataClass, DenyReason};
 use jarvis_store::{Reserve, Slot, UsageInput};
 use time::OffsetDateTime;
@@ -23,6 +24,7 @@ use uuid::Uuid;
 
 use crate::Daemon;
 use crate::egress::{EgressError, Gateway};
+use crate::gate::PriorityGate;
 use crate::http::{Endpoint, HttpError, Sse, post_json};
 
 /// A chat message.
@@ -55,6 +57,8 @@ pub struct InferRequest {
     pub deadline: Duration,
     /// Agent that asked.
     pub agent_id: Option<String>,
+    /// Queue priority.
+    pub priority: Priority,
 }
 
 /// What came back.
@@ -119,6 +123,7 @@ pub struct InferenceGateway {
     bindings: Vec<Binding>,
     identity: Option<IdentityDoc>,
     cancel: watch::Sender<bool>,
+    gate: PriorityGate,
 }
 
 fn body(model: &str, msgs: &[(String, &'static str)], max: Option<u32>) -> String {
@@ -216,7 +221,15 @@ impl InferenceGateway {
             bindings,
             identity,
             cancel,
+            gate: PriorityGate::new(4, Duration::from_secs(2)),
         }
+    }
+
+    /// Replaces the admission gate (concurrent requests, aging step).
+    #[must_use]
+    pub fn with_gate(mut self, slots: usize, age_step: Duration) -> Self {
+        self.gate = PriorityGate::new(slots, age_step);
+        self
     }
 
     /// Cancels every in-flight stream of this gateway; each records a `cancelled` usage row.
@@ -238,6 +251,9 @@ impl InferenceGateway {
     pub async fn infer(&self, req: &InferRequest) -> Result<Answer, Unavailable> {
         let d = &self.daemon;
         let until = Instant::now() + req.deadline;
+        let Some(_permit) = self.gate.acquire(req.priority, req.deadline).await else {
+            return Err(self.down("queue_deadline", &[]));
+        };
         let store = &d.store;
         let now = || d.clock.now();
         let mut reasons: Vec<String> = Vec::new();
