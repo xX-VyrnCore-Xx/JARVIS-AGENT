@@ -69,6 +69,7 @@ pub struct Daemon {
     /// OAuth token endpoint; Google's unless a loopback test endpoint was configured at startup.
     pub(crate) oauth_token: std::sync::OnceLock<crate::http::Endpoint>,
     pub(crate) oauth_pending: std::sync::Mutex<jarvis_domain::oauth::Pendings>,
+    pub(crate) tool_caps: Arc<crate::tool_cap::ToolCaps>,
     pub(crate) proposals:
         std::sync::Mutex<std::collections::HashMap<uuid::Uuid, crate::tools::Proposal>>,
     model_in_flight: std::sync::atomic::AtomicU32,
@@ -170,6 +171,7 @@ impl Daemon {
             workspace: std::sync::OnceLock::new(),
             oauth_token: std::sync::OnceLock::new(),
             oauth_pending: std::sync::Mutex::default(),
+            tool_caps: Arc::default(),
             proposals: std::sync::Mutex::default(),
             model_in_flight: std::sync::atomic::AtomicU32::new(0),
             model_requests: std::sync::Mutex::default(),

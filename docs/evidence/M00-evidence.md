@@ -285,3 +285,8 @@ Each of the 49 NOT_RUN requirements of M03, M06 and M07 was compared with its re
 | test_id | requirement | command | status | limitations |
 |---|---|---|---|---|
 | AT-EXE-005 | REQ-EXE-005 | `cargo test -p jarvis-domain retry`; `cargo test -p jarvis-store --test runs` | PASS | permanent failure is never retried, a transient failure with an effect in flight becomes UNKNOWN_EFFECT and is surfaced, transient failures wait a deterministic capped (60 s) exponential backoff with jitter and stop at the attempt cap or when the next attempt could not start before the task deadline; a task past its deadline is failed at claim time, not run late; no compensation executor exists, so nothing compensates without authorization; tested with injected clocks, no real worker process |
+
+## M04 slice 35 — capability tokens for tool adapters (macOS arm64, 2026-12-15)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-TOOL-002 | REQ-TOOL-002 | `cargo test -p jarvis-core --lib` (`tool_cap`, `capability_tests`); `cargo test -p jarvis-core --test tools --test chat_tools --test tool_stop` | PASS | the Core mints a 15 s, single-use, HMAC-bound token (principal, run, tool, target, argument hash) only after authentication, validation, policy and the consumed approval; the adapter entry point refuses a missing, malformed, forged, misdirected, expired or replayed token and writes nothing; the existing end-to-end file workflows still pass through the same gate; only file tools exist, so no terminal/browser adapter is covered; the key is per process (a restart invalidates tokens, which is intended) and verification is in-process, not across a process boundary |

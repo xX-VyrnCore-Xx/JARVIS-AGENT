@@ -550,9 +550,32 @@ impl Daemon {
             .map_err(|_| Status::aborted("the run changed state"))?;
         d.inc("tool.runs");
 
+        // The capability token (REQ-TOOL-002): minted here only after authentication, validation,
+        // policy and the bound approval; the adapter verifies it again and never trusts the caller.
+        let args_sha = tool::sha256_hex(&tool::canonical_args(&args));
+        let bind = crate::tool_cap::Binding {
+            principal: &principal,
+            run,
+            tool: m.name,
+            target: &row.target,
+            args_sha256: &args_sha,
+        };
+        let token = d.tool_caps.issue(&bind, now.unix_timestamp());
         let work = {
-            let (args, m) = (args.clone(), m);
-            tokio::task::spawn_blocking(move || perform(&root, m, &args, run))
+            let (args, m, caps) = (args.clone(), m, Arc::clone(&d.tool_caps));
+            let (principal, target, args_sha) =
+                (principal.clone(), row.target.clone(), args_sha.clone());
+            let at = d.clock.now().unix_timestamp();
+            tokio::task::spawn_blocking(move || {
+                let bind = crate::tool_cap::Binding {
+                    principal: &principal,
+                    run,
+                    tool: m.name,
+                    target: &target,
+                    args_sha256: &args_sha,
+                };
+                guarded_perform(&caps, token.as_deref(), &bind, at, &root, m, &args)
+            })
         };
         let outcome = match tokio::time::timeout(Duration::from_millis(m.timeout_ms), work).await {
             Ok(Ok(o)) => o,
@@ -650,7 +673,25 @@ struct Done {
     observed: Option<String>,
 }
 
+/// The only way to reach an adapter: without a valid, unspent token bound to this exact call the
+/// adapter does not run, and no model output can change that.
+fn guarded_perform(
+    caps: &crate::tool_cap::ToolCaps,
+    token: Option<&str>,
+    bind: &crate::tool_cap::Binding<'_>,
+    now: i64,
+    root: &Path,
+    m: &'static ToolManifest,
+    args: &[(String, String)],
+) -> Result<Done, Failure> {
+    let grant = caps
+        .verify(token, bind, now)
+        .map_err(|_| Failure::Failed("capability_denied"))?;
+    perform(&grant, root, m, args, bind.run)
+}
+
 fn perform(
+    _grant: &crate::tool_cap::Grant,
     root: &Path,
     m: &'static ToolManifest,
     args: &[(String, String)],
@@ -740,3 +781,71 @@ fn perform(
 /// Keeps the module's `Arc` import honest for the daemon handle used in tests.
 #[allow(dead_code)]
 type _D = Arc<Daemon>;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod capability_tests {
+    use super::*;
+    use crate::tool_cap::{Binding, ToolCaps};
+
+    fn write_args(path: &str, content: &str) -> Vec<(String, String)> {
+        vec![
+            ("path".into(), path.into()),
+            ("content".into(), content.into()),
+            ("expected".into(), "absent".into()),
+        ]
+    }
+
+    fn bind<'a>(run: Uuid, args: &'a str, path: &'a str) -> Binding<'a> {
+        Binding {
+            principal: "owner",
+            run,
+            tool: "fs.write",
+            target: path,
+            args_sha256: args,
+        }
+    }
+
+    #[test]
+    fn the_adapter_does_nothing_without_a_valid_token_whatever_the_caller_claims() {
+        let dir = std::env::temp_dir().join(format!("jarvis-cap-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir = dir.canonicalize().unwrap();
+        let m = tool::manifest("fs.write").unwrap();
+        let args = write_args("a.txt", "hello");
+        let sha = tool::sha256_hex(&tool::canonical_args(&args));
+        let caps = ToolCaps::default();
+        let run = Uuid::new_v4();
+        let b = bind(run, &sha, "a.txt");
+
+        // No token, junk token, a token for other arguments: refused, and the file does not appear.
+        let other = tool::sha256_hex(&tool::canonical_args(&write_args("a.txt", "EVIL")));
+        let wrong = caps.issue(&bind(run, &other, "a.txt"), 100).unwrap();
+        for t in [None, Some("junk"), Some(wrong.as_str())] {
+            let r = guarded_perform(&caps, t, &b, 101, &dir, m, &args);
+            assert!(matches!(r, Err(Failure::Failed("capability_denied"))));
+            assert!(!dir.join("a.txt").exists());
+        }
+        // The right token works once.
+        let t = caps.issue(&b, 100).unwrap();
+        assert!(guarded_perform(&caps, Some(&t), &b, 101, &dir, m, &args).is_ok());
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "hello");
+        // Replaying it, or presenting it after it expired, does nothing.
+        std::fs::remove_file(dir.join("a.txt")).unwrap();
+        let again = guarded_perform(&caps, Some(&t), &b, 101, &dir, m, &args);
+        assert!(matches!(again, Err(Failure::Failed("capability_denied"))));
+        let t2 = caps.issue(&b, 100).unwrap();
+        let late = guarded_perform(
+            &caps,
+            Some(&t2),
+            &b,
+            100 + crate::tool_cap::TTL_SECS,
+            &dir,
+            m,
+            &args,
+        );
+        assert!(matches!(late, Err(Failure::Failed("capability_denied"))));
+        assert!(!dir.join("a.txt").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

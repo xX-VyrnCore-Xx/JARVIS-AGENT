@@ -19,6 +19,7 @@ mod service;
 mod stream;
 mod system;
 pub mod tls;
+pub mod tool_cap;
 mod tools;
 mod worker;
 

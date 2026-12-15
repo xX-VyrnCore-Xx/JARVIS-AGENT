@@ -26,7 +26,7 @@ Register and execute typed tools through policy and isolated adapters.
 
 **Acceptance (AT-TOOL-002):** Calling adapter without token fails independently of model.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 ### REQ-TOOL-003 — Native
 
