@@ -42,7 +42,7 @@ Implement authorized proactivity with event-driven triggers and owner override.
 
 **Acceptance (AT-AUT-004):** Emergency stop prevents new effects and records unknown outcomes.
 
-**Target:** M09 · **Evidence status:** NOT_RUN
+**Target:** M09 · **Evidence status:** PASS
 
 
 ## Design traceability

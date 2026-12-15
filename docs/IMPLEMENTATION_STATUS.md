@@ -198,7 +198,10 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 - Agent registry with owner-approved manifest digests, run tree with permission intersection, depth/fan-out bounds, shared atomic budget, deterministic governance, resource claims, typed results, lineage and restart recovery. Store and domain only: no gRPC, executor or UI yet.
 
 ## M09 slice 37 — goals and autonomy
-- Goals with verified-evidence progress, owner-only budget/scope/levels, triggers with dedup, dispatch gate and kill switch (`suspend_autonomy` cancels live autonomous runs). Store and domain only. REQ-AUT-004 stays NOT_RUN: cancellation of live runs is tested, but the in-flight-effect → UNKNOWN_EFFECT path and lease revocation are not exercised through the autonomy kill switch.
+- Goals with verified-evidence progress, owner-only budget/scope/levels, triggers with dedup, dispatch gate and kill switch (`suspend_autonomy` cancels live autonomous runs). Store and domain only. REQ-AUT-004 is closed in a follow-up commit (in-flight effect recorded as unknown, leases made stale).
+
+## M09 slice 37b — kill switch
+- REQ-AUT-004 closed: see evidence.
 
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 

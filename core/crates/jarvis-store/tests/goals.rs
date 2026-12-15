@@ -615,20 +615,62 @@ async fn the_owner_suspends_autonomy_without_a_model_and_cancels_live_autonomous
     let FireOutcome::Started(run) = s.fire_trigger(id, "k1", t0()).await.unwrap() else {
         panic!("expected a run")
     };
-    // The autonomous run has queued work that the cancellation must stop.
-    let t1 = s.add_task(run, "noop", 3, t0()).await.unwrap();
-    let t2 = s.add_task(run, "noop", 3, t0()).await.unwrap();
-    let _ = (t1, t2);
+    // One task has a leased attempt with an effect in flight, one is only leased, one is queued.
+    let busy = s.add_task(run, "busy", 3, t0()).await.unwrap();
+    let idle = s
+        .add_task(run, "idle", 3, t0() + Duration::seconds(1))
+        .await
+        .unwrap();
+    let queued = s
+        .add_task(run, "queued", 3, t0() + Duration::seconds(2))
+        .await
+        .unwrap();
+    let ttl = Duration::seconds(30);
+    let a = s.claim_task("w1", ttl, t0()).await.unwrap().unwrap();
+    assert_eq!(a.task_id, busy);
+    s.begin_effect(a.attempt_id, a.fencing_token, "call-1", t0())
+        .await
+        .unwrap();
+    let b = s.claim_task("w2", ttl, t0()).await.unwrap().unwrap();
+    assert_eq!(b.task_id, idle);
+    let _ = queued;
     assert_eq!(
         code(&s.suspend_autonomy("agent-p", t0()).await.unwrap_err()),
         "owner.only"
     );
     assert!(!s.autonomy_status().await.unwrap().0);
-    let (cancelled, _unknown) = s
+    let (cancelled, unknown) = s
         .suspend_autonomy("owner", t0() + Duration::seconds(1))
         .await
         .unwrap();
-    assert_eq!(cancelled, 1);
+    assert_eq!(
+        (cancelled, unknown),
+        (1, 1),
+        "the in-flight effect is recorded as unknown, not as success or failure"
+    );
+    // The leases are revoked: the workers' fencing tokens are now stale and nothing more can be claimed.
+    assert_eq!(
+        code(
+            &s.begin_effect(b.attempt_id, b.fencing_token, "x", t0())
+                .await
+                .unwrap_err()
+        ),
+        "lease.stale"
+    );
+    assert_eq!(
+        code(
+            &s.heartbeat(a.attempt_id, a.fencing_token, ttl, t0())
+                .await
+                .unwrap_err()
+        ),
+        "lease.stale"
+    );
+    assert!(
+        s.claim_task("w3", ttl, t0() + Duration::seconds(1))
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert!(s.autonomy_status().await.unwrap().0);
     // While suspended nothing starts, whatever the trigger or the event.
     assert_eq!(

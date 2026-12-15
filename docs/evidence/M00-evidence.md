@@ -317,3 +317,8 @@ Pure rules in `jarvis_domain::autonomy`, persistence, dedup and the gate in `jar
 | AT-AUT-001 | REQ-AUT-001 | `cargo test -p jarvis-domain autonomy`; `cargo test -p jarvis-store --test goals` | PASS | levels L0–L5 per principal and capability, owner-set, default L0; policy first, destructive effects need approval at every level including L5; the levels are not yet consulted by a live agent executor |
 | AT-AUT-002 | REQ-AUT-002 | same | PASS | source, predicate, fixed UTC-offset timezone (no IANA/DST rules), schedule, scope via goal, dedup key, cooldown, expiry; a duplicate event and a poll after a reconnect map to the same slot and start no second run; only the latest missed slot fires |
 | AT-AUT-003 | REQ-AUT-003 | same | PASS | quiet hours (also across midnight), daily run budget, per-goal run budget, concurrency, cooldown and maximum run duration (reaper) hold dispatch with an audit record; frequency is limited by the daily budget and cooldown, there is no rate-per-hour setting |
+
+## M09 slice 37b — owner kill switch (macOS arm64, 2026-12-15)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-AUT-004 | REQ-AUT-004 | `cargo test -p jarvis-store --test goals the_owner_suspends_autonomy_without_a_model_and_cancels_live_autonomous_runs` | PASS | only an owner device can suspend or resume (agent refused); suspension needs no model; it cancels live autonomous runs, an in-flight effect becomes UNKNOWN_EFFECT (1 recorded), leases become stale and nothing more can be claimed, and nothing new starts while suspended (`Held(Suspended)`); store level only, no UI button or gRPC call yet; reconciliation of the unknown effect reuses the existing reconcile path |
