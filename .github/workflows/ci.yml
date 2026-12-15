@@ -1,31 +1,46 @@
-# NOT YET EXECUTED: no remote/runner registered yet (docs/ci/RUNNERS.md, ADR-026).
-# Runs on owner-controlled self-hosted runners; hosted runners are not used (quota exhausted).
+# Hosted runners (macOS + Windows are the supported host platforms). Self-hosted fallback: docs/ci/RUNNERS.md.
 name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "ci/**"]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  macos-gate:
-    # Prerequisites are pre-installed on the runner; the gate itself installs nothing.
-    runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 30
+  gate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - run: just ci
-  windows-gate:
-    # Blocked until a Windows runner is registered (REQ-DEV-001/003). Enable by setting repo variable HAS_WINDOWS_RUNNER=true.
-    if: ${{ vars.HAS_WINDOWS_RUNNER == 'true' }}
-    runs-on: [self-hosted, Windows]
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: just probe
-      - run: just rust
-      - run: just dotnet
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: "1.99.1", components: "rustfmt, clippy" }
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "10.0.x" }
+      - uses: bufbuild/buf-setup-action@v1
+        with: { github_token: "${{ github.token }}" }
+      - name: Install protoc, just, gitleaks (macOS)
+        if: runner.os == 'macOS'
+        run: brew install protobuf just gitleaks
+      - name: Install protoc, just, gitleaks (Windows)
+        if: runner.os == 'Windows'
+        run: choco install -y protoc just gitleaks
+      - name: Link python3 (Windows)
+        if: runner.os == 'Windows'
+        run: cp "$(dirname "$(which python)")/python.exe" "$(dirname "$(which python)")/python3.exe"
+      - name: Gate
+        run: just ci
