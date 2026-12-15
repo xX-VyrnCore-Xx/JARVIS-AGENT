@@ -246,3 +246,16 @@ M01 stands at **43 of 54 requirements PASS**. The remaining eleven stay `NOT_RUN
 
 Remaining honest limits: ISOLATE flips a flag only; OTLP is not on the wire; ABAC is limited to origin; no Windows or second-host verification.
 
+## M03 status (owner decision ADR-028; macOS arm64 host only)
+
+**Built and verified:** conversation ledger and `ConversationService` in the Core (slice 21, real PostgreSQL, real gRPC, SIGKILL restart, two clients), reference resolution with bilingual fixtures in the evaluation gate (REQ-CNV-002 PASS), and the platform-neutral macOS client logic `JarvisClientKit` (slice 22, 9 Swift tests).
+
+**Not built — M03 is NOT closed:**
+| Area | State | Why |
+|---|---|---|
+| macOS SwiftUI app, gRPC channel, Keychain, Metal presence | not started | needs grpc-swift/SwiftProtobuf package fetch and a UI session; no UI or screenshot has been verified |
+| Windows WinUI 3 client, DirectX, WASAPI, DPAPI, Windows smoke tests (WIN-001..005) | BLOCKED | no Windows host available; nothing is claimed |
+| Voice: microphone, wake word, STT/TTS turn (WAKE-101/102, VOC, VOICE-101, SPCH-102) | BLOCKED | needs audio hardware and local speech models (download needs owner permission) |
+| Analytics RPC and redacted CSV export, run inspect/cancel RPCs (ANA-003, UIX-003, PROD-005) | not started | slice planned |
+| REQ-CNV-001, PROD-001, UX-004 | NOT_RUN | Core half tested; acceptance needs real clients |
+| REQ-INF-001 | BLOCKED | no NIM API key and no local model; the owner must supply a key and permit a model download |

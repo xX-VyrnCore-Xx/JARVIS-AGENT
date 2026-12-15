@@ -38,6 +38,7 @@ dotnet:
 
 swift:
     cd apps/macos/JarvisContracts && swift test
+    cd apps/macos/JarvisClientKit && swift test
 
 arch:
     python3 scripts/check_architecture.py
