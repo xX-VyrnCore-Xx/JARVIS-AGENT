@@ -386,3 +386,12 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 - Core: `SystemService.Overview` (owner peer only): inference binding, in-flight and per-minute model requests, connector list, pending approvals, database size. `Daemon` tracks real model requests; `--owner-principal`, `--nim-key-file/--nim-model/--nim-accept-notice` configure the owner and the NIM binding (key file must be 0600; the connector stays disabled unless the owner passes the acknowledgement flag).
 - App: chat view over Conversation Create/Ask/List (idempotent client turn id), model/connectors/memory panels fed by Overview; THINKING now follows a real in-flight model request, AWAITING_APPROVAL a real pending approval.
 - Still without a real signal: SPEAKING (no TTS). Chat view not yet exercised visually. Requirements unchanged.
+
+## 0.4.0 — voice, tools, sub-agents (macOS arm64, single host)
+- Voice input: whisper.cpp bundled; `--speech-selftest` passed on this Mac with the real model (small-q5_1). NOT verified: live microphone capture, the macOS permission prompt, a second Mac, background noise.
+- Voice output: system voices (it: Alice; en: Daniel). Not a copy of any person's voice.
+- Tools: `fs.stat`, `fs.tree`, `fs.search` added and tested through the real gRPC service (confinement, no link following). Pathless tools (time, calculator) are not built: the tool service resolves a workspace path for every call.
+- Sub-agents: manifests, narrowest-agent assignment and wave scheduling are pure domain code with unit tests; proposals are recorded at startup and wait for owner approval. Execution of a plan by sub-agents through chat is NOT wired.
+- Core: lease loss no longer causes a permanent SAFE_MODE (three integration tests with a 3 s lease).
+- Client fluidity: fewer RPCs and invalidations; no on-screen measurement was possible without screen capture.
+- Not done, by nature: Windows, hardware wake word, notarization (no Developer ID), real Google OAuth, second-host verification.

@@ -13,7 +13,7 @@ use jarvis_contracts::v1::{
 };
 use jarvis_domain::{Clock, DomainError, RuntimeStatus};
 use jarvis_store::{Store, StoreError};
-use time::Duration;
+use time::{Duration, OffsetDateTime};
 use tokio::net::{UnixListener, UnixStream};
 use tokio_stream::wrappers::UnixListenerStream;
 use tracing::{error, info, warn};
@@ -45,6 +45,14 @@ pub enum ServeError {
 }
 
 const DEFAULT_LEASE_TTL: Duration = Duration::seconds(30);
+
+/// Bookkeeping of the lease renewal loop (see [`Daemon::keep_lease`]).
+#[derive(Default)]
+struct LeaseWatch {
+    first_failure: Option<OffsetDateTime>,
+    /// SAFE_MODE was entered by this loop (not by the owner), so this loop may also leave it.
+    auto_safe: bool,
+}
 
 /// The Core process state shared by all gRPC services.
 pub struct Daemon {
@@ -104,6 +112,29 @@ impl Daemon {
     /// Attaches the inference gateway used by the conversation path (once).
     pub fn set_inference(&self, gw: Arc<crate::inference::InferenceGateway>) -> bool {
         self.inference.set(gw).is_ok()
+    }
+
+    /// Proposes the built-in orchestrator and sub-agents to the owner. Idempotent: a version already on record is left alone,
+    /// and nothing here approves anything: every agent stays `PROPOSED` until the owner approves its exact manifest.
+    /// Returns how many were newly recorded.
+    pub async fn register_builtin_agents(&self, proposer: &str) -> Result<usize, StoreError> {
+        let catalogue: Vec<&str> = jarvis_domain::tool::MANIFESTS
+            .iter()
+            .map(|m| m.name)
+            .collect();
+        let mut added = 0;
+        for m in jarvis_domain::orchestrator::builtin_agents() {
+            match self
+                .store
+                .propose_agent(&m, &catalogue, proposer, self.clock.now())
+                .await
+            {
+                Ok(_) => added += 1,
+                Err(StoreError::Rejected(d)) if d.code == "agent.version_exists" => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(added)
     }
 
     /// The store.
@@ -457,6 +488,71 @@ impl Daemon {
         *self.peer_uid.read().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// One round of lease upkeep. Returns whether the Core is healthy and may do its periodic work.
+    ///
+    /// SAFE_MODE is entered only for a reason that is real and lasting, and left again on its own once the reason is gone:
+    /// * a rejected renewal is first retried as a re-acquisition. That tells "another Core took over" (real: SAFE_MODE) apart
+    ///   from "my own lease lapsed" (the Mac slept, the process stalled: nobody else holds it, so simply take it back);
+    /// * an unreachable store is tolerated for one lease TTL, after which the lease is lost anyway.
+    ///
+    /// A SAFE_MODE the owner asked for is never undone here.
+    async fn keep_lease(&self, w: &mut LeaseWatch) -> bool {
+        use jarvis_store::StoreError;
+        let now = self.clock.now();
+        let outcome = match self
+            .store
+            .renew_core_lease(self.holder, self.lease_ttl, now)
+            .await
+        {
+            Ok(()) => Ok(()),
+            Err(StoreError::Rejected(_)) => self
+                .store
+                .acquire_core_lease(self.holder, self.lease_ttl, now)
+                .await
+                .map(|_| ()),
+            Err(e) => Err(e),
+        };
+        match outcome {
+            Ok(()) => {
+                w.first_failure = None;
+                if w.auto_safe {
+                    w.auto_safe = false;
+                    if self.status().phase == RuntimePhase::SafeMode
+                        && self.transition(RuntimePhase::Ready).is_ok()
+                    {
+                        info!("core lease is healthy again; left SAFE_MODE");
+                    }
+                }
+                true
+            }
+            Err(StoreError::Rejected(d)) => {
+                error!(
+                    code = d.code,
+                    "another Core holds the lease; entering SAFE_MODE"
+                );
+                self.enter_safe_mode_automatically(w);
+                false
+            }
+            Err(e) => {
+                let first = *w.first_failure.get_or_insert(now);
+                warn!(error = %e, "core lease renewal failed (store unreachable?)");
+                if now - first >= self.lease_ttl {
+                    error!("lease could not be renewed for a full TTL; entering SAFE_MODE");
+                    self.enter_safe_mode_automatically(w);
+                }
+                false
+            }
+        }
+    }
+
+    fn enter_safe_mode_automatically(&self, w: &mut LeaseWatch) {
+        if self.status().phase != RuntimePhase::SafeMode
+            && self.transition(RuntimePhase::SafeMode).is_ok()
+        {
+            w.auto_safe = true;
+        }
+    }
+
     /// Serves gRPC on a Unix socket (mode 0600) until `shutdown` resolves, then runs the
     /// `SHUTTING_DOWN` → `STOPPED` sequence and removes the socket.
     pub async fn serve(
@@ -490,17 +586,13 @@ impl Daemon {
         );
         let renew = tokio::spawn(async move {
             let mut tick = tokio::time::interval(renew_every);
+            // After the Mac slept the timer must not fire a burst of catch-up ticks.
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             tick.tick().await;
+            let mut watch = LeaseWatch::default();
             loop {
                 tick.tick().await;
-                let r = renewer
-                    .store
-                    .renew_core_lease(renewer.holder, renewer.lease_ttl, renewer.clock.now())
-                    .await;
-                if let Err(e) = r {
-                    // Lease lost or store unreachable: stop accepting work (fail safe).
-                    error!(error = %e, "core lease not renewed; entering SAFE_MODE");
-                    let _ = renewer.transition(RuntimePhase::SafeMode);
+                if !renewer.keep_lease(&mut watch).await {
                     continue;
                 }
                 // Workers that stopped heartbeating lose their lease; their effects become UNKNOWN.

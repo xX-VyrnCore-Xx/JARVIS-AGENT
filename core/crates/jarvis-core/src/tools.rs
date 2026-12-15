@@ -662,6 +662,75 @@ impl Daemon {
     }
 }
 
+/// Bounds of the read-only walkers: they can never exhaust the Core, whatever the workspace holds.
+const WALK_MAX_ENTRIES: usize = 2_000;
+const WALK_MAX_DEPTH: usize = 6;
+const WALK_MAX_LINES: usize = 300;
+const SEARCH_MAX_FILE_BYTES: u64 = 1024 * 1024;
+
+/// Lists entries below `root` (relative, `/`-suffixed directories). With a lower-cased `query` it instead returns
+/// the names and the text lines (`path:line: text`) that contain it. Symbolic links are never followed.
+/// The flag says a bound was hit.
+fn walk(root: &Path, query: Option<&str>) -> (Vec<String>, bool) {
+    let mut out = Vec::new();
+    let mut seen = 0usize;
+    let mut cut = false;
+    let mut stack = vec![(root.to_path_buf(), 0usize)];
+    while let Some((dir, depth)) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in rd.filter_map(Result::ok) {
+            seen += 1;
+            if seen > WALK_MAX_ENTRIES || out.len() >= WALK_MAX_LINES {
+                return (out, true);
+            }
+            let path = e.path();
+            let Ok(meta) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .into_owned();
+            let is_dir = meta.is_dir();
+            match query {
+                None => out.push(format!("{rel}{}", if is_dir { "/" } else { "" })),
+                Some(q) => {
+                    if rel.to_lowercase().contains(q) {
+                        out.push(format!("{rel}{}", if is_dir { "/" } else { "" }));
+                    }
+                    if meta.is_file()
+                        && meta.len() <= SEARCH_MAX_FILE_BYTES
+                        && let Ok(text) = std::fs::read_to_string(&path)
+                    {
+                        for (i, l) in text.lines().enumerate() {
+                            if l.to_lowercase().contains(q) {
+                                out.push(format!("{rel}:{}: {}", i + 1, l.trim()));
+                                if out.len() >= WALK_MAX_LINES {
+                                    return (out, true);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if is_dir {
+                if depth + 1 < WALK_MAX_DEPTH {
+                    stack.push((path, depth + 1));
+                } else {
+                    cut = true;
+                }
+            }
+        }
+    }
+    (out, cut)
+}
+
 enum Failure {
     Failed(&'static str),
     Unknown(&'static str),
@@ -716,6 +785,54 @@ fn perform(
             Ok(Done {
                 output: names.join("\n"),
                 truncated: false,
+                observed: None,
+            })
+        }
+        "fs.stat" => {
+            let meta =
+                std::fs::symlink_metadata(&target).map_err(|_| Failure::Failed("not found"))?;
+            let kind = if meta.is_dir() { "directory" } else { "file" };
+            let modified = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_secs());
+            let mut out = format!(
+                "type: {kind}\nsize: {}\nmodified_unix: {modified}",
+                meta.len()
+            );
+            if meta.is_file()
+                && let Ok(Some(h)) = current_hash(&target)
+            {
+                out.push_str(&format!("\nsha256: {h}"));
+            }
+            Ok(Done {
+                output: out,
+                truncated: false,
+                observed: None,
+            })
+        }
+        "fs.tree" => {
+            let (mut lines, cut) = walk(&target, None);
+            lines.sort();
+            let (text, capped) = tool::cap(&lines.join("\n"), m.max_output_bytes);
+            Ok(Done {
+                output: text,
+                truncated: cut || capped,
+                observed: None,
+            })
+        }
+        "fs.search" => {
+            let q = arg(args, "query").to_lowercase();
+            if q.trim().is_empty() {
+                return Err(Failure::Failed("empty query"));
+            }
+            let (mut lines, cut) = walk(&target, Some(&q));
+            lines.sort();
+            let (text, capped) = tool::cap(&lines.join("\n"), m.max_output_bytes);
+            Ok(Done {
+                output: text,
+                truncated: cut || capped,
                 observed: None,
             })
         }

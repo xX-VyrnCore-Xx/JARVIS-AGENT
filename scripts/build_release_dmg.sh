@@ -20,6 +20,9 @@ bin=$(cd "$appdir" && swift build -c release --show-bin-path)
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/runtime"
 cp "$bin/JarvisApp" "$app/Contents/MacOS/JARVIS"
 cp "$root/core/target/release/jarvis-core" "$app/Contents/Resources/runtime/jarvis-core"
+echo "== speech engine (whisper.cpp, pinned)"
+whisper=$("$root/scripts/build_whisper.sh"); mkdir -p "$app/Contents/Resources/bin"
+cp "$whisper" "$app/Contents/Resources/bin/whisper-cli"
 echo "== postgres (relocatable)"
 python3 "$pkg/bundle_postgres.py" "$(brew --prefix postgresql@17)" "$app/Contents/Resources/runtime/pg"
 echo "== legal and provenance (inside the app, so the release needs a single file)"
@@ -37,6 +40,7 @@ cat > "$legal/THIRD_PARTY.md" <<TP
 # Bundled third-party software
 - $pgv (PostgreSQL License) with its runtime libraries copied from Homebrew: ICU, OpenSSL, zstd, lz4, MIT Kerberos, gettext (their own permissive licenses).
 - The Rust dependencies of the Core are listed in sbom-jarvis-core.cdx.json (CycloneDX 1.5).
+- whisper.cpp v1.9.6 (MIT, ggml-org), the local speech recognizer in Resources/bin/whisper-cli; the Whisper models are downloaded by the owner from Settings.
 - Swift packages: grpc-swift, swift-protobuf, swift-nio (Apache-2.0).
 JARVIS itself is a private project; see INSTALL_macOS.md and RELEASE_RISK_REGISTER_0.3.0.md for limits.
 TP
@@ -64,6 +68,7 @@ PLIST
 xattr -cr "$app"
 echo "== sign (ad-hoc)"
 codesign --force --sign - "$app/Contents/Resources/runtime/jarvis-core"
+codesign --force --sign - "$app/Contents/Resources/bin/whisper-cli"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 

@@ -17,6 +17,7 @@ pub mod inference;
 pub mod intent;
 pub mod memory;
 pub mod oauth;
+pub mod orchestrator;
 pub mod parse;
 pub mod plan;
 mod policy;

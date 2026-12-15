@@ -24,6 +24,16 @@ if command -v gitleaks >/dev/null; then
   gitleaks dir --no-banner --redact "$app" >/dev/null 2>&1 && echo "ok: gitleaks found no secrets in the app bundle" || { echo "FAIL: gitleaks reported findings in the app bundle"; exit 1; }
 else echo "WARN: gitleaks not installed, artifact scan skipped"; fi
 out=$(env -i HOME="$HOME" "$app/Contents/MacOS/JARVIS" --mic-selftest 2>&1) && echo "ok: audio tap runs off the main actor ($out)" || { echo "FAIL: audio tap self-test: $out"; exit 1; }
+w="$app/Contents/Resources/bin/whisper-cli"
+[ -x "$w" ] || { echo "FAIL: speech engine missing"; exit 1; }
+otool -L "$w" | tail -n +2 | grep -vE "^\s+(/System/Library/|/usr/lib/)" && { echo "FAIL: speech engine links a non-system library"; exit 1; }
+codesign --verify "$w" && echo "ok: speech engine bundled, system libraries only, signed"
+model="$HOME/Library/Application Support/JARVIS/models/ggml-small-q5_1.bin"
+if [ -f "$model" ]; then
+  out=$(env -i HOME="$HOME" "$app/Contents/MacOS/JARVIS" --speech-selftest 2>&1) && echo "ok: speech loop with the bundled engine ($(echo "$out" | grep -c "selftest: ok") checks)" || { echo "FAIL: speech self-test: $out"; exit 1; }
+else
+  echo "skipped: speech self-test needs a downloaded Whisper model (not run)"
+fi
 out=$(env -i HOME="$HOME" "$app/Contents/MacOS/JARVIS" --models-selftest 2>&1) && echo "ok: model download policy and verification ($(echo "$out" | grep -c "selftest: ok") checks)" || { echo "FAIL: models self-test: $out"; exit 1; }
 out=$(env -i HOME="$HOME" "$app/Contents/MacOS/JARVIS" --backup-selftest 2>&1) && echo "ok: portable backup moves data to a fresh install ($(echo "$out" | grep -c "selftest: ok") checks)" || { echo "FAIL: backup self-test: $out"; exit 1; }
 for pass in "fresh install" "restart on existing data"; do

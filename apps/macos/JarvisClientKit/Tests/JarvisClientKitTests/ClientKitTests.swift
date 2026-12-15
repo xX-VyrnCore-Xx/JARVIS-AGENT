@@ -310,3 +310,60 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
         await #expect(throws: LocalSpeech.Failure.emptyText) { _ = try await LocalSpeech.render("   ") }
     }
 }
+
+@Suite("Endpointing and transcripts")
+struct EndpointerTests {
+    private func run(_ levels: [Double], slice: Double = 0.1) -> Endpointer.Decision {
+        var e = Endpointer()
+        var last = Endpointer.Decision.listening
+        for l in levels {
+            last = e.feed(rms: l, seconds: slice)
+            if last != .listening { break }
+        }
+        return last
+    }
+
+    @Test func aSentenceEndsAfterTheTrailingSilence() {
+        let speech = [Double](repeating: 0.2, count: 20), quiet = [Double](repeating: 0.001, count: 8)
+        #expect(run([0.001, 0.001, 0.001] + speech + quiet.prefix(5)) == .listening)
+        #expect(run([0.001, 0.001, 0.001] + speech + quiet + quiet) == .finished)
+    }
+
+    @Test func silenceAloneGivesUpAndNeverTranscribes() {
+        #expect(run([Double](repeating: 0.001, count: 100)) == .gaveUp)
+    }
+
+    @Test func steadyNoiseIsNotTakenForSpeech() {
+        // A fan at 0.03 is above the fixed threshold but is the room's floor: it must not count as speech.
+        #expect(run([Double](repeating: 0.03, count: 100)) == .gaveUp)
+    }
+
+    @Test func aNeverEndingUtteranceIsCutAtTheLimit() {
+        #expect(run([0.001, 0.001, 0.001] + [Double](repeating: 0.3, count: 400)) == .tooLong)
+    }
+
+    @Test func pausesInsideASentenceDoNotEndIt() {
+        let burst = [Double](repeating: 0.2, count: 10), pause = [Double](repeating: 0.001, count: 6)
+        #expect(run([0.001, 0.001, 0.001] + burst + pause + burst + pause + burst) == .listening)
+    }
+
+    @Test func noiseTokensAreNotSpeech() {
+        #expect(Transcript.clean(" [BLANK_AUDIO] ") == nil)
+        #expect(Transcript.clean("(musica)") == nil)
+        #expect(Transcript.clean(" [MUSIC]  Apri   le note. ") == "Apri le note.")
+        #expect(Transcript.wordRecall(expected: "Apri il file delle note", got: "apri il file, delle NOTE!") == 1)
+        #expect(Transcript.wordRecall(expected: "uno due tre quattro", got: "uno due") == 0.5)
+    }
+}
+
+@Suite("English voice choice")
+struct EnglishVoiceTests {
+    @Test func aBritishMaleSystemVoiceIsPreferredWhenInstalled() {
+        let all = AVSpeechSynthesisVoice.speechVoices()
+        let preferred = LocalSpeech.preferredEnglish
+        func isPreferred(_ v: AVSpeechSynthesisVoice) -> Bool { v.language == "en-GB" && preferred.contains(where: { v.name.hasPrefix($0) }) }
+        guard all.contains(where: isPreferred) else { return }
+        let chosen = LocalSpeech.voice(language: "en")
+        #expect(chosen.map(isPreferred) == true)
+    }
+}

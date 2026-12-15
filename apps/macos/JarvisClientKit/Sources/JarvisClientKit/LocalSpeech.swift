@@ -18,9 +18,18 @@ public enum LocalSpeech {
     }
 
     /// Best installed voice for the language: highest quality tier, then a stable name order.
+    /// English prefers a calm British male system voice (the butler register), then any en-GB voice, then the rest.
+    /// This is a generic style, not an imitation of any real person.
+    public static let preferredEnglish = ["Daniel", "Oliver", "Arthur"]
+
     public static func voice(language: String, from voices: [AVSpeechSynthesisVoice] = AVSpeechSynthesisVoice.speechVoices()) -> AVSpeechSynthesisVoice? {
-        voices.filter { $0.language.hasPrefix(language) }
-            .sorted { ($0.quality.rawValue, $1.name) > ($1.quality.rawValue, $0.name) }
+        func rank(_ v: AVSpeechSynthesisVoice) -> Int {
+            guard language == "en" else { return 0 }
+            if let i = preferredEnglish.firstIndex(where: { v.name.hasPrefix($0) }), v.language == "en-GB" { return 100 - i }
+            return v.language == "en-GB" ? 10 : 0
+        }
+        return voices.filter { $0.language.hasPrefix(language) }
+            .sorted { (rank($0), $0.quality.rawValue, $1.name) > (rank($1), $1.quality.rawValue, $0.name) }
             .first
     }
 
@@ -32,6 +41,7 @@ public enum LocalSpeech {
         guard let voice = voice(language: lang) else { throw Failure.noVoice(language: lang) }
         let u = AVSpeechUtterance(string: clean)
         u.voice = voice
+        if lang == "en" { u.pitchMultiplier = 0.92; u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.95 }
         let synth = AVSpeechSynthesizer()
         let box = Collected()
         synth.write(u) { b in

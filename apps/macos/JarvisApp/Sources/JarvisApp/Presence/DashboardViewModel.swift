@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import Foundation
 import JarvisClientKit
@@ -90,6 +91,8 @@ final class DashboardViewModel {
     private(set) var micAccess: MicAccess = MicMonitor.access
     private(set) var micCapturing = false
     private(set) var micLevel = 0.0
+    /// What the voice input is doing right now, in words for the owner (nil = idle).
+    private(set) var voiceStatus: String?
 
     // Presence
     private(set) var visualState: CoreVisualState = .offline
@@ -127,7 +130,7 @@ final class DashboardViewModel {
         loop = Task { [weak self] in
             var n = 0
             while !Task.isCancelled {
-                await self?.tick(withMetrics: n % 2 == 0)
+                await self?.tick(withMetrics: n % 2 == 0, slow: n % 5 == 0)
                 n += 1
                 try? await Task.sleep(for: .seconds(1))
             }
@@ -169,7 +172,8 @@ final class DashboardViewModel {
         Task { await c?.stop() }
     }
 
-    private func tick(withMetrics: Bool) async {
+    /// `slow` marks the ticks that also refresh what changes rarely (overview, connector); the rest only poll health and metrics.
+    private func tick(withMetrics: Bool, slow: Bool) async {
         let s = sampler
         let hostSample = await Task.detached { s.sample() }.value
         host = hostSample
@@ -188,9 +192,12 @@ final class DashboardViewModel {
             link.confirmed(at: now)
             push(&latencyHistory, sample.roundTrip * 1000, 60)
             if withMetrics { updateRate(merged.counters["tasks.dispatched"], at: now) }
-            overview = try? await connection.overview()
-            google = try? await connection.connectorStatus()
-            if selected == .chat, let states = try? await connection.runStates() { runStates = states }
+            // Assign only on change: an @Observable write invalidates every view that read the property, even for an equal value.
+            if slow {
+                let o = try? await connection.overview(); if o != overview { overview = o }
+                let g = try? await connection.connectorStatus(); if g != google { google = g }
+            }
+            if selected == .chat, let states = try? await connection.runStates(), states != runStates { runStates = states }
         } catch {
             if ProcessInfo.processInfo.environment["JARVIS_DEBUG"] == "1" {
                 FileHandle.standardError.write(Data("tick failed: \(error) socket=\(socketPath) connection=\(connection == nil ? "nil" : "ok")\n".utf8))
@@ -359,15 +366,48 @@ final class DashboardViewModel {
         if let states = try? await connection.runStates() { runStates = states }
     }
 
+    /// Microphone button: listens until the sentence ends, recognizes it locally and sends it as a chat message.
+    /// Without the engine or a model it only meters the level, and says why.
     func toggleMic() async {
         stopSpeaking()
         if micCapturing {
-            mic.stop(); micCapturing = false
+            mic.stop(); micCapturing = false; voiceStatus = nil
         } else {
-            micAccess = await mic.start()
+            let engine = Result { try WhisperEngine.locate() }
+            let recorder: ((AVAudioFormat) -> UtteranceRecorder?)? = {
+                guard case .success = engine else { return nil }
+                return { [weak self] format in
+                    UtteranceRecorder(format: format) { decision, samples in
+                        Task { @MainActor in await self?.finishUtterance(decision, samples) }
+                    }
+                }
+            }()
+            micAccess = await mic.start(recordingTo: recorder)
             micCapturing = mic.capturing
+            if micCapturing {
+                switch engine {
+                case .success: voiceStatus = "Ti ascolto…"
+                case .failure(let e): voiceStatus = "Solo livello del microfono: \(e)"
+                }
+            }
         }
         refreshPresence()
+    }
+
+    private func finishUtterance(_ decision: Endpointer.Decision, _ samples: [Float]) async {
+        guard micCapturing else { return }
+        mic.stop(); micCapturing = false
+        refreshPresence()
+        guard decision != .gaveUp else { voiceStatus = "Non ho sentito nulla."; return }
+        voiceStatus = "Riconosco…"
+        do {
+            let engine = try WhisperEngine.locate()
+            let text = try await engine.transcribe(samples, language: nil)
+            voiceStatus = nil
+            await sendChat(text)
+        } catch {
+            voiceStatus = "\(error)"
+        }
     }
 
     /// Operational notices derived from real conditions only.

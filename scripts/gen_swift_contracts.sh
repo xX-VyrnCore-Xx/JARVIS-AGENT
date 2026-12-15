@@ -6,7 +6,11 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 app="$root/apps/macos/JarvisApp"
 out="$app/Sources/JarvisCoreAPI/Generated"
 export PATH="$(brew --prefix 2>/dev/null || echo /opt/homebrew)/bin:$PATH"
-(cd "$app" && swift build --product protoc-gen-swift --product protoc-gen-grpc-swift-2 >/dev/null)
+# One invocation per product: on a clean clone a combined invocation left the first plugin unbuilt.
+for plugin in protoc-gen-swift protoc-gen-grpc-swift-2; do
+  (cd "$app" && swift build --product "$plugin" >/dev/null)
+  [ -x "$app/.build/debug/$plugin" ] || { echo "could not build $plugin"; exit 1; }
+done
 dest="$out"
 [ "${1:-}" = "--check" ] && dest=$(mktemp -d)
 mkdir -p "$dest"

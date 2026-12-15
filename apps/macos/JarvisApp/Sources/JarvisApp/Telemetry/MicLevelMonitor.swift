@@ -21,7 +21,8 @@ final class MicLevelMonitor {
         }
     }
 
-    func start() async -> MicAccess {
+    /// Starts metering and, when `utterance` is given, also records the speech that follows (see `UtteranceRecorder`).
+    func start(recordingTo recorder: ((AVAudioFormat) -> UtteranceRecorder?)? = nil) async -> MicAccess {
         if Self.access == .notDetermined {
             _ = await AVCaptureDevice.requestAccess(for: .audio)
         }
@@ -33,7 +34,8 @@ final class MicLevelMonitor {
         // The tap runs on a realtime audio thread: it must be built outside the main actor, or the Swift 6
         // runtime traps on the isolation check (this was the microphone crash).
         let sink = LevelSink { [weak self] level in Task { @MainActor in self?.push(level) } }
-        Self.installLevelTap(on: input, format: format, sink: sink)
+        let rec = recorder?(format)
+        Self.installLevelTap(on: input, format: format, sink: sink, recorder: rec)
         do {
             try engine.start()
             capturing = true
@@ -44,8 +46,9 @@ final class MicLevelMonitor {
         }
     }
 
-    nonisolated static func installLevelTap(on input: AVAudioNode, format: AVAudioFormat, sink: LevelSink) {
+    nonisolated static func installLevelTap(on input: AVAudioNode, format: AVAudioFormat, sink: LevelSink, recorder: UtteranceRecorder? = nil) {
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            recorder?.feed(buffer)
             guard let ch = buffer.floatChannelData?[0] else { return }
             let n = Int(buffer.frameLength)
             var sum: Float = 0

@@ -10,7 +10,7 @@ struct FuturisticBackgroundView: View {
     let animated: Bool
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !animated)) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !animated)) { tl in
             Canvas(rendersAsynchronously: true) { ctx, size in
                 draw(&ctx, size, t: animated ? tl.date.timeIntervalSinceReferenceDate : 0)
             }

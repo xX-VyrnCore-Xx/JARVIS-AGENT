@@ -1048,3 +1048,142 @@ async fn storage_failures_surface_as_typed_errors_without_internal_details() {
     }
     shutdown(e).await;
 }
+
+// ---- Safe mode must have a real, lasting reason, and must end by itself when the reason is gone -------------
+
+struct RealClock;
+impl Clock for RealClock {
+    fn now(&self) -> OffsetDateTime {
+        OffsetDateTime::now_utc()
+    }
+}
+
+async fn serve_with_short_lease() -> (
+    Cluster,
+    Arc<Daemon>,
+    tokio::sync::oneshot::Sender<()>,
+    tokio::task::JoinHandle<()>,
+) {
+    let cl = Cluster::start();
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    // 3 s lease, renewed every second, on the real clock so that a lease can really lapse.
+    let daemon =
+        Daemon::with_lease_ttl(store, Arc::new(RealClock), None, time::Duration::seconds(3));
+    daemon.start().await.unwrap();
+    let sock = cl.dir().join("core.sock");
+    let (stop, rx) = tokio::sync::oneshot::channel::<()>();
+    let (d, s) = (daemon.clone(), sock);
+    let task = tokio::spawn(async move {
+        d.serve(&s, async {
+            let _ = rx.await;
+        })
+        .await
+        .unwrap();
+    });
+    (cl, daemon, stop, task)
+}
+
+async fn sql(cl: &Cluster, q: &str) {
+    let (c, conn) = cl.config().connect(tokio_postgres::NoTls).await.unwrap();
+    tokio::spawn(conn);
+    c.batch_execute(q).await.unwrap();
+}
+
+async fn wait_phase(d: &Arc<Daemon>, want: RuntimePhase, secs: u64) -> bool {
+    for _ in 0..secs * 10 {
+        if d.status().phase == want {
+            return true;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    false
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lapsed_own_lease_after_sleep_is_taken_back_without_entering_safe_mode() {
+    let (cl, d, stop, task) = serve_with_short_lease().await;
+    // The Mac slept: the lease expired while nobody else took it.
+    sql(
+        &cl,
+        "update core.core_lease set expires_at = now() - interval '1 minute' where singleton",
+    )
+    .await;
+    tokio::time::sleep(std::time::Duration::from_millis(3500)).await;
+    assert_eq!(
+        d.status().phase,
+        RuntimePhase::Ready,
+        "no reason for SAFE_MODE"
+    );
+    let _ = stop.send(());
+    task.await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_core_taking_the_lease_means_safe_mode_and_it_ends_when_that_core_is_gone() {
+    let (cl, d, stop, task) = serve_with_short_lease().await;
+    sql(
+        &cl,
+        "update core.core_lease set holder = gen_random_uuid(), expires_at = now() + interval '2 seconds', epoch = epoch + 1 where singleton",
+    )
+    .await;
+    assert!(
+        wait_phase(&d, RuntimePhase::SafeMode, 4).await,
+        "a real second holder must stop work"
+    );
+    // The other Core's lease runs out: this Core takes over again and leaves SAFE_MODE on its own.
+    assert!(
+        wait_phase(&d, RuntimePhase::Ready, 8).await,
+        "SAFE_MODE must end by itself when the reason is gone"
+    );
+    let _ = stop.send(());
+    task.await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_safe_mode_requested_by_the_owner_is_never_undone_by_the_lease_loop() {
+    let (_cl, d, stop, task) = serve_with_short_lease().await;
+    d.transition(RuntimePhase::SafeMode).unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(3500)).await;
+    assert_eq!(d.status().phase, RuntimePhase::SafeMode);
+    let _ = stop.send(());
+    task.await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn built_in_sub_agents_are_proposed_once_and_never_self_approved() {
+    use jarvis_domain::agent::Registry;
+    let e = boot(None).await;
+    e.store
+        .register_principal("owner", PrincipalKind::OwnerDevice, now())
+        .await
+        .unwrap();
+    let n = e.daemon.register_builtin_agents("owner").await.unwrap();
+    assert_eq!(n, jarvis_domain::orchestrator::builtin_agents().len());
+    assert_eq!(
+        e.daemon.register_builtin_agents("owner").await.unwrap(),
+        0,
+        "idempotent"
+    );
+    for m in jarvis_domain::orchestrator::builtin_agents() {
+        assert_eq!(
+            e.store
+                .agent_registry_state(&m.id, m.version)
+                .await
+                .unwrap(),
+            Some(Registry::Proposed),
+            "{} must wait for the owner",
+            m.id
+        );
+    }
+    // Only the owner can approve, and only the exact digest they reviewed.
+    let scout = jarvis_domain::orchestrator::builtin_agents().remove(1);
+    e.store
+        .decide_agent("scout", 1, &scout.digest(), true, "owner", now())
+        .await
+        .unwrap();
+    assert_eq!(
+        e.store.agent_registry_state("scout", 1).await.unwrap(),
+        Some(Registry::Approved)
+    );
+    shutdown(e).await;
+}

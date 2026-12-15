@@ -33,10 +33,10 @@ struct VoiceControlDock: View {
         .buttonStyle(.plain)
         .animation(DS.Motion.quick, value: model.micLevel)
         .keyboardShortcut(.space, modifiers: [.command, .shift])
-        .help(model.micCapturing ? "Disattiva il microfono" : "Attiva il microfono (misura solo il livello: STT non installato)")
+        .help(model.micCapturing ? "Disattiva il microfono" : "Attiva il microfono e parla: riconoscimento locale, nulla lascia il Mac")
         .accessibilityLabel(model.micCapturing ? "Disattiva il microfono" : "Attiva il microfono")
         .popover(isPresented: $showMicNote) {
-            Text(note).font(DS.Typeface.body).padding(DS.Space.l).frame(width: 260)
+            Text(model.voiceStatus ?? note).font(DS.Typeface.body).padding(DS.Space.l).frame(width: 260)
         }
     }
 

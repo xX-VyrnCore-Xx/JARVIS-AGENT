@@ -12,6 +12,16 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.4.0 — 2026-12-15 — Voice, tools, sub-agents, steadier Core
+- Added: local speech recognition. whisper.cpp v1.9.6 (MIT, pinned to a commit, built by `scripts/build_whisper.sh`) is bundled in the app; the microphone button listens, ends the sentence on silence (`Endpointer`), recognizes it with the Whisper model downloaded in Settings and sends it as a chat message. Nothing leaves the Mac. Without a model the button only meters the level and says why.
+- Added: English replies use a calm British male system voice (Daniel when installed). It is a generic style, not an imitation of any real person.
+- Added: read-only tools `fs.stat`, `fs.tree`, `fs.search` (bounded: 2000 entries, 6 levels, 300 lines, 1 MB per file; symbolic links never followed; paths confined to the workspace) with owner policy actions `tool.fs.stat|tree|search`.
+- Added: orchestrator and sub-agents. `jarvis_domain::orchestrator` defines `orchestrator`, `scout`, `reader`, `scribe`, `keeper` manifests (least privilege), assigns each plan step to the narrowest agent that may use its tool, and hands out ready steps in waves of at most four. The Core proposes them at startup; every one waits for the owner's approval of its exact digest. The orchestrator is not yet driven by the chat path: it is the validated planning layer.
+- Fixed: the Core no longer stays in SAFE_MODE after its own lease lapsed (Mac sleep, a slow disk). It takes the lease back and leaves the mode it entered itself; a SAFE_MODE requested by the owner is never undone, and a real second Core still triggers it.
+- Changed: the client polls overview and connector state every 5 s instead of every second and only writes observable state when it changed; the background animation runs at 15 fps. Measured on screen: not done (no screen capture); only the number of calls and invalidations was reduced.
+- Fixed: `gen_swift_contracts.sh` built both plugins in one command, which left one missing on a clean clone.
+- Verification: `JARVIS --speech-selftest` (system voice → resampler → endpointer → Whisper small-q5_1: Italian 100%, English 100% of the words; silence gives no text). A live microphone and the permission prompt were not exercised.
+
 ## 0.3.5 — 2026-12-15 — Portable across Macs
 - Added: portable backup (Settings → Dati e privacy → Passare a un nuovo Mac): one password-sealed file with the database and keys; restore from the first-run screen of a fresh install ("Ho già JARVIS su un altro Mac").
 - Fixed: a database restored from a backup kept the lease of the Core that was running when the backup was taken, so the first Core waited for it to expire. Restore now frees it (`restore_backup`, covered by a Rust test).

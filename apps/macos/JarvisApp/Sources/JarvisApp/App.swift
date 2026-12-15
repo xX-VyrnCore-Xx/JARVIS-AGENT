@@ -120,6 +120,7 @@ struct JarvisApp: App {
         if CommandLine.arguments.contains("--backup-selftest") { exit(BackupSelfTest.run()) }
         if CommandLine.arguments.contains("--models-selftest") { exit(ModelSelfTest.run()) }
         if CommandLine.arguments.contains("--mic-selftest") { exit(MicSelfTest.run()) }
+        if CommandLine.arguments.contains("--speech-selftest") { exit(SpeechSelfTest.run()) }
         // `JARVIS --render-setup <dir>`: renders each wizard step offscreen to PNG files (no screen capture).
         if let i = CommandLine.arguments.firstIndex(of: "--render-setup"), i + 1 < CommandLine.arguments.count {
             let dir = CommandLine.arguments[i + 1]

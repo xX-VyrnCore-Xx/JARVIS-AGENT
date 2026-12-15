@@ -104,6 +104,10 @@ async fn authorized_file_workflow_with_diff_approval_and_postcondition() {
     std::fs::write(outside.join("secret.txt"), "outside").unwrap();
     std::os::unix::fs::symlink(&outside, ws.join("link")).unwrap();
     std::fs::write(ws.join("notes/todo.txt"), "milk\neggs\n").unwrap();
+    // A directory for the read-only walkers, holding a link that leaves the workspace.
+    std::fs::create_dir_all(ws.join("scan/inner")).unwrap();
+    std::fs::write(ws.join("scan/inner/a.txt"), "Eggs are here\n").unwrap();
+    std::os::unix::fs::symlink(&outside, ws.join("scan/linkout")).unwrap();
     std::fs::write(
         ws.join("creds.env"),
         "user=bob\npassword = hunter2\nnote=ok\n",
@@ -130,6 +134,9 @@ async fn authorized_file_workflow_with_diff_approval_and_postcondition() {
     for a in [
         "tool.fs.list",
         "tool.fs.read",
+        "tool.fs.stat",
+        "tool.fs.tree",
+        "tool.fs.search",
         "tool.fs.write",
         "tool.approve",
         "tool.cancel",
@@ -209,6 +216,68 @@ async fn authorized_file_workflow_with_diff_approval_and_postcondition() {
         "{}",
         r.output
     );
+
+    // Read-only helpers: stat, tree and search run without approval, stay inside the workspace and follow no links.
+    let read_tool = |tool: &str, v: Vec<(&str, &str)>| {
+        let (tool, v) = (
+            tool.to_owned(),
+            v.into_iter()
+                .map(|(a, b)| (a.to_owned(), b.to_owned()))
+                .collect::<Vec<_>>(),
+        );
+        let mut tools = tools.clone();
+        async move {
+            let refs: Vec<(&str, &str)> = v.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+            let p = tools
+                .propose(propose("owner", &tool, &refs))
+                .await
+                .unwrap_or_else(|e| panic!("{tool} {refs:?}: {e}"))
+                .into_inner();
+            assert!(!p.requires_approval && p.risk == "low", "{tool}");
+            tools
+                .execute(exec("owner", &p.run_id, "", ""))
+                .await
+                .unwrap()
+                .into_inner()
+        }
+    };
+    let st = read_tool("fs.stat", vec![("path", "notes/todo.txt")]).await;
+    assert!(
+        st.state == "SUCCEEDED"
+            && st.output.contains("type: file")
+            && st.output.contains("size: 10")
+            && st.output.contains("sha256: "),
+        "{}",
+        st.output
+    );
+    let tr = read_tool("fs.tree", vec![("path", "scan")]).await;
+    assert!(
+        tr.output.contains("inner/a.txt")
+            && !tr.output.contains("secret.txt")
+            && !tr.output.contains("linkout"),
+        "links are never followed: {}",
+        tr.output
+    );
+    let se = read_tool("fs.search", vec![("path", "scan"), ("query", "EGGS")]).await;
+    assert!(
+        se.output.contains("inner/a.txt:1: Eggs are here") && !se.output.contains("outside"),
+        "{}",
+        se.output
+    );
+    let none = read_tool("fs.search", vec![("path", "scan"), ("query", "outside")]).await;
+    assert!(
+        none.state == "SUCCEEDED" && none.output.is_empty(),
+        "the linked directory is not searched: {}",
+        none.output
+    );
+    let esc = tools
+        .propose(propose(
+            "owner",
+            "fs.search",
+            &[("path", "../outside"), ("query", "outside")],
+        ))
+        .await;
+    assert!(esc.is_err(), "a path leaving the workspace is refused");
 
     // A huge file cannot exhaust the Core: the read is bounded and flagged as partial.
     std::fs::write(ws.join("big.bin"), vec![b'a'; 6 * 1024 * 1024]).unwrap();

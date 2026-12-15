@@ -402,6 +402,9 @@ async fn main() -> std::process::ExitCode {
                         "memory.sensitive",
                         "tool.fs.list",
                         "tool.fs.read",
+                        "tool.fs.stat",
+                        "tool.fs.tree",
+                        "tool.fs.search",
                         "tool.fs.write",
                         "tool.approve",
                         "tool.cancel",
@@ -411,6 +414,11 @@ async fn main() -> std::process::ExitCode {
                 )
                 .await?;
             tracing::info!(principal = %owner, "owner principal ready (conversation, memory and file-tool actions)");
+            let proposed = daemon.register_builtin_agents(owner).await?;
+            tracing::info!(
+                proposed,
+                "built-in sub-agents on record (awaiting the owner's approval)"
+            );
         }
         if let Some(url) = &args.oauth_token_endpoint {
             daemon.set_oauth_test_endpoint(url)?;
