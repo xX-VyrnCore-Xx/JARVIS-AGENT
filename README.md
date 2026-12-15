@@ -20,6 +20,16 @@ Read the Italian introduction, architecture, requirements and roadmap before cho
 
 Supporting specification; see linked domains.
 
+## Development quickstart
+
+Trunk-based on `main` (owner instruction 2026-12-15, CONFLICTS C-010). Implementation status and next steps:
+[docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md); open decisions: [docs/CONFLICTS.md](docs/CONFLICTS.md).
+
+```bash
+just probe   # detect prerequisites (installs nothing)
+just ci      # full local gate: arch, requirements, contracts, Rust, Python, .NET, audit, secrets, Swift
+```
+
 ## Complete document index
 
 ### Root

@@ -9,7 +9,6 @@ use std::sync::Arc;
 use jarvis_contracts::v1::{CommandEnvelope, ErrorClass};
 use jarvis_domain::Clock;
 use jarvis_store::{CommandOutcome, Store, StoreError};
-use prost_types as _;
 use time::OffsetDateTime;
 use tokio_postgres::{Config, NoTls};
 
