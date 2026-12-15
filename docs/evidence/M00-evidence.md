@@ -174,7 +174,7 @@ The provider side in these tests is a real TCP server speaking the OpenAI-compat
 ## M03 slice 23 follow-up — visual and connection check (macOS arm64, 2026-12-15 16:21)
 | test_id | requirement | command | status | limitations |
 |---|---|---|---|---|
-| visual smoke | REQ-DASH-101 | `scripts/dev_core.sh start`, `open JARVIS.app`, screenshot `docs/evidence/m03-dashboard-connected.png`: link chip "Core connesso", Operativo, runtime pronto, PostgreSQL sano, RTT 1 ms, core and platform rendered | NOT_RUN | one screenshot by the author, no UI automation or accessibility audit; fixed a real defect: the gRPC client needed an explicit `:authority` ("localhost") on the Unix socket, otherwise the Core reset every stream (RST_STREAM protocol error) |
+| visual smoke | REQ-DASH-101 | `scripts/dev_core.sh start`, `open JARVIS.app`, screenshot (image removed from the repository: it was a full-screen capture that showed unrelated windows): link chip "Core connesso", Operativo, runtime pronto, PostgreSQL sano, RTT 1 ms, core and platform rendered | NOT_RUN | one screenshot by the author, no UI automation or accessibility audit; fixed a real defect: the gRPC client needed an explicit `:authority` ("localhost") on the Unix socket, otherwise the Core reset every stream (RST_STREAM protocol error) |
 
 ## M03 slice 24 — SystemService.Overview, owner principal, native chat (macOS arm64, 2026-12-15)
 | test_id | requirement | command | status | limitations |
