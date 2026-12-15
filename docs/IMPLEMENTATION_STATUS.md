@@ -179,6 +179,9 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 - Core: `ConversationService.MarkDelivered`, `core.turn_delivery` (migration 0021), model context cuts interrupted replies at the heard boundary. ClientKit: full presence state set, `PlaybackGate` (muted/stale audio never speaks), `FramePacer` tiers. Status bar labels the new states.
 - PASS: REQ-PRE-001, REQ-PRE-003 (fixture level). Voice, STT, TTS, wake word and the rest of M07 stay NOT_RUN: no audio pipeline or approved models in this build.
 
+## M07 slice 33 — local text to speech
+- `LocalSpeech`/`SpeechPlayer` (system voices, offline), "Voce" toggle in the dock (off by default), replies are read only when final, any new message, mic toggle or Interrompi stops the audio and reports the heard characters to the Core. Presence shows speaking only while audio really plays. Not heard or timed by anyone: REQ-VOC-003 stays NOT_RUN.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

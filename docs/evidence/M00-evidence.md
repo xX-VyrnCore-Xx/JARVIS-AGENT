@@ -254,3 +254,9 @@ No speech playback, wake word or STT exists in this build, so everything below i
 | AT-VOICE-102 | REQ-VOICE-102 | `swift test` (PlaybackGateTests) | NOT_RUN | generation-scoped barge-in drops queued audio and refuses stale chunks in the gate; no VAD, echo cancellation, endpointing or live audio |
 | AT-PRE-004 | REQ-PRE-004 | `swift test` (FramePacerTests) | NOT_RUN | tier selection from frame times, reduced-motion/low-power/thermal/no-GPU ceilings and p95 are tested; the pacer is not wired into the Metal renderer and no frame time, GPU usage or thermal report exists |
 | not covered | REQ-VOC-003, REQ-VOC-004, REQ-VOC-005, REQ-VOICE-103, REQ-SPCH-101, REQ-UIX-002, REQ-DASH-102 | - | NOT_RUN | need audio hardware, models (downloads not approved), screen-capture consent or visual measurement |
+
+## M07 slice 33 — local text to speech (macOS arm64, 2026-12-15)
+Local no-fee TTS with the system voices (AVSpeechSynthesizer, 9 Italian and 41 English voices installed on this host); no model downloaded, nothing sent anywhere. Audio was NOT played during testing and nobody listened to it.
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-VOC-003 | REQ-VOC-003 | `swift test` (LocalSpeechTests) | NOT_RUN | verified: language detection it/en, best-quality installed voice selection, real synthesis into non-silent PCM buffers, empty text refused, heard-boundary arithmetic; the player feeds `PlaybackGate` and, on barge-in, `MarkDelivered`; NOT verified: audible playback, latency, barge-in on real output, "benchmark-qualified" voice choice (selection is by the system quality tier only) |

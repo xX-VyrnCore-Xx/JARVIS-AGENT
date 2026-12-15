@@ -72,6 +72,11 @@ final class DashboardViewModel {
     private(set) var google: ConnectorInfo?
     private(set) var connectorMessage: String?
     private(set) var memories: [MemoryItem] = []
+    // Local speech (REQ-VOC-003): off until the owner turns it on, never speaks without a real reply.
+    let speech = SpeechPlayer()
+    private(set) var speakReplies = UserDefaults.standard.bool(forKey: "jarvis.speak.replies")
+    private(set) var speechNote: String?
+    private var speakingTurn: (conversation: String, seq: UInt64)?
     private(set) var memoryNote = ""
     private(set) var memoryError: String?
     private(set) var memorySearched = false
@@ -192,6 +197,7 @@ final class DashboardViewModel {
         i.anyDependencyFailed = core?.dependencies.contains { $0.health == .failed } ?? false
         i.anyDependencyDegraded = core?.dependencies.contains { $0.health == .degraded } ?? false
         i.micCapturing = micCapturing
+        i.speechPlaying = speech.speaking
         i.modelRequestInFlight = (overview?.inFlight ?? 0) > 0
         i.awaitingApproval = (overview?.pendingApprovals ?? 0) > 0
         visualState = Presence.derive(i)
@@ -246,9 +252,37 @@ final class DashboardViewModel {
 
     /// Sends one message. The Core answers (or says it cannot); nothing is invented here. The
     /// `clientTurnID` makes a retry after a lost reply return the stored answer, not a second one.
+    func setSpeakReplies(_ on: Bool) {
+        speakReplies = on
+        UserDefaults.standard.set(on, forKey: "jarvis.speak.replies")
+        if !on { stopSpeaking() }
+    }
+
+    /// Barge-in: silence now and tell the Core how much was heard.
+    func stopSpeaking() {
+        guard let heard = speech.bargeIn(), let t = speakingTurn, let connection else { refreshPresence(); return }
+        speakingTurn = nil
+        refreshPresence()
+        Task { try? await connection.markDelivered(conversation: t.conversation, seq: t.seq, chars: heard) }
+    }
+
+    private func speak(_ turn: ChatTurn, conversation: String) async {
+        guard speakReplies, turn.status == "final", turn.runID.isEmpty || !turn.content.isEmpty else { return }
+        speech.onChange = { [weak self] in self?.refreshPresence() }
+        do {
+            speakingTurn = (conversation, turn.seq)
+            try await speech.speak(turn.content)
+            speechNote = nil
+        } catch {
+            speakingTurn = nil
+            speechNote = "Voce non disponibile: \(error)"
+        }
+    }
+
     func sendChat(_ text: String) async {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !chatBusy, let connection else { return }
+        stopSpeaking()
         chatBusy = true; chatError = nil
         defer { chatBusy = false }
         do {
@@ -264,6 +298,7 @@ final class DashboardViewModel {
                 do {
                     let r = try await connection.ask(conversation: id, clientTurnID: clientTurn, text: text)
                     chatTurns.append(r.user); chatTurns.append(r.reply)
+                    await speak(r.reply, conversation: id)
                     return
                 } catch {
                     attempts += 1
@@ -290,6 +325,7 @@ final class DashboardViewModel {
     }
 
     func toggleMic() async {
+        stopSpeaking()
         if micCapturing {
             mic.stop(); micCapturing = false
         } else {

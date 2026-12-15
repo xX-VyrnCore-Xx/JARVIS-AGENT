@@ -10,6 +10,7 @@ struct VoiceControlDock: View {
             DockSideButton(symbol: "bubble.left", title: "Chat", leading: true) { model.selected = .chat }
             micButton.zIndex(1)
             DockSideButton(symbol: "bolt", title: "Comando Rapido", leading: false) { model.showSearch = true }
+                .overlay(alignment: .top) { speechToggle.offset(y: -34) }
         }
     }
 
@@ -33,6 +34,21 @@ struct VoiceControlDock: View {
         .popover(isPresented: $showMicNote) {
             Text(note).font(DS.Typeface.body).padding(DS.Space.l).frame(width: 260)
         }
+    }
+
+    private var speechToggle: some View {
+        HStack(spacing: DS.Space.s) {
+            Toggle(isOn: Binding(get: { model.speakReplies }, set: { model.setSpeakReplies($0) })) {
+                Label("Voce", systemImage: model.speakReplies ? "speaker.wave.2" : "speaker.slash")
+            }
+            .toggleStyle(.button)
+            .help("Legge ad alta voce le risposte con la voce di sistema (locale, nessun invio)")
+            if model.speech.speaking {
+                Button { model.stopSpeaking() } label: { Label("Interrompi", systemImage: "stop.fill") }
+                    .keyboardShortcut(.escape, modifiers: [.command])
+            }
+        }
+        .font(.system(size: 12))
     }
 
     private var ringColor: Color {

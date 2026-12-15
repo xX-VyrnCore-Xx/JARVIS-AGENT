@@ -257,3 +257,29 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
         #expect(p.p95Ms == 40)
     }
 }
+
+import AVFoundation
+@Suite struct LocalSpeechTests {
+    @Test func languageIsDetectedFromTheText() {
+        #expect(LocalSpeech.language(of: "Ciao, ho trovato tre file nella cartella.") == "it")
+        #expect(LocalSpeech.language(of: "Hello, I found three files in the folder.") == "en")
+    }
+
+    @Test func deliveredBoundaryIsProportionalAndBounded() {
+        #expect(LocalSpeech.deliveredChars(text: "abcdefghij", playedSamples: 500, totalSamples: 1000) == 5)
+        #expect(LocalSpeech.deliveredChars(text: "abcdefghij", playedSamples: 5000, totalSamples: 1000) == 10)
+        #expect(LocalSpeech.deliveredChars(text: "abcdefghij", playedSamples: 0, totalSamples: 0) == 0)
+    }
+
+    @MainActor @Test(.timeLimit(.minutes(1))) func theSystemVoiceProducesRealNonSilentAudioWithoutPlayingIt() async throws {
+        guard LocalSpeech.voice(language: "it") != nil else { return }
+        let (buffers, voice) = try await LocalSpeech.render("Ciao, sono JARVIS.")
+        #expect(voice.language.hasPrefix("it"))
+        #expect(buffers.reduce(0) { $0 + Int($1.frameLength) } > 4000)
+        #expect(buffers.contains { LocalSpeech.rms($0) > 0.001 })
+    }
+
+    @MainActor @Test(.timeLimit(.minutes(1))) func emptyTextIsRefusedNotSynthesizedAsSilence() async {
+        await #expect(throws: LocalSpeech.Failure.emptyText) { _ = try await LocalSpeech.render("   ") }
+    }
+}

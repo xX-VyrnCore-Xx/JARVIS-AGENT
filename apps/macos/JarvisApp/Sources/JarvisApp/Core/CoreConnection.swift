@@ -163,6 +163,14 @@ actor CoreConnection {
         return (Self.turn(r.userTurn), Self.turn(r.assistantTurn))
     }
 
+    /// Tells the Core how much of a reply was heard before the owner interrupted it.
+    func markDelivered(conversation: String, seq: UInt64, chars: Int) async throws {
+        var req = Jarvis_V1_MarkDeliveredRequest()
+        req.principalID = ownerPrincipal; req.conversationID = conversation; req.seq = seq; req.deliveredChars = UInt32(max(0, chars))
+        var options = CallOptions.defaults; options.timeout = .seconds(3)
+        _ = try await Jarvis_V1_ConversationService.Client(wrapping: client).markDelivered(req, options: options)
+    }
+
     func turns(conversation: String) async throws -> [ChatTurn] {
         var req = Jarvis_V1_ListTurnsRequest()
         req.principalID = ownerPrincipal; req.conversationID = conversation; req.limit = 200
