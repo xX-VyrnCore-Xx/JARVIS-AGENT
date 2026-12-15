@@ -41,6 +41,7 @@ fn to_proto(t: &StoredTurn) -> Turn {
         model_id: t.model_id.clone().unwrap_or_default(),
         client_turn_id: t.client_turn_id.clone().unwrap_or_default(),
         created_at: Some(ts(t.created_at)),
+        run_id: t.run_id.map(|r| r.to_string()).unwrap_or_default(),
     }
 }
 
@@ -72,6 +73,125 @@ fn say(it: bool, italian_text: String, english_text: String) -> String {
 }
 
 impl Daemon {
+    /// File requests found in the text go to the tool gate (REQ-TOOL-002): reads run at once under
+    /// policy, writes become a proposal with a diff that waits for the owner's approval. Without a
+    /// configured workspace nothing is attempted and the normal path reports the capability as
+    /// unavailable. Returns `None` when the text is not a file request.
+    async fn file_answer(
+        self: &Arc<Self>,
+        principal: &str,
+        text: &str,
+    ) -> Result<Option<(String, &'static str, &'static str, Option<Uuid>)>, GrpcStatus> {
+        use jarvis_domain::intent::{FileRequest, file_request};
+        use jarvis_domain::tool;
+        let Some(req) = file_request(text) else {
+            return Ok(None);
+        };
+        if self.workspace.get().is_none() {
+            return Ok(None);
+        }
+        let it = italian(text);
+        let refuse = |msg: String| {
+            Ok(Some((
+                say(
+                    it,
+                    format!("Non posso farlo: {msg}."),
+                    format!("I cannot do that: {msg}."),
+                ),
+                "unavailable",
+                "none",
+                None,
+            )))
+        };
+        let (name, args, shown) = match &req {
+            FileRequest::List { path } => (
+                "fs.list",
+                vec![("path".to_owned(), path.clone())],
+                path.clone(),
+            ),
+            FileRequest::Read { path } => (
+                "fs.read",
+                vec![("path".to_owned(), path.clone())],
+                path.clone(),
+            ),
+            FileRequest::Write { path, content } => {
+                let expected = match self.file_state(path) {
+                    Ok(e) => e,
+                    Err(e) => return refuse(e.message().to_owned()),
+                };
+                (
+                    "fs.write",
+                    vec![
+                        ("path".to_owned(), path.clone()),
+                        ("content".to_owned(), content.clone()),
+                        ("expected".to_owned(), expected),
+                    ],
+                    path.clone(),
+                )
+            }
+        };
+        let m = tool::manifest(name).ok_or_else(|| GrpcStatus::internal("tool manifest"))?;
+        // The same policy path as a direct ToolService call.
+        if let Err(e) = crate::stream::authorize(self, principal, &format!("tool.{name}")).await {
+            return refuse(e.message().to_owned());
+        }
+        let proposal = match self.propose_tool(principal, m, args).await {
+            Ok(p) => p,
+            Err(e) => return refuse(e.message().to_owned()),
+        };
+        let run = Uuid::parse_str(&proposal.run_id).ok();
+        if proposal.requires_approval {
+            let body = say(
+                it,
+                format!(
+                    "Proposta: scrivere {shown} (rischio {}). Modifiche:\n{}\nNon è stato cambiato nulla: serve la tua approvazione.",
+                    proposal.risk, proposal.diff
+                ),
+                format!(
+                    "Proposal: write {shown} (risk {}). Changes:\n{}\nNothing was changed: your approval is required.",
+                    proposal.risk, proposal.diff
+                ),
+            );
+            return Ok(Some((body, "final", "deterministic", run)));
+        }
+        let (Some(run_id), Some(row)) = (
+            run,
+            run.and(
+                self.store
+                    .get_tool_run(run.unwrap_or_default())
+                    .await
+                    .ok()
+                    .flatten(),
+            ),
+        ) else {
+            return refuse("run not recorded".into());
+        };
+        match self.run_tool(principal, run_id, row, m, None).await {
+            Ok(out) if out.state == "SUCCEEDED" => {
+                let mut notes = String::new();
+                if out.output_truncated {
+                    notes.push_str(&say(it, " (troncato)".into(), " (truncated)".into()));
+                }
+                if out.output_redacted {
+                    notes.push_str(&say(
+                        it,
+                        " (segreti oscurati)".into(),
+                        " (secrets masked)".into(),
+                    ));
+                }
+                let head = say(it, format!("{shown}{notes}:"), format!("{shown}{notes}:"));
+                Ok(Some((
+                    format!("{head}\n{}", out.output),
+                    "final",
+                    "deterministic",
+                    run,
+                )))
+            }
+            Ok(out) => refuse(out.detail),
+            Err(e) => refuse(e.message().to_owned()),
+        }
+    }
+
     /// The answer to one user turn. Never panics, never fabricates: every branch is a real result
     /// or an explicit statement of why there is none.
     async fn answer(
@@ -287,7 +407,13 @@ impl ConversationService for Svc {
                 duplicate: !created,
             }));
         }
-        let (text, status, path, who) = d.answer(&principal, conv, &class, &user).await?;
+        let (text, status, path, who, run) = match d.file_answer(&principal, &user.content).await? {
+            Some((text, status, path, run)) => (text, status, path, None, run),
+            None => {
+                let a = d.answer(&principal, conv, &class, &user).await?;
+                (a.0, a.1, a.2, a.3, None)
+            }
+        };
         let reply = d
             .store
             .append_reply(
@@ -299,6 +425,7 @@ impl ConversationService for Svc {
                     path,
                     provider: who.as_ref().map(|w| w.0.as_str()),
                     model_id: who.as_ref().map(|w| w.1.as_str()),
+                    run_id: run,
                 },
                 d.clock.now(),
             )

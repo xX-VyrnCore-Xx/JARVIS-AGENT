@@ -16,7 +16,12 @@ struct ChatView: View {
                             if model.chatTurns.isEmpty {
                                 Text(emptyText).font(DS.Typeface.body).foregroundStyle(DS.Palette.textSecondary)
                             }
-                            ForEach(model.chatTurns) { Bubble(turn: $0).id($0.id) }
+                            ForEach(model.chatTurns) { t in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Bubble(turn: t)
+                                    if !t.runID.isEmpty, t.role == "assistant" { RunCard(model: model, runID: t.runID) }
+                                }.id(t.id)
+                            }
                             if model.chatBusy {
                                 HStack(spacing: 6) { ProgressView().controlSize(.small); Text("In attesa del Core…").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary) }
                                     .id("busy")
@@ -79,6 +84,39 @@ private struct Bubble: View {
         case "model": "\(turn.provider) · \(turn.modelID)"
         case "deterministic": "risposta deterministica del Core"
         default: "nessuna risposta disponibile"
+        }
+    }
+}
+
+/// Approve / reject card for a proposal; it only appears while the Core says the run waits.
+private struct RunCard: View {
+    let model: DashboardViewModel
+    let runID: String
+    var body: some View {
+        let state = model.runStates[runID]
+        HStack(spacing: DS.Space.s) {
+            if state == "WAITING_APPROVAL" {
+                Button("Approva") { Task { await model.decide(run: runID, approve: true) } }
+                    .buttonStyle(.borderedProminent).tint(DS.Palette.cyan)
+                Button("Rifiuta") { Task { await model.decide(run: runID, approve: false) } }
+                    .buttonStyle(.bordered)
+                Text("Nulla è stato modificato finché non approvi.").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+            } else if let state {
+                StatusDot(tone: tone(state))
+                Text(label(state)).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+                if let note = model.runNotes[runID], !note.isEmpty { Text(note).font(DS.Typeface.caption).foregroundStyle(DS.Palette.warning) }
+            }
+        }
+    }
+    private func tone(_ s: String) -> DS.Tone { s == "SUCCEEDED" ? .ok : (s == "FAILED" || s == "UNKNOWN_EFFECT") ? .failure : .unavailable }
+    private func label(_ s: String) -> String {
+        switch s {
+        case "SUCCEEDED": "Eseguito e verificato"
+        case "FAILED": "Non eseguito"
+        case "CANCELLED": "Rifiutato"
+        case "UNKNOWN_EFFECT": "Esito sconosciuto"
+        case "READY", "RUNNING", "VERIFYING": "In corso"
+        default: s
         }
     }
 }

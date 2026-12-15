@@ -76,3 +76,7 @@ not exist, or a migration is not mentioned (REQ-SEC-005, AT-SEC-005).
 - Threat delta: the Core can now read and change files on the owner's machine. Risks: path traversal and symlink escape out of the workspace, a write applied without the owner having seen the exact change, an approval reused or moved to other arguments, a stale write overwriting a file that changed meanwhile, secrets leaking through tool output, oversized files exhausting memory, and a crash leaving an unknown effect.
 - Negative test: `core/crates/jarvis-core/tests/tools.rs::authorized_file_workflow_with_diff_approval_and_postcondition`
 - Negative test: `core/crates/jarvis-core/tests/cognition.rs::a_model_generated_tool_request_cannot_bypass_policy_or_execute_directly`
+
+### Slice 27 — chat proposes tool runs (migration 0018)
+- Threat delta: free text from the owner (or text quoted from a file or page) can now lead to a tool run. Risks: a file or web page whose content reads like a command, a retried client turn creating a second proposal, a principal with chat rights but no tool rights obtaining file content through chat, and a write applied without the owner's approval.
+- Negative test: `core/crates/jarvis-core/tests/chat_tools.rs::chat_reads_at_once_and_proposes_writes_that_wait_for_approval`

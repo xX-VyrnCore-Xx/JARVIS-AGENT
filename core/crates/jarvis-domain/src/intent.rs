@@ -95,6 +95,151 @@ pub fn classify(text: &str) -> Intent {
     }
 }
 
+/// A file request found in free text (REQ-INTENT-001/002: deterministic, zero model calls).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileRequest {
+    /// List a directory.
+    List {
+        /// Workspace-relative path.
+        path: String,
+    },
+    /// Read a file.
+    Read {
+        /// Workspace-relative path.
+        path: String,
+    },
+    /// Create or replace a file with this content (needs approval).
+    Write {
+        /// Workspace-relative path.
+        path: String,
+        /// New content.
+        content: String,
+    },
+}
+
+const EXTENSIONS: [&str; 9] = [
+    ".txt", ".md", ".csv", ".log", ".json", ".toml", ".rs", ".py", ".env",
+];
+
+fn path_token(text: &str, after_word: &[&str]) -> Option<String> {
+    let clean = |w: &str| {
+        w.trim_matches(|c: char| {
+            matches!(
+                c,
+                '.' | ',' | ';' | ':' | '!' | '?' | '"' | '\'' | '`' | '(' | ')'
+            )
+        })
+        .to_owned()
+    };
+    let words: Vec<&str> = text.split_whitespace().collect();
+    for (i, w) in words.iter().enumerate() {
+        let lw = w.to_lowercase();
+        if after_word.contains(&lw.as_str())
+            && let Some(n) = words.get(i + 1)
+        {
+            let c = clean(n);
+            const STOP: [&str; 12] = [
+                "il",
+                "la",
+                "lo",
+                "the",
+                "file",
+                "files",
+                "cartella",
+                "folder",
+                "directory",
+                "dir",
+                "in",
+                "di",
+            ];
+            if !c.is_empty() && !STOP.contains(&c.to_lowercase().as_str()) {
+                return Some(c);
+            }
+        }
+    }
+    words.iter().map(|w| clean(w)).find(|c| {
+        !c.is_empty()
+            && (c.contains('/') || EXTENSIONS.iter().any(|e| c.to_lowercase().ends_with(e)))
+    })
+}
+
+/// Recognises list / read / write requests in Italian or English. Returns `None` for anything else,
+/// which then follows the normal path. Never guesses a target: no path token, no request.
+#[must_use]
+pub fn file_request(text: &str) -> Option<FileRequest> {
+    let l = text.to_lowercase();
+    let l = l.trim();
+    let has_any = |ws: &[&str]| ws.iter().any(|w| l.contains(w));
+    // Write: needs an explicit content marker.
+    if has_any(&[
+        "scrivi",
+        "crea il file",
+        "crea file",
+        "write",
+        "create the file",
+        "create file",
+        "create a file",
+    ]) {
+        let markers = [
+            "con il testo",
+            "con testo",
+            "con contenuto",
+            "with the text",
+            "with text",
+            "with content",
+            ":",
+        ];
+        let (pos, m) = markers
+            .iter()
+            .filter_map(|m| l.find(m).map(|p| (p, *m)))
+            .min_by_key(|(p, _)| *p)?;
+        let head = &text[..pos.min(text.len())];
+        let path =
+            path_token(head, &["file", "il"]).filter(|p| p.contains('/') || p.contains('.'))?;
+        let content = text
+            .get(pos + m.len()..)?
+            .trim()
+            .trim_start_matches(':')
+            .trim();
+        let content = content
+            .trim_matches(|c| c == '"' || c == '\'' || c == '`')
+            .to_owned();
+        if content.is_empty() {
+            return None;
+        }
+        return Some(FileRequest::Write { path, content });
+    }
+    if has_any(&[
+        "elenca",
+        "lista dei file",
+        "list the files",
+        "list files",
+        "list the folder",
+        "list folder",
+        "mostra la cartella",
+        "ls ",
+    ]) {
+        let path = path_token(text, &["cartella", "folder", "directory", "dir", "in"])?;
+        return Some(FileRequest::List { path });
+    }
+    if has_any(&[
+        "leggi",
+        "mostra il file",
+        "apri il file",
+        "apri file",
+        "read the file",
+        "read file",
+        "show the file",
+        "open the file",
+        "open file",
+        "cat ",
+    ]) {
+        let path = path_token(text, &["file"])?;
+        return Some(FileRequest::Read { path });
+    }
+    None
+}
+
 /// What the Core may do with a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Execution {
@@ -119,6 +264,58 @@ pub fn decide_execution(i: &Intent) -> Execution {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_requests_are_recognised_in_both_languages_and_never_guessed() {
+        assert_eq!(
+            file_request("Leggi il file notes/todo.txt"),
+            Some(FileRequest::Read {
+                path: "notes/todo.txt".into()
+            })
+        );
+        assert_eq!(
+            file_request("open the file README.md please"),
+            Some(FileRequest::Read {
+                path: "README.md".into()
+            })
+        );
+        assert_eq!(
+            file_request("elenca la cartella notes"),
+            Some(FileRequest::List {
+                path: "notes".into()
+            })
+        );
+        assert_eq!(
+            file_request("list the files in docs/"),
+            Some(FileRequest::List {
+                path: "docs/".into()
+            })
+        );
+        assert_eq!(
+            file_request("Crea il file notes/a.txt con testo: comprare il latte"),
+            Some(FileRequest::Write {
+                path: "notes/a.txt".into(),
+                content: "comprare il latte".into()
+            })
+        );
+        assert_eq!(
+            file_request("write the file out.md with content \"hello\""),
+            Some(FileRequest::Write {
+                path: "out.md".into(),
+                content: "hello".into()
+            })
+        );
+        for none in [
+            "che ore sono",
+            "leggi il file",
+            "scrivi qualcosa",
+            "crea il file x.txt",
+            "cancella notes/old.txt",
+            "raccontami una storia",
+        ] {
+            assert_eq!(file_request(none), None, "{none}");
+        }
+    }
 
     #[test]
     fn supported_intents_in_both_languages() {

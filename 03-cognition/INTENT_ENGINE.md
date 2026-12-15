@@ -26,7 +26,7 @@ Convert multimodal inputs into typed intents and constraints.
 
 **Acceptance (AT-INTENT-002):** Known command requires zero NIM calls.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 ### REQ-INTENT-003 — Clarify
 

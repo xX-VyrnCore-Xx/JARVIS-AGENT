@@ -196,3 +196,9 @@ The provider side in these tests is a real TCP server speaking the OpenAI-compat
 | AT-EXS-001 | REQ-EXS-001 | `cargo test -p jarvis-domain tool` | PASS | risk comes from the manifest; a model hint can only raise it; no code path takes a model label as input to the approval decision |
 | plan consent, replan | REQ-PLAN-002, REQ-PLAN-003 | `cargo test -p jarvis-domain plan` | NOT_RUN | the consent digest changes with revision, plan id and arguments, and replanning keeps completed siblings, but the digest is not yet what the Core's approvals bind to, and budget accounting is absent |
 | reasoning primitives | REQ-RSN-002, REQ-RSN-003, REQ-RSN-004 | `cargo test -p jarvis-domain reason` | NOT_RUN | claim reconciliation, action verification and bounded loops are tested as pure functions but no Core path uses them yet |
+
+## M04 slice 27 — chat drives the tool gate (macOS arm64, 2026-12-15)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-INTENT-002 | REQ-INTENT-002 | `cargo test -p jarvis-core --test chat_tools` | PASS | list/read/write requests and arithmetic are recognised by fixed rules; the test Core has no inference gateway attached, so every answer proves zero model calls; recognition is limited to the phrases in `intent::file_request` |
+| chat file workflow | REQ-TOOL-002, REQ-UX-004 | `cargo test -p jarvis-core --test chat_tools` | NOT_RUN | verified: read answered at once with a run behind it, secrets masked, write becomes a proposal with `+` diff and changes nothing, client retry creates no second proposal, approval and execution via ToolService give a verified file, escape/missing target/no tool rights are refused with a stated reason; the native Approva/Rifiuta card compiles but was not exercised on screen |

@@ -43,6 +43,8 @@ pub struct StoredTurn {
     pub model_id: Option<String>,
     /// Creation time.
     pub created_at: OffsetDateTime,
+    /// Tool run this turn proposed or performed.
+    pub run_id: Option<Uuid>,
 }
 
 /// What an assistant reply records.
@@ -58,9 +60,11 @@ pub struct Reply<'a> {
     pub provider: Option<&'a str>,
     /// Model.
     pub model_id: Option<&'a str>,
+    /// Tool run this reply proposed or performed.
+    pub run_id: Option<Uuid>,
 }
 
-const COLS: &str = "conversation_id, seq, turn_id, role, content, client_turn_id, reply_to_seq, status, path, provider, model_id, created_at";
+const COLS: &str = "conversation_id, seq, turn_id, role, content, client_turn_id, reply_to_seq, status, path, provider, model_id, created_at, run_id";
 
 impl Store {
     fn turn_context(conversation: Uuid, seq: i64) -> Vec<u8> {
@@ -112,6 +116,7 @@ impl Store {
             provider: r.get(9),
             model_id: r.get(10),
             created_at: r.get(11),
+            run_id: r.get(12),
         })
     }
 
@@ -233,9 +238,9 @@ impl Store {
             self.seal_turn(conversation, seq, reply.text)?,
         );
         tx.execute(
-            "insert into core.turn (conversation_id, seq, turn_id, role, content, reply_to_seq, status, path, provider, model_id, created_at)
-             values ($1, $2, $3, 'assistant', $4, $5, $6, $7, $8, $9, $10)",
-            &[&conversation, &seq, &id, &sealed, &user_seq, &reply.status, &reply.path, &reply.provider, &reply.model_id, &now],
+            "insert into core.turn (conversation_id, seq, turn_id, role, content, reply_to_seq, status, path, provider, model_id, created_at, run_id)
+             values ($1, $2, $3, 'assistant', $4, $5, $6, $7, $8, $9, $10, $11)",
+            &[&conversation, &seq, &id, &sealed, &user_seq, &reply.status, &reply.path, &reply.provider, &reply.model_id, &now, &reply.run_id],
         )
         .await
         .map_err(|_| reject(ErrorClass::InvalidArgument, "turn.invalid", "invalid reply"))?;

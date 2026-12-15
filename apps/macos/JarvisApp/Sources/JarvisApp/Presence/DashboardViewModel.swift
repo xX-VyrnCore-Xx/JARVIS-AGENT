@@ -66,6 +66,8 @@ final class DashboardViewModel {
     private(set) var core: CoreSample?
     private(set) var overview: OverviewSample?
     private(set) var chatTurns: [ChatTurn] = []
+    private(set) var runStates: [String: String] = [:]
+    private(set) var runNotes: [String: String] = [:]
     private(set) var chatBusy = false
     private(set) var chatError: String?
     private var conversationID: String? = UserDefaults.standard.string(forKey: "jarvis.conversation.id")
@@ -148,6 +150,7 @@ final class DashboardViewModel {
             push(&latencyHistory, sample.roundTrip * 1000, 60)
             if withMetrics { updateRate(merged.counters["tasks.dispatched"], at: now) }
             overview = try? await connection.overview()
+            if selected == .chat, let states = try? await connection.runStates() { runStates = states }
         } catch {
             if ProcessInfo.processInfo.environment["JARVIS_DEBUG"] == "1" { FileHandle.standardError.write(Data("tick failed: \(error) socket=\(socketPath) connection=\(connection == nil ? "nil" : "ok")\n".utf8)) }
             link.failed(at: now)
@@ -224,6 +227,19 @@ final class DashboardViewModel {
             chatError = "Il Core non ha risposto: \(error)"
             await loadChat()
         }
+    }
+
+    /// Approve or reject a file proposal shown in the chat.
+    func decide(run: String, approve: Bool) async {
+        guard let connection else { return }
+        do {
+            let r = try await connection.decide(run: run, approve: approve)
+            runStates[run] = r.state
+            runNotes[run] = r.detail
+        } catch {
+            runNotes[run] = "Il Core ha rifiutato: \(error)"
+        }
+        if let states = try? await connection.runStates() { runStates = states }
     }
 
     func toggleMic() async {

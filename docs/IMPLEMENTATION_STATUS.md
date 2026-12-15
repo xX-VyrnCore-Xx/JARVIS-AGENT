@@ -151,6 +151,11 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 - `tool::assess`: deterministic risk that a model label cannot lower.
 - PASS: REQ-PLAN-001, REQ-RSN-001, REQ-EXS-001. Others of the three groups stay NOT_RUN with the gaps named in the evidence table.
 
+## M04 slice 27 — chat to tools
+- Core: `Daemon::propose_tool` / `run_tool` shared by ToolService and chat; `file_request` parser; reads run under policy and answer in chat, writes are proposals with a diff; turns carry `run_id` (migration 0018). Dev Core uses `~/.jarvis/workspace`.
+- App: chat shows an Approva/Rifiuta card while the Core reports WAITING_APPROVAL, then the verified outcome.
+- REQ-INTENT-002 PASS. Not verified on screen; no delete tool yet (delete requests still report unavailable).
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

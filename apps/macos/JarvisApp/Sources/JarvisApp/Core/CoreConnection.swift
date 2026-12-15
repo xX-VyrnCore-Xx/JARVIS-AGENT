@@ -42,6 +42,7 @@ struct ChatTurn: Sendable, Equatable, Identifiable {
     var provider: String
     var modelID: String
     var date: Date
+    var runID: String
 }
 
 enum CoreConnectionError: Error { case unreachable, rejected(String) }
@@ -144,9 +145,35 @@ actor CoreConnection {
         return try await Jarvis_V1_ConversationService.Client(wrapping: client).list(req, options: options).turns.map(Self.turn)
     }
 
+    /// States of the principal's recent tool runs, by run id.
+    func runStates() async throws -> [String: String] {
+        var req = Jarvis_V1_ListRunsRequest()
+        req.principalID = ownerPrincipal; req.limit = 100
+        var options = CallOptions.defaults; options.timeout = .seconds(3)
+        let r = try await Jarvis_V1_ToolService.Client(wrapping: client).listRuns(req, options: options)
+        return Dictionary(r.runs.map { ($0.runID, $0.state) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// The owner's decision on a proposal: approve (the Core binds it to the exact arguments and
+    /// runs it) or cancel. Returns the final state and the Core's detail.
+    func decide(run: String, approve: Bool) async throws -> (state: String, detail: String) {
+        let tools = Jarvis_V1_ToolService.Client(wrapping: client)
+        var options = CallOptions.defaults; options.timeout = .seconds(30)
+        if !approve {
+            var c = Jarvis_V1_CancelRunRequest(); c.principalID = ownerPrincipal; c.runID = run
+            return (try await tools.cancel(c, options: options).state, "")
+        }
+        var a = Jarvis_V1_ApproveRequest(); a.principalID = ownerPrincipal; a.runID = run
+        let granted = try await tools.approve(a, options: options)
+        var e = Jarvis_V1_ExecuteRequest()
+        e.principalID = ownerPrincipal; e.runID = run; e.approvalID = granted.approvalID; e.nonce = granted.nonce
+        let r = try await tools.execute(e, options: options)
+        return (r.state, r.detail)
+    }
+
     private static func turn(_ t: Jarvis_V1_Turn) -> ChatTurn {
         ChatTurn(id: t.turnID, seq: t.seq, role: t.role, content: t.content, status: t.status, path: t.path,
-                 provider: t.provider, modelID: t.modelID, date: t.createdAt.date)
+                 provider: t.provider, modelID: t.modelID, date: t.createdAt.date, runID: t.runID)
     }
 
     private static func phase(_ p: Jarvis_V1_RuntimePhase) -> CorePhase {

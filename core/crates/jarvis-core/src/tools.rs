@@ -107,6 +107,15 @@ impl Daemon {
             .map_err(|_| "workspace already set".to_owned())
     }
 
+    /// `absent`, or the sha256 of the current content: what a proposal's author saw.
+    pub(crate) fn file_state(&self, rel: &str) -> Result<String, Status> {
+        let root = self
+            .workspace
+            .get()
+            .ok_or_else(|| Status::failed_precondition("no workspace is configured"))?;
+        Ok(current_hash(&resolve(root, rel)?)?.unwrap_or_else(|| "absent".to_owned()))
+    }
+
     /// After a crash, runs left in RUNNING/VERIFYING are settled by observing the file system: the
     /// atomic rename means the target either has the approved content (effect happened) or it does not.
     pub async fn reconcile_tool_runs(&self) -> Result<usize, jarvis_store::StoreError> {
@@ -174,8 +183,175 @@ impl ToolService for Svc {
             .iter()
             .map(|a| (a.name.clone(), a.value.clone()))
             .collect();
-        tool::validate(m, &args).map_err(|e| bad(&e))?;
+        self.0
+            .propose_tool(&principal, m, args)
+            .await
+            .map(Response::new)
+    }
+
+    async fn approve(
+        &self,
+        req: Request<ApproveRequest>,
+    ) -> Result<Response<ApproveResponse>, Status> {
+        // Only the local owner approves; a remote device can neither grant nor forward an approval.
+        self.check_peer(&req)?;
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "tool.approve")
+            .await?;
+        let run = Uuid::parse_str(&req.get_ref().run_id)
+            .map_err(|_| Status::invalid_argument("run_id"))?;
         let d = &self.0;
+        let (tool_name, args) = {
+            let p = d
+                .proposals
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let pr = p
+                .get(&run)
+                .filter(|p| p.principal == principal && p.created.elapsed() < PROPOSAL_TTL)
+                .ok_or_else(|| Status::not_found("proposal expired or unknown: propose again"))?;
+            (pr.tool.name, pr.args.clone())
+        };
+        let rel = arg(&args, "path").to_owned();
+        let ttl = time::Duration::minutes(10);
+        let now = d.clock.now();
+        let token = d
+            .store
+            .grant_approval(
+                &principal,
+                &format!("tool.{tool_name}"),
+                &rel,
+                &tool::canonical_args(&args),
+                ttl,
+                now,
+            )
+            .await
+            .map_err(|_| Status::unavailable("approval store unavailable"))?;
+        d.run_audit(&principal, run, "approved").await;
+        Ok(Response::new(ApproveResponse {
+            approval_id: token.approval_id.to_string(),
+            nonce: token.nonce,
+            expires_at: Some(prost_types::Timestamp {
+                seconds: (now + ttl).unix_timestamp(),
+                nanos: 0,
+            }),
+        }))
+    }
+
+    async fn execute(
+        &self,
+        req: Request<ExecuteRequest>,
+    ) -> Result<Response<ExecuteResponse>, Status> {
+        let r = req.get_ref().clone();
+        let run = Uuid::parse_str(&r.run_id).map_err(|_| Status::invalid_argument("run_id"))?;
+        let d = &self.0;
+        let row = d
+            .store
+            .get_tool_run(run)
+            .await
+            .map_err(|_| Status::unavailable("run store unavailable"))?
+            .ok_or_else(|| Status::not_found("unknown run"))?;
+        let m = tool::manifest(&row.tool).ok_or_else(|| bad(&ToolError::UnknownTool))?;
+        let principal = self
+            .authorize_principal(
+                &req,
+                |x| x.principal_id.clone(),
+                &format!("tool.{}", m.name),
+            )
+            .await?;
+        if row.principal_id != principal {
+            return Err(Status::permission_denied(
+                "the run belongs to another principal",
+            ));
+        }
+        let token = (!r.approval_id.is_empty()).then(|| (r.approval_id.clone(), r.nonce.clone()));
+        d.run_tool(&principal, run, row, m, token)
+            .await
+            .map(Response::new)
+    }
+
+    async fn cancel(
+        &self,
+        req: Request<CancelRunRequest>,
+    ) -> Result<Response<CancelRunResponse>, Status> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "tool.cancel")
+            .await?;
+        let run = Uuid::parse_str(&req.get_ref().run_id)
+            .map_err(|_| Status::invalid_argument("run_id"))?;
+        let d = &self.0;
+        let row = d
+            .store
+            .get_tool_run(run)
+            .await
+            .map_err(|_| Status::unavailable("run store unavailable"))?
+            .ok_or_else(|| Status::not_found("unknown run"))?;
+        if row.principal_id != principal {
+            return Err(Status::permission_denied(
+                "the run belongs to another principal",
+            ));
+        }
+        // Only a run that has not started can be cancelled; a running effect is never abandoned mid-way.
+        d.store
+            .transition_tool_run(
+                run,
+                &row.state,
+                "CANCELLED",
+                None,
+                Some("cancelled by owner"),
+                d.clock.now(),
+            )
+            .await
+            .map_err(|_| Status::failed_precondition("the run can no longer be cancelled"))?;
+        d.proposals
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&run);
+        d.run_audit(&principal, run, "CANCELLED").await;
+        Ok(Response::new(CancelRunResponse {
+            state: "CANCELLED".into(),
+        }))
+    }
+
+    async fn list_runs(
+        &self,
+        req: Request<ListRunsRequest>,
+    ) -> Result<Response<ListRunsResponse>, Status> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "tool.runs.read")
+            .await?;
+        let runs = self
+            .0
+            .store
+            .list_tool_runs(&principal, i64::from(req.get_ref().limit.max(1)))
+            .await
+            .map_err(|_| Status::unavailable("run store unavailable"))?;
+        Ok(Response::new(ListRunsResponse {
+            runs: runs
+                .into_iter()
+                .map(|r| RunInfo {
+                    run_id: r.run_id.to_string(),
+                    tool: r.tool,
+                    target: r.target,
+                    state: r.state,
+                    detail: r.detail.unwrap_or_default(),
+                })
+                .collect(),
+        }))
+    }
+}
+
+impl Daemon {
+    /// Validates, dry-runs and records one tool use. Policy for `tool.<name>` must already hold.
+    pub(crate) async fn propose_tool(
+        &self,
+        principal: &str,
+        m: &'static ToolManifest,
+        args: Vec<(String, String)>,
+    ) -> Result<ProposeResponse, Status> {
+        let principal = principal.to_owned();
+        let d = self;
+        tool::validate(m, &args).map_err(|e| bad(&e))?;
         let root = d
             .workspace
             .get()
@@ -261,7 +437,7 @@ impl ToolService for Svc {
         }
         d.run_audit(&principal, run, state).await;
         diff.shrink_to_fit();
-        Ok(Response::new(ProposeResponse {
+        Ok(ProposeResponse {
             run_id: run.to_string(),
             tool: m.name.into(),
             target: rel.into(),
@@ -270,84 +446,23 @@ impl ToolService for Svc {
             state: state.into(),
             diff,
             params_digest: hex(&digest),
-        }))
+        })
     }
+}
 
-    async fn approve(
+impl Daemon {
+    /// Runs a proposed tool use: approval (when required), journal, effect, verification.
+    pub(crate) async fn run_tool(
         &self,
-        req: Request<ApproveRequest>,
-    ) -> Result<Response<ApproveResponse>, Status> {
-        // Only the local owner approves; a remote device can neither grant nor forward an approval.
-        self.check_peer(&req)?;
-        let principal = self
-            .authorize_principal(&req, |r| r.principal_id.clone(), "tool.approve")
-            .await?;
-        let run = Uuid::parse_str(&req.get_ref().run_id)
-            .map_err(|_| Status::invalid_argument("run_id"))?;
-        let d = &self.0;
-        let (tool_name, args) = {
-            let p = d
-                .proposals
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let pr = p
-                .get(&run)
-                .filter(|p| p.principal == principal && p.created.elapsed() < PROPOSAL_TTL)
-                .ok_or_else(|| Status::not_found("proposal expired or unknown: propose again"))?;
-            (pr.tool.name, pr.args.clone())
-        };
-        let rel = arg(&args, "path").to_owned();
-        let ttl = time::Duration::minutes(10);
-        let now = d.clock.now();
-        let token = d
-            .store
-            .grant_approval(
-                &principal,
-                &format!("tool.{tool_name}"),
-                &rel,
-                &tool::canonical_args(&args),
-                ttl,
-                now,
-            )
-            .await
-            .map_err(|_| Status::unavailable("approval store unavailable"))?;
-        d.run_audit(&principal, run, "approved").await;
-        Ok(Response::new(ApproveResponse {
-            approval_id: token.approval_id.to_string(),
-            nonce: token.nonce,
-            expires_at: Some(prost_types::Timestamp {
-                seconds: (now + ttl).unix_timestamp(),
-                nanos: 0,
-            }),
-        }))
-    }
-
-    async fn execute(
-        &self,
-        req: Request<ExecuteRequest>,
-    ) -> Result<Response<ExecuteResponse>, Status> {
-        let r = req.get_ref().clone();
-        let run = Uuid::parse_str(&r.run_id).map_err(|_| Status::invalid_argument("run_id"))?;
-        let d = &self.0;
-        let row = d
-            .store
-            .get_tool_run(run)
-            .await
-            .map_err(|_| Status::unavailable("run store unavailable"))?
-            .ok_or_else(|| Status::not_found("unknown run"))?;
-        let m = tool::manifest(&row.tool).ok_or_else(|| bad(&ToolError::UnknownTool))?;
-        let principal = self
-            .authorize_principal(
-                &req,
-                |x| x.principal_id.clone(),
-                &format!("tool.{}", m.name),
-            )
-            .await?;
-        if row.principal_id != principal {
-            return Err(Status::permission_denied(
-                "the run belongs to another principal",
-            ));
-        }
+        principal: &str,
+        run: Uuid,
+        row: jarvis_store::RunRow,
+        m: &'static ToolManifest,
+        approval: Option<(String, String)>,
+    ) -> Result<ExecuteResponse, Status> {
+        let principal = principal.to_owned();
+        let d = self;
+        let (approval_id, nonce) = approval.unwrap_or_default();
         let args = {
             let p = d
                 .proposals
@@ -367,11 +482,11 @@ impl ToolService for Svc {
 
         // Approval: consumed exactly once, in the transaction that re-evaluates policy.
         if row.state == "WAITING_APPROVAL" {
-            let id = Uuid::parse_str(&r.approval_id)
+            let id = Uuid::parse_str(&approval_id)
                 .map_err(|_| Status::permission_denied("approval is not valid for this action"))?;
             let token = jarvis_store::ApprovalToken {
                 approval_id: id,
-                nonce: r.nonce,
+                nonce,
             };
             d.store
                 .consume_approval(
@@ -483,77 +598,7 @@ impl ToolService for Svc {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(&run);
         d.run_audit(&principal, run, &out.state).await;
-        Ok(Response::new(out))
-    }
-
-    async fn cancel(
-        &self,
-        req: Request<CancelRunRequest>,
-    ) -> Result<Response<CancelRunResponse>, Status> {
-        let principal = self
-            .authorize_principal(&req, |r| r.principal_id.clone(), "tool.cancel")
-            .await?;
-        let run = Uuid::parse_str(&req.get_ref().run_id)
-            .map_err(|_| Status::invalid_argument("run_id"))?;
-        let d = &self.0;
-        let row = d
-            .store
-            .get_tool_run(run)
-            .await
-            .map_err(|_| Status::unavailable("run store unavailable"))?
-            .ok_or_else(|| Status::not_found("unknown run"))?;
-        if row.principal_id != principal {
-            return Err(Status::permission_denied(
-                "the run belongs to another principal",
-            ));
-        }
-        // Only a run that has not started can be cancelled; a running effect is never abandoned mid-way.
-        d.store
-            .transition_tool_run(
-                run,
-                &row.state,
-                "CANCELLED",
-                None,
-                Some("cancelled by owner"),
-                d.clock.now(),
-            )
-            .await
-            .map_err(|_| Status::failed_precondition("the run can no longer be cancelled"))?;
-        d.proposals
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(&run);
-        d.run_audit(&principal, run, "CANCELLED").await;
-        Ok(Response::new(CancelRunResponse {
-            state: "CANCELLED".into(),
-        }))
-    }
-
-    async fn list_runs(
-        &self,
-        req: Request<ListRunsRequest>,
-    ) -> Result<Response<ListRunsResponse>, Status> {
-        let principal = self
-            .authorize_principal(&req, |r| r.principal_id.clone(), "tool.runs.read")
-            .await?;
-        let runs = self
-            .0
-            .store
-            .list_tool_runs(&principal, i64::from(req.get_ref().limit.max(1)))
-            .await
-            .map_err(|_| Status::unavailable("run store unavailable"))?;
-        Ok(Response::new(ListRunsResponse {
-            runs: runs
-                .into_iter()
-                .map(|r| RunInfo {
-                    run_id: r.run_id.to_string(),
-                    tool: r.tool,
-                    target: r.target,
-                    state: r.state,
-                    detail: r.detail.unwrap_or_default(),
-                })
-                .collect(),
-        }))
+        Ok(out)
     }
 }
 

@@ -245,6 +245,8 @@ message Turn {
   string model_id = 8;
   string client_turn_id = 9;
   google.protobuf.Timestamp created_at = 10;
+  // Tool run this reply proposed or performed (empty when none).
+  string run_id = 11;
 }
 
 message AskRequest {

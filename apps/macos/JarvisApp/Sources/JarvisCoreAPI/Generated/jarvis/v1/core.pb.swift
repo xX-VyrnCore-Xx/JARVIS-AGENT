@@ -648,6 +648,9 @@ public nonisolated struct Jarvis_V1_Turn: Sendable {
   /// Clears the value of `createdAt`. Subsequent reads from it will return its default value.
   public mutating func clearCreatedAt() {self._createdAt = nil}
 
+  /// Tool run this reply proposed or performed (empty when none).
+  public var runID: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2087,7 +2090,7 @@ nonisolated extension Jarvis_V1_CreateConversationResponse: SwiftProtobuf.Messag
 
 nonisolated extension Jarvis_V1_Turn: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Turn"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}turn_id\0\u{1}seq\0\u{1}role\0\u{1}content\0\u{1}status\0\u{1}path\0\u{1}provider\0\u{3}model_id\0\u{3}client_turn_id\0\u{3}created_at\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}turn_id\0\u{1}seq\0\u{1}role\0\u{1}content\0\u{1}status\0\u{1}path\0\u{1}provider\0\u{3}model_id\0\u{3}client_turn_id\0\u{3}created_at\0\u{3}run_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2105,6 +2108,7 @@ nonisolated extension Jarvis_V1_Turn: SwiftProtobuf.Message, SwiftProtobuf._Mess
       case 8: try { try decoder.decodeSingularStringField(value: &self.modelID) }()
       case 9: try { try decoder.decodeSingularStringField(value: &self.clientTurnID) }()
       case 10: try { try decoder.decodeSingularMessageField(value: &self._createdAt) }()
+      case 11: try { try decoder.decodeSingularStringField(value: &self.runID) }()
       default: break
       }
     }
@@ -2145,6 +2149,9 @@ nonisolated extension Jarvis_V1_Turn: SwiftProtobuf.Message, SwiftProtobuf._Mess
     try { if let v = self._createdAt {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
     } }()
+    if !self.runID.isEmpty {
+      try visitor.visitSingularStringField(value: self.runID, fieldNumber: 11)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2159,6 +2166,7 @@ nonisolated extension Jarvis_V1_Turn: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if lhs.modelID != rhs.modelID {return false}
     if lhs.clientTurnID != rhs.clientTurnID {return false}
     if lhs._createdAt != rhs._createdAt {return false}
+    if lhs.runID != rhs.runID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
