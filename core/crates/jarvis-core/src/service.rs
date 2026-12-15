@@ -48,6 +48,27 @@ impl Svc {
         self.check_peer(req).map(|()| Caller::Owner)
     }
 
+    /// Authenticates the caller, checks that a device may only act as itself, and applies default-deny
+    /// policy for `action`. Returns the principal id to act as.
+    pub(crate) async fn authorize_principal<T>(
+        &self,
+        req: &Request<T>,
+        principal_of: impl Fn(&T) -> String,
+        action: &str,
+    ) -> Result<String, Status> {
+        let caller = self.caller(req).await?;
+        let principal = principal_of(req.get_ref());
+        if let Caller::Device { principal: p, .. } = &caller
+            && p != &principal
+        {
+            return Err(Status::permission_denied(
+                "principal does not match the device",
+            ));
+        }
+        crate::stream::authorize(&self.0, &principal, action).await?;
+        Ok(principal)
+    }
+
     /// Authenticates the local peer by Unix credentials: only the owner's uid may talk to the Core.
     pub(crate) fn check_peer<T>(&self, req: &Request<T>) -> Result<(), Status> {
         let uid = req

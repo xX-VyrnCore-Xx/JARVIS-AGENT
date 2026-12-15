@@ -1,0 +1,297 @@
+//! Conversation ledger (REQ-CNV-001, REQ-PROD-001): ordered, idempotent, encrypted at rest.
+
+use jarvis_contracts::v1::ErrorClass;
+use jarvis_domain::DomainError;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::{Store, StoreError};
+
+fn reject(class: ErrorClass, code: &'static str, message: &'static str) -> StoreError {
+    StoreError::Rejected(DomainError {
+        class,
+        code,
+        message,
+        retryable: false,
+    })
+}
+
+/// A finalized turn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredTurn {
+    /// Conversation.
+    pub conversation_id: Uuid,
+    /// Position, starting at 1, gapless.
+    pub seq: i64,
+    /// Id.
+    pub turn_id: Uuid,
+    /// `user` or `assistant`.
+    pub role: String,
+    /// Text.
+    pub content: String,
+    /// Client idempotency key (user turns).
+    pub client_turn_id: Option<String>,
+    /// The user turn this answers (assistant turns).
+    pub reply_to_seq: Option<i64>,
+    /// `final` or `unavailable`.
+    pub status: String,
+    /// `deterministic`, `model` or `none`.
+    pub path: String,
+    /// Provider when the model path answered.
+    pub provider: Option<String>,
+    /// Model when the model path answered.
+    pub model_id: Option<String>,
+    /// Creation time.
+    pub created_at: OffsetDateTime,
+}
+
+/// What an assistant reply records.
+#[derive(Debug, Clone)]
+pub struct Reply<'a> {
+    /// Text.
+    pub text: &'a str,
+    /// `final` or `unavailable`.
+    pub status: &'a str,
+    /// `deterministic`, `model` or `none`.
+    pub path: &'a str,
+    /// Provider.
+    pub provider: Option<&'a str>,
+    /// Model.
+    pub model_id: Option<&'a str>,
+}
+
+const COLS: &str = "conversation_id, seq, turn_id, role, content, client_turn_id, reply_to_seq, status, path, provider, model_id, created_at";
+
+impl Store {
+    fn turn_context(conversation: Uuid, seq: i64) -> Vec<u8> {
+        let mut c = conversation.as_bytes().to_vec();
+        c.extend_from_slice(&seq.to_be_bytes());
+        c
+    }
+
+    fn seal_turn(&self, conversation: Uuid, seq: i64, text: &str) -> Result<Vec<u8>, StoreError> {
+        match &self.cipher {
+            None => Ok(text.as_bytes().to_vec()),
+            Some(c) => c
+                .seal(
+                    "core.conversation.turn",
+                    &Self::turn_context(conversation, seq),
+                    text.as_bytes(),
+                )
+                .map_err(|_| StoreError::Corrupt("turn encryption")),
+        }
+    }
+
+    fn open_turn(&self, conversation: Uuid, seq: i64, stored: &[u8]) -> Result<String, StoreError> {
+        let bytes = match &self.cipher {
+            None => stored.to_vec(),
+            Some(c) => c
+                .open(
+                    "core.conversation.turn",
+                    &Self::turn_context(conversation, seq),
+                    stored,
+                )
+                .map(|z| z.to_vec())
+                .map_err(|_| StoreError::Corrupt("turn failed authentication"))?,
+        };
+        String::from_utf8(bytes).map_err(|_| StoreError::Corrupt("turn is not utf-8"))
+    }
+
+    fn row_to_turn(&self, r: &tokio_postgres::Row) -> Result<StoredTurn, StoreError> {
+        let (conversation_id, seq): (Uuid, i64) = (r.get(0), r.get(1));
+        Ok(StoredTurn {
+            conversation_id,
+            seq,
+            turn_id: r.get(2),
+            role: r.get(3),
+            content: self.open_turn(conversation_id, seq, &r.get::<_, Vec<u8>>(4))?,
+            client_turn_id: r.get(5),
+            reply_to_seq: r.get(6),
+            status: r.get(7),
+            path: r.get(8),
+            provider: r.get(9),
+            model_id: r.get(10),
+            created_at: r.get(11),
+        })
+    }
+
+    /// Creates a conversation owned by `owner`.
+    pub async fn create_conversation(
+        &self,
+        owner: &str,
+        title: &str,
+        classification: &str,
+        now: OffsetDateTime,
+    ) -> Result<Uuid, StoreError> {
+        let id = Uuid::new_v4();
+        let c = self.pool().get().await?;
+        c.execute(
+            "insert into core.conversation (conversation_id, owner, title, classification, created_at) values ($1, $2, $3, $4, $5)",
+            &[&id, &owner, &title, &classification, &now],
+        )
+        .await
+        .map_err(|_| reject(ErrorClass::InvalidArgument, "conversation.invalid", "invalid conversation"))?;
+        Ok(id)
+    }
+
+    /// Whether `owner` owns the conversation, and its classification.
+    pub async fn conversation_class(
+        &self,
+        conversation: Uuid,
+        owner: &str,
+    ) -> Result<Option<String>, StoreError> {
+        let c = self.pool().get().await?;
+        Ok(c.query_opt("select classification from core.conversation where conversation_id = $1 and owner = $2", &[&conversation, &owner])
+            .await?
+            .map(|r| r.get(0)))
+    }
+
+    /// Appends a user turn exactly once per `client_turn_id`. Returns the turn and whether it was
+    /// newly created (`false` for a retry or a reconnect replay).
+    pub async fn append_user_turn(
+        &self,
+        conversation: Uuid,
+        client_turn_id: &str,
+        text: &str,
+        now: OffsetDateTime,
+    ) -> Result<(StoredTurn, bool), StoreError> {
+        if text.is_empty()
+            || text.len() > 32_000
+            || client_turn_id.is_empty()
+            || client_turn_id.len() > 128
+        {
+            return Err(reject(
+                ErrorClass::InvalidArgument,
+                "turn.invalid",
+                "invalid turn",
+            ));
+        }
+        let mut c = self.pool().get().await?;
+        let tx = c.transaction().await?;
+        // Serialises appends per conversation: seq stays gapless and a racing retry sees the first insert.
+        let Some(row) = tx
+            .query_opt("update core.conversation set next_seq = next_seq + 1 where conversation_id = $1 returning next_seq - 1", &[&conversation])
+            .await?
+        else {
+            return Err(reject(ErrorClass::InvalidArgument, "conversation.unknown", "unknown conversation"));
+        };
+        let seq: i64 = row.get(0);
+        if let Some(r) = tx
+            .query_opt(&format!("select {COLS} from core.turn where conversation_id = $1 and client_turn_id = $2 and role = 'user'"), &[&conversation, &client_turn_id])
+            .await?
+        {
+            // Retry: give back the sequence number we just took by rolling the whole transaction back.
+            let t = self.row_to_turn(&r)?;
+            tx.rollback().await?;
+            return Ok((t, false));
+        }
+        let (id, sealed) = (Uuid::new_v4(), self.seal_turn(conversation, seq, text)?);
+        tx.execute(
+            "insert into core.turn (conversation_id, seq, turn_id, role, content, client_turn_id, status, path, created_at)
+             values ($1, $2, $3, 'user', $4, $5, 'final', 'none', $6)",
+            &[&conversation, &seq, &id, &sealed, &client_turn_id, &now],
+        )
+        .await?;
+        let r = tx
+            .query_one(
+                &format!("select {COLS} from core.turn where conversation_id = $1 and seq = $2"),
+                &[&conversation, &seq],
+            )
+            .await?;
+        let t = self.row_to_turn(&r)?;
+        tx.commit().await?;
+        Ok((t, true))
+    }
+
+    /// Appends the single assistant reply to `user_seq`; a second attempt returns the stored one.
+    pub async fn append_reply(
+        &self,
+        conversation: Uuid,
+        user_seq: i64,
+        reply: &Reply<'_>,
+        now: OffsetDateTime,
+    ) -> Result<StoredTurn, StoreError> {
+        let mut c = self.pool().get().await?;
+        let tx = c.transaction().await?;
+        tx.execute(
+            "select 1 from core.conversation where conversation_id = $1 for update",
+            &[&conversation],
+        )
+        .await?;
+        if let Some(r) = tx
+            .query_opt(&format!("select {COLS} from core.turn where conversation_id = $1 and reply_to_seq = $2 and role = 'assistant'"), &[&conversation, &user_seq])
+            .await?
+        {
+            return self.row_to_turn(&r);
+        }
+        let seq: i64 = tx
+            .query_one("update core.conversation set next_seq = next_seq + 1 where conversation_id = $1 returning next_seq - 1", &[&conversation])
+            .await?
+            .get(0);
+        let (id, sealed) = (
+            Uuid::new_v4(),
+            self.seal_turn(conversation, seq, reply.text)?,
+        );
+        tx.execute(
+            "insert into core.turn (conversation_id, seq, turn_id, role, content, reply_to_seq, status, path, provider, model_id, created_at)
+             values ($1, $2, $3, 'assistant', $4, $5, $6, $7, $8, $9, $10)",
+            &[&conversation, &seq, &id, &sealed, &user_seq, &reply.status, &reply.path, &reply.provider, &reply.model_id, &now],
+        )
+        .await
+        .map_err(|_| reject(ErrorClass::InvalidArgument, "turn.invalid", "invalid reply"))?;
+        let r = tx
+            .query_one(
+                &format!("select {COLS} from core.turn where conversation_id = $1 and seq = $2"),
+                &[&conversation, &seq],
+            )
+            .await?;
+        let t = self.row_to_turn(&r)?;
+        tx.commit().await?;
+        Ok(t)
+    }
+
+    /// The stored reply to a user turn, if any.
+    pub async fn reply_to(
+        &self,
+        conversation: Uuid,
+        user_seq: i64,
+    ) -> Result<Option<StoredTurn>, StoreError> {
+        let c = self.pool().get().await?;
+        c.query_opt(&format!("select {COLS} from core.turn where conversation_id = $1 and reply_to_seq = $2 and role = 'assistant'"), &[&conversation, &user_seq])
+            .await?
+            .map(|r| self.row_to_turn(&r))
+            .transpose()
+    }
+
+    /// Turns with `seq > after`, oldest first.
+    pub async fn turns_after(
+        &self,
+        conversation: Uuid,
+        after: i64,
+        limit: i64,
+    ) -> Result<Vec<StoredTurn>, StoreError> {
+        let c = self.pool().get().await?;
+        c.query(&format!("select {COLS} from core.turn where conversation_id = $1 and seq > $2 order by seq limit $3"), &[&conversation, &after, &limit.clamp(1, 500)])
+            .await?
+            .iter()
+            .map(|r| self.row_to_turn(r))
+            .collect()
+    }
+
+    /// The last `n` turns, oldest first.
+    pub async fn recent_turns(
+        &self,
+        conversation: Uuid,
+        n: i64,
+    ) -> Result<Vec<StoredTurn>, StoreError> {
+        let c = self.pool().get().await?;
+        let mut v = c
+            .query(&format!("select {COLS} from core.turn where conversation_id = $1 order by seq desc limit $2"), &[&conversation, &n.clamp(1, 100)])
+            .await?
+            .iter()
+            .map(|r| self.row_to_turn(r))
+            .collect::<Result<Vec<_>, _>>()?;
+        v.reverse();
+        Ok(v)
+    }
+}

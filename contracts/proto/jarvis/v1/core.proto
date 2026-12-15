@@ -211,3 +211,64 @@ message ReportAttemptRequest {
 message ReportAttemptResponse {
   string task_state = 1;
 }
+
+// ConversationService: the canonical conversation ledger shared by every client (REQ-CNV-001).
+// Retrying Ask with the same client_turn_id never creates a second user turn and returns the same reply.
+service ConversationService {
+  rpc Create(CreateConversationRequest) returns (CreateConversationResponse);
+  rpc Ask(AskRequest) returns (AskResponse);
+  rpc List(ListTurnsRequest) returns (ListTurnsResponse);
+}
+
+message CreateConversationRequest {
+  string principal_id = 1;
+  string title = 2;
+  // public | internal | sensitive. Sensitive conversations never leave the machine.
+  string classification = 3;
+}
+
+message CreateConversationResponse {
+  string conversation_id = 1;
+}
+
+message Turn {
+  string turn_id = 1;
+  uint64 seq = 2;
+  // user | assistant
+  string role = 3;
+  string content = 4;
+  // final | unavailable
+  string status = 5;
+  // deterministic | model | none
+  string path = 6;
+  string provider = 7;
+  string model_id = 8;
+  string client_turn_id = 9;
+  google.protobuf.Timestamp created_at = 10;
+}
+
+message AskRequest {
+  string principal_id = 1;
+  string conversation_id = 2;
+  string client_turn_id = 3;
+  string text = 4;
+}
+
+message AskResponse {
+  Turn user_turn = 1;
+  Turn assistant_turn = 2;
+  // True when this was a retry and nothing new was executed.
+  bool duplicate = 3;
+}
+
+message ListTurnsRequest {
+  string principal_id = 1;
+  string conversation_id = 2;
+  uint64 after_seq = 3;
+  uint32 limit = 4;
+}
+
+message ListTurnsResponse {
+  repeated Turn turns = 1;
+  uint64 last_seq = 2;
+}

@@ -51,6 +51,19 @@
       "name": "ambiguity.jsonl",
       "sha256": "0056345f83dc1590ed27372b497efcea8b7f6457ca92ffac11f9eb87cd760748",
       "source": "authored by the JARVIS project for evaluation"
+    },
+    {
+      "cases": 14,
+      "consent": "synthetic; no personal, production or third-party data",
+      "description": "Bilingual multi-turn fixtures: pronouns, corrections, ambiguous references",
+      "expected_results": "embedded in every case as `expect`",
+      "languages": [
+        "it",
+        "en"
+      ],
+      "name": "context.jsonl",
+      "sha256": "96ccc99d0f2ab641ced927838680d0c1a31172dcf7065056f45e558034989fd3",
+      "source": "authored by the JARVIS project for evaluation"
     }
   ]
 }

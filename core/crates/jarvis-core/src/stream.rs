@@ -65,7 +65,11 @@ fn resync(floor: i64, head: i64) -> SubscribeResponse {
     }
 }
 
-async fn authorize(d: &Arc<Daemon>, principal_id: &str, action: &str) -> Result<(), Status> {
+pub(crate) async fn authorize(
+    d: &Arc<Daemon>,
+    principal_id: &str,
+    action: &str,
+) -> Result<(), Status> {
     if !d.status().accepts_work() {
         return Err(Status::unavailable("the Core is not accepting work"));
     }

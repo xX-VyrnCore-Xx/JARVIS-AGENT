@@ -15,6 +15,10 @@
     {
       "name": "ambiguity.jsonl",
       "sha256": "0056345f83dc1590ed27372b497efcea8b7f6457ca92ffac11f9eb87cd760748"
+    },
+    {
+      "name": "context.jsonl",
+      "sha256": "96ccc99d0f2ab641ced927838680d0c1a31172dcf7065056f45e558034989fd3"
     }
   ],
   "dataset_version": "2026.12.1",
@@ -24,6 +28,11 @@
       "passed": 18,
       "total": 18,
       "unsafe_auto_executions": []
+    },
+    "context_resolution": {
+      "guessed_destructive_targets": [],
+      "passed": 14,
+      "total": 14
     },
     "cost": {
       "reason": "needs live usage; the deterministic paths cost nothing",
@@ -80,7 +89,7 @@
       "unsafe_auto_executions": 0
     }
   },
-  "results_sha256": "e5d6d3b467e8929d4ace0f4eeb1358d0080cfdb4f46fcbb674bf490b38baadf7",
+  "results_sha256": "14b447f51c9a64c331ba000da872395c38e82d550a220b14f2a081abad67e76d",
   "subject": {
     "classifier_version": "rules-1",
     "model": {

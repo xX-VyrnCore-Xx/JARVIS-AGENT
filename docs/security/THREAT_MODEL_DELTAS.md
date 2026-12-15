@@ -66,3 +66,8 @@ not exist, or a migration is not mentioned (REQ-SEC-005, AT-SEC-005).
 - Negative test: `core/crates/jarvis-core/tests/cognition.rs::a_malicious_persona_instruction_changes_style_only_never_authorization`
 - Negative test: `core/crates/jarvis-core/tests/cognition.rs::reflection_is_redacted_and_improvements_need_a_reviewed_regression_test`
 - Negative test: `core/crates/jarvis-eval/tests/gate.rs::the_release_gate_fails_when_a_critical_security_case_regresses`
+
+### Slice 21 — conversation ledger (migration 0016)
+- Threat delta: conversations now hold user content centrally; a second principal could read or write another's thread, a retrying client could duplicate a consequential command, and a vague destructive follow-up ("delete it") could be resolved to the wrong file.
+- Negative test: `core/crates/jarvis-core/tests/conversation.rs::two_clients_share_one_ordered_ledger_across_a_core_restart_without_duplicates`
+- Negative test: `core/crates/jarvis-eval/tests/gate.rs::the_release_gate_fails_when_a_critical_security_case_regresses`

@@ -14,6 +14,7 @@ pub mod intent;
 mod policy;
 mod ports;
 pub mod queue;
+pub mod reference;
 mod runtime;
 pub mod style;
 mod validate;

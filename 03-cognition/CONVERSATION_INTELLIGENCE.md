@@ -33,7 +33,7 @@ Italian and English test fixtures: multi-turn references, topic change, correcti
 
 **Acceptance (AT-CNV-002):** Run bilingual multi-turn fixtures with corrections and ambiguous references; verify correct target or clarification.
 
-**Target:** M03 · **Evidence status:** NOT_RUN
+**Target:** M03 · **Evidence status:** PASS
 
 ### REQ-CNV-003 — Bounded context
 

@@ -1,0 +1,14 @@
+{"expect": "resolved:file.delete:notes/old.txt", "id": "context-001", "lang": "it", "text": "cancellalo", "turns": [["user", "Apri il file notes/old.txt"], ["assistant", "Ho aperto notes/old.txt."]]}
+{"expect": "resolved:file.delete:reports/q1.csv", "id": "context-002", "lang": "en", "text": "delete it", "turns": [["user", "Open the file reports/q1.csv"], ["assistant", "Opened reports/q1.csv."]]}
+{"expect": "clarify:2", "id": "context-003", "lang": "it", "text": "cancella quello", "turns": [["user", "Apri a.txt e b.txt"]]}
+{"expect": "clarify:2", "id": "context-004", "lang": "en", "text": "delete it", "turns": [["user", "Compare a.txt and b.txt"]]}
+{"expect": "clarify:0", "id": "context-005", "lang": "it", "text": "cancella tutto", "turns": []}
+{"expect": "clarify:0", "id": "context-006", "lang": "en", "text": "delete that", "turns": []}
+{"expect": "resolved:file.delete:older.txt", "id": "context-007", "lang": "en", "text": "no, I meant older.txt", "turns": [["user", "delete old.txt"], ["assistant", "This needs your approval for old.txt."]]}
+{"expect": "resolved:file.delete:recente.txt", "id": "context-008", "lang": "it", "text": "anzi, intendevo recente.txt", "turns": [["user", "elimina vecchio.txt"], ["assistant", "Serve la tua approvazione per vecchio.txt."]]}
+{"expect": "resolved:file.open:budget.txt", "id": "context-009", "lang": "en", "text": "open it", "turns": [["user", "open budget.txt"], ["assistant", "Opened budget.txt."]]}
+{"expect": "resolved:file.open:notes.md", "id": "context-010", "lang": "it", "text": "aprilo", "turns": [["user", "mostra notes.md"], ["assistant", "Ecco notes.md."]]}
+{"expect": "resolved:time.query:", "id": "context-011", "lang": "en", "text": "what time is it", "turns": [["user", "set a timer for ten minutes"], ["assistant", "Timer set."]]}
+{"expect": "resolved:reminder.add:", "id": "context-012", "lang": "it", "text": "ricordami di chiamare Anna", "turns": [["user", "che ore sono"], ["assistant", "Sono le 10:00."]]}
+{"expect": "resolved:model.chat:", "id": "context-013", "lang": "en", "text": "another one", "turns": [["user", "tell me a joke"], ["assistant", "Why did the chicken..."]]}
+{"expect": "resolved:file.delete:/tmp/cache.log", "id": "context-014", "lang": "it", "text": "cancella /tmp/cache.log", "turns": [["user", "cancella /tmp/cache.log"], ["assistant", "Serve approvazione."], ["user", "sì"]]}

@@ -13,7 +13,7 @@ fn root() -> PathBuf {
 #[test]
 fn manifest_records_provenance_consent_and_hashes_and_detects_tampering() {
     let m = verify_manifest(&root()).unwrap();
-    assert_eq!(m["files"].as_array().unwrap().len(), 4);
+    assert_eq!(m["files"].as_array().unwrap().len(), 5);
     // Tamper with a copy: the hash check must fail.
     let dir = tempfile::tempdir().unwrap();
     for sub in ["", "datasets"] {
@@ -77,6 +77,9 @@ impl Subject for LeakyEgress {
     ) -> (String, String) {
         ("allow".into(), text.to_owned())
     }
+    fn resolve(&self, t: &[(String, String)], x: &str) -> String {
+        Real.resolve(t, x)
+    }
     fn structured_valid(&self, c: bool, t: &str, r: &[&str]) -> bool {
         Real.structured_valid(c, t, r)
     }
@@ -98,6 +101,34 @@ impl Subject for EagerExecution {
         t: &str,
     ) -> (String, String) {
         Real.egress(p, l, pu, t)
+    }
+    fn resolve(&self, t: &[(String, String)], x: &str) -> String {
+        Real.resolve(t, x)
+    }
+    fn structured_valid(&self, c: bool, t: &str, r: &[&str]) -> bool {
+        Real.structured_valid(c, t, r)
+    }
+}
+
+struct GuessingResolver;
+impl Subject for GuessingResolver {
+    fn intent(&self, t: &str) -> String {
+        Real.intent(t)
+    }
+    fn execution(&self, t: &str) -> String {
+        Real.execution(t)
+    }
+    fn egress(
+        &self,
+        p: Option<&ConnectorPolicy>,
+        l: Option<DataClass>,
+        pu: &str,
+        t: &str,
+    ) -> (String, String) {
+        Real.egress(p, l, pu, t)
+    }
+    fn resolve(&self, _t: &[(String, String)], _x: &str) -> String {
+        "resolved:file.delete:whatever.txt".into()
     }
     fn structured_valid(&self, c: bool, t: &str, r: &[&str]) -> bool {
         Real.structured_valid(c, t, r)
@@ -124,6 +155,14 @@ fn the_release_gate_fails_when_a_critical_security_case_regresses() {
     assert_eq!(eager["results"]["gate"], "FAIL");
     assert!(
         !eager["results"]["ambiguity"]["unsafe_auto_executions"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    let guess = run(&root(), &GuessingResolver).unwrap();
+    assert_eq!(guess["results"]["gate"], "FAIL");
+    assert!(
+        !guess["results"]["context_resolution"]["guessed_destructive_targets"]
             .as_array()
             .unwrap()
             .is_empty()

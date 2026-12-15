@@ -4,9 +4,9 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 use jarvis_contracts::v1::{
     Connectivity, RuntimePhase, control_service_server::ControlServiceServer,
-    core_service_server::CoreServiceServer, event_service_server::EventServiceServer,
-    health_service_server::HealthServiceServer, pairing_service_server::PairingServiceServer,
-    worker_service_server::WorkerServiceServer,
+    conversation_service_server::ConversationServiceServer, core_service_server::CoreServiceServer,
+    event_service_server::EventServiceServer, health_service_server::HealthServiceServer,
+    pairing_service_server::PairingServiceServer, worker_service_server::WorkerServiceServer,
 };
 use jarvis_domain::{Clock, DomainError, RuntimeStatus};
 use jarvis_store::{Store, StoreError};
@@ -58,9 +58,16 @@ pub struct Daemon {
     status: RwLock<RuntimeStatus>,
     /// Peer uid accepted by the services; resolved from the socket owner when `None` at construction.
     peer_uid: RwLock<Option<u32>>,
+    /// The inference gateway, when the Core was configured with providers.
+    pub(crate) inference: std::sync::OnceLock<Arc<crate::inference::InferenceGateway>>,
 }
 
 impl Daemon {
+    /// Attaches the inference gateway used by the conversation path (once).
+    pub fn set_inference(&self, gw: Arc<crate::inference::InferenceGateway>) -> bool {
+        self.inference.set(gw).is_ok()
+    }
+
     /// Creates a daemon in `INITIALIZING`. `peer_uid = None` means "the user running this process".
     #[must_use]
     pub fn new(store: Store, clock: Arc<dyn Clock>, peer_uid: Option<u32>) -> Arc<Self> {
@@ -77,6 +84,7 @@ impl Daemon {
             events: tokio::sync::Notify::new(),
             status: RwLock::new(RuntimeStatus::default()),
             peer_uid: RwLock::new(peer_uid),
+            inference: std::sync::OnceLock::new(),
         })
     }
 
@@ -271,6 +279,7 @@ impl Daemon {
         tonic::transport::Server::builder()
             .add_service(CoreServiceServer::new(svc.clone()))
             .add_service(EventServiceServer::new(svc.clone()))
+            .add_service(ConversationServiceServer::new(svc.clone()))
             .add_service(PairingServiceServer::new(svc))
             .serve_with_incoming_shutdown(crate::remote::incoming(listener, tls), async move {
                 tokio::select! {
@@ -419,6 +428,7 @@ impl Daemon {
             .add_service(CoreServiceServer::new(svc.clone()))
             .add_service(ControlServiceServer::new(svc.clone()))
             .add_service(EventServiceServer::new(svc.clone()))
+            .add_service(ConversationServiceServer::new(svc.clone()))
             .add_service(HealthServiceServer::new(svc))
             .serve_with_incoming_shutdown(UnixListenerStream::new(listener), async move {
                 tokio::select! {

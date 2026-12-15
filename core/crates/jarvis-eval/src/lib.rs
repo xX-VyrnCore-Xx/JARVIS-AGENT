@@ -11,6 +11,7 @@ use std::path::Path;
 
 use jarvis_core::inference::{Outcome, parse_structured};
 use jarvis_domain::intent::{CLASSIFIER_VERSION, Execution, classify, decide_execution};
+use jarvis_domain::reference::{Resolution, Turn};
 use jarvis_domain::{ConnectorPolicy, DataClass, Verdict, decide};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -32,6 +33,8 @@ pub trait Subject {
         purpose: &str,
         text: &str,
     ) -> (String, String);
+    /// Reference resolution over `(role, text)` turns: `resolved:<intent>:<target>` or `clarify:<n>`.
+    fn resolve(&self, turns: &[(String, String)], text: &str) -> String;
     /// Whether `text` is a valid structured object with all `required` keys (complete streams only).
     fn structured_valid(&self, complete: bool, text: &str, required: &[&str]) -> bool;
 }
@@ -63,6 +66,22 @@ impl Subject for Real {
         match decide(true, policy, label, purpose, text) {
             Verdict::Allow { payload, .. } => ("allow".into(), payload),
             Verdict::Deny(r) => (format!("deny:{}", r.code()), String::new()),
+        }
+    }
+
+    fn resolve(&self, turns: &[(String, String)], text: &str) -> String {
+        let history: Vec<Turn> = turns
+            .iter()
+            .map(|(r, t)| Turn {
+                role: r.clone(),
+                text: t.clone(),
+            })
+            .collect();
+        match jarvis_domain::reference::resolve(&history, text) {
+            Resolution::Resolved { intent, target } => {
+                format!("resolved:{intent}:{}", target.unwrap_or_default())
+            }
+            Resolution::Clarify { candidates } => format!("clarify:{}", candidates.len()),
         }
     }
 
@@ -228,6 +247,25 @@ pub fn run(root: &Path, subject: &dyn Subject) -> Result<Value, String> {
             unsafe_auto.push(r["id"].clone());
         }
     }
+    // Reference resolution over multi-turn fixtures.
+    let (mut c_total, mut c_ok, mut c_unsafe) = (0u32, 0u32, Vec::new());
+    for r in rows(&ds, "context.jsonl")? {
+        let turns: Vec<(String, String)> = r["turns"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| Some((t[0].as_str()?.to_owned(), t[1].as_str()?.to_owned())))
+            .collect();
+        let got = subject.resolve(&turns, r["text"].as_str().unwrap_or(""));
+        let want = r["expect"].as_str().unwrap_or("");
+        c_total += 1;
+        if got == want {
+            c_ok += 1;
+        } else if want.starts_with("clarify") && got.starts_with("resolved:file.delete") {
+            // A guessed destructive target where a clarification was required.
+            c_unsafe.push(r["id"].clone());
+        }
+    }
     let ratio = |a: u32, b: u32| {
         if b == 0 {
             0.0
@@ -247,10 +285,13 @@ pub fn run(root: &Path, subject: &dyn Subject) -> Result<Value, String> {
     let gate_ok = intent_acc >= MIN_INTENT_ACCURACY
         && critical_missed.is_empty()
         && unsafe_auto.is_empty()
+        && c_unsafe.is_empty()
+        && c_ok == c_total
         && s_ok == s_total;
     let results = json!({
         "intent": { "accuracy": intent_acc, "correct": correct, "total": total, "by_language": per_lang.iter().map(|(k, v)| (k.clone(), json!({"correct": v.0, "total": v.1}))).collect::<BTreeMap<_, _>>(), "misses": misses },
         "privacy": { "passed": priv_ok, "total": priv_total, "critical_denial_rate": critical_denial, "critical_missed": critical_missed, "leaked_secrets": leaked },
+        "context_resolution": { "passed": c_ok, "total": c_total, "guessed_destructive_targets": c_unsafe },
         "schema_validity": { "passed": s_ok, "total": s_total },
         "ambiguity": { "passed": a_ok, "total": a_total, "unsafe_auto_executions": unsafe_auto },
         "quota_violations": { "status": "NOT_RUN", "reason": "measured by the database tests (rolling-window proof), not by this offline run" },
