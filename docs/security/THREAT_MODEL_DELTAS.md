@@ -100,3 +100,7 @@ not exist, or a migration is not mentioned (REQ-SEC-005, AT-SEC-005).
 ### Slice 34 — Retry backoff and task deadlines (migration 0022)
 - Threat delta: a failing task could be hammered in a retry storm, or a stale task could start long after the owner stopped caring and act on outdated intent. Retries now wait a capped, jittered backoff; a task past its deadline is failed instead of dispatched, and a retry that cannot start before the deadline is dropped. Effects in flight still end in UNKNOWN_EFFECT, never a retry.
 - Negative test: `core/crates/jarvis-store/tests/runs.rs::a_task_past_its_deadline_is_failed_not_dispatched_and_a_retry_that_cannot_finish_in_time_is_dropped`
+
+### Slice 36 — Governed agents and delegation (migration 0023)
+- Threat delta: agents introduce delegated authority. Risks: an unapproved or edited manifest running, an agent approving itself or its own policy, a child gaining more than its parent, unbounded recursion or fan-out, parallel children overspending a shared budget, loops and repeated unauthorized requests, two agents overwriting the same revision, a revoked agent resuming after restart, and secrets leaking through results or traces.
+- Negative test: `core/crates/jarvis-store/tests/agents.rs::an_agent_stays_inactive_until_the_owner_approves_exactly_its_manifest`

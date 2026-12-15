@@ -4,6 +4,7 @@
 //! checks, an ordered per-aggregate event log and a transactional outbox. Authorization,
 //! encryption at rest, DB roles and outbox delivery are NOT implemented here yet.
 
+mod agents;
 mod alerts;
 mod audit;
 mod cognition;
@@ -25,6 +26,7 @@ mod stream;
 mod tombstone;
 mod tool_run;
 
+pub use agents::{LineageRow, StepRow};
 pub use alerts::{AlertKind, AlertOutcome, Closure, Incident, Severity};
 pub use audit::{Anchor, AuditEvent, AuditReport};
 pub use connector_account::AccountRow;

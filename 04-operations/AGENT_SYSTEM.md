@@ -18,7 +18,7 @@ Coordinate scoped permanent, temporary, specialist, generalist and verification 
 
 **Acceptance (AT-AGT-001):** Registry rejects unsigned/unapproved or incompatible manifests.
 
-**Target:** M08 · **Evidence status:** NOT_RUN
+**Target:** M08 · **Evidence status:** PASS
 
 ### REQ-AGT-002 — Delegate
 
@@ -26,7 +26,7 @@ Coordinate scoped permanent, temporary, specialist, generalist and verification 
 
 **Acceptance (AT-AGT-002):** Child cannot access a denied parent resource.
 
-**Target:** M08 · **Evidence status:** NOT_RUN
+**Target:** M08 · **Evidence status:** PASS
 
 ### REQ-AGT-003 — Collab
 
@@ -34,7 +34,7 @@ Coordinate scoped permanent, temporary, specialist, generalist and verification 
 
 **Acceptance (AT-AGT-003):** Concurrent agents cannot silently overwrite same revision.
 
-**Target:** M08 · **Evidence status:** NOT_RUN
+**Target:** M08 · **Evidence status:** PASS
 
 ### REQ-AGT-004 — Temp
 
@@ -42,7 +42,7 @@ Coordinate scoped permanent, temporary, specialist, generalist and verification 
 
 **Acceptance (AT-AGT-004):** Recursive delegation terminates within budget.
 
-**Target:** M08 · **Evidence status:** NOT_RUN
+**Target:** M08 · **Evidence status:** PASS
 
 ### REQ-AGT-005 — State
 
@@ -50,7 +50,7 @@ Coordinate scoped permanent, temporary, specialist, generalist and verification 
 
 **Acceptance (AT-AGT-005):** Restart recovers durable runs and does not resurrect revoked agents.
 
-**Target:** M08 · **Evidence status:** NOT_RUN
+**Target:** M08 · **Evidence status:** PASS
 
 
 ## Design traceability

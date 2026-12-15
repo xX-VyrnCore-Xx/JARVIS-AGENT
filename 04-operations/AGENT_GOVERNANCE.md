@@ -18,7 +18,7 @@ Supervise agents, enforce budgets and detect anomalies.
 
 **Acceptance (AT-GOV-001):** Parallel children cannot exceed shared budget.
 
-**Target:** M08 · **Evidence status:** NOT_RUN
+**Target:** M08 · **Evidence status:** PASS
 
 ### REQ-GOV-002 — Supervise
 
@@ -26,7 +26,7 @@ Supervise agents, enforce budgets and detect anomalies.
 
 **Acceptance (AT-GOV-002):** Loop fixture triggers stop and audit event.
 
-**Target:** M08 · **Evidence status:** NOT_RUN
+**Target:** M08 · **Evidence status:** PASS
 
 ### REQ-GOV-003 — Change
 
@@ -34,7 +34,7 @@ Supervise agents, enforce budgets and detect anomalies.
 
 **Acceptance (AT-GOV-003):** Agent write attempt to policy store is denied.
 
-**Target:** M08 · **Evidence status:** NOT_RUN
+**Target:** M08 · **Evidence status:** PASS
 
 ### REQ-GOV-004 — Audit
 
@@ -42,7 +42,7 @@ Supervise agents, enforce budgets and detect anomalies.
 
 **Acceptance (AT-GOV-004):** Owner traces a result to delegated tasks without exposing secrets.
 
-**Target:** M08 · **Evidence status:** NOT_RUN
+**Target:** M08 · **Evidence status:** PASS
 
 
 ## Design traceability

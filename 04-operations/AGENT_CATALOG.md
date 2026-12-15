@@ -39,7 +39,7 @@ Define the initial logical agent catalog and restrictions.
 
 **Acceptance (AT-CAT-001):** Manifest validation and per-agent permission tests pass before activation.
 
-**Target:** M08 · **Evidence status:** NOT_RUN
+**Target:** M08 · **Evidence status:** PASS
 
 ### REQ-CAT-002 — Install
 
@@ -47,7 +47,7 @@ Define the initial logical agent catalog and restrictions.
 
 **Acceptance (AT-CAT-002):** Unapproved agent remains inactive.
 
-**Target:** M08 · **Evidence status:** NOT_RUN
+**Target:** M08 · **Evidence status:** PASS
 
 
 ## Design traceability

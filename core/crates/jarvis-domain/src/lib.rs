@@ -3,6 +3,7 @@
 //! No network, UI or provider SDK dependencies are permitted in this crate;
 //! `scripts/check_architecture.py` enforces that (AT-ARC-001).
 
+pub mod agent;
 mod capability;
 mod clock;
 pub mod context;
