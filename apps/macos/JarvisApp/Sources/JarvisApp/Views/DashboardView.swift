@@ -8,7 +8,6 @@ struct DashboardView: View {
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            let compact = model.compactSidebar || size.width < 1320
             let coreSide = max(260, min(size.height * 0.70, size.width * 0.42))
             // The core is centred on the WINDOW, not on the free space between panels.
             let coreCenter = CGPoint(x: size.width / 2, y: DS.Layout.headerHeight + (size.height - DS.Layout.headerHeight - DS.Layout.statusBarHeight) * 0.43)
@@ -30,8 +29,7 @@ struct DashboardView: View {
                 VStack(spacing: 0) {
                     DashboardHeaderView(model: model)
                     HStack(alignment: .top, spacing: DS.Space.m) {
-                        NavigationSidebarView(model: model, compact: compact)
-                        content(compact: compact)
+                        content()
                     }
                     .padding(.horizontal, DS.Space.m)
                     .padding(.bottom, DS.Space.s)
@@ -49,8 +47,20 @@ struct DashboardView: View {
         .onAppear { model.start() }
     }
 
+    /// Sections other than the dashboard have no sidebar to return from: a single back button does it.
+    private func sectionFrame<V: View>(@ViewBuilder _ body: () -> V) -> some View {
+        VStack(alignment: .leading, spacing: DS.Space.s) {
+            Button { withAnimation(DS.Motion.select) { model.selected = .dashboard } } label: {
+                Label("Dashboard", systemImage: "chevron.left").font(DS.Typeface.caption)
+            }
+            .buttonStyle(.plain).foregroundStyle(DS.Palette.cyan)
+            .keyboardShortcut(.escape, modifiers: [])
+            body()
+        }
+    }
+
     @ViewBuilder
-    private func content(compact: Bool) -> some View {
+    private func content() -> some View {
         switch model.selected {
         case .dashboard:
             HStack(alignment: .top, spacing: 0) {
@@ -73,11 +83,11 @@ struct DashboardView: View {
             }
             .padding(.bottom, 100)
         case .chat:
-            ChatView(model: model)
+            sectionFrame { ChatView(model: model) }
         case .memory:
-            MemoryView(model: model)
+            sectionFrame { MemoryView(model: model) }
         default:
-            SectionDetailView(model: model, item: model.selected)
+            sectionFrame { SectionDetailView(model: model, item: model.selected) }
         }
     }
 }
@@ -149,7 +159,6 @@ struct CommandPalette: View {
         }
         c.append(Cmd(id: "mic", title: model.micCapturing ? "Disattiva il microfono" : "Attiva il microfono", symbol: "mic") { Task { await model.toggleMic() } })
         c.append(Cmd(id: "motion", title: model.reduceMotionOverride ? "Ripristina le animazioni" : "Riduci le animazioni", symbol: "figure.walk.motion") { model.reduceMotionOverride.toggle() })
-        c.append(Cmd(id: "sidebar", title: model.compactSidebar ? "Espandi la sidebar" : "Comprimi la sidebar", symbol: "sidebar.left") { model.compactSidebar.toggle() })
         return c
     }
 

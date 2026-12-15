@@ -48,8 +48,6 @@ enum DS {
     }
 
     enum Layout {
-        static let sidebarWide: CGFloat = 168
-        static let sidebarCompact: CGFloat = 56
         static let panelWidth: CGFloat = 300
         static let headerHeight: CGFloat = 64
         static let statusBarHeight: CGFloat = 34

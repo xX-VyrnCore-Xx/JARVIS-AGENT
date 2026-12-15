@@ -55,7 +55,6 @@ struct Alert: Identifiable, Equatable { let id = UUID(); let tone: DS.Tone; let 
 final class DashboardViewModel {
     // Navigation and preferences
     var selected: NavItem = .dashboard
-    var compactSidebar = false
     var reduceMotionOverride = false
     var showSearch = false
 

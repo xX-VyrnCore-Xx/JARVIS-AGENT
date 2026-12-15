@@ -154,7 +154,6 @@ struct SettingsPopover: View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             Text("Impostazioni").font(DS.Typeface.title)
             Toggle("Riduci animazioni", isOn: $model.reduceMotionOverride)
-            Toggle("Sidebar compatta", isOn: $model.compactSidebar)
             Divider()
             Text("Socket del Core").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
             Text(model.socketPath).font(DS.Typeface.metric).textSelection(.enabled)
