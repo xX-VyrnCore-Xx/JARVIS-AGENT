@@ -27,7 +27,7 @@ actor CoreConnection {
 
     init(socketPath: String) throws {
         let transport = try HTTP2ClientTransport.Posix(
-            target: .unixDomainSocket(path: socketPath),
+            target: .unixDomainSocket(path: socketPath, authority: "localhost"),
             transportSecurity: .plaintext
         )
         client = GRPCClient(transport: transport)
@@ -53,6 +53,7 @@ actor CoreConnection {
         do {
             r = try await health.ready(Jarvis_V1_ReadyRequest(), options: options)
         } catch {
+            if ProcessInfo.processInfo.environment["JARVIS_DEBUG"] == "1" { FileHandle.standardError.write(Data("core poll failed: \(error)\n".utf8)) }
             throw CoreConnectionError.unreachable
         }
         let rtt = ContinuousClock.now - started

@@ -142,6 +142,7 @@ final class DashboardViewModel {
             push(&latencyHistory, sample.roundTrip * 1000, 60)
             if withMetrics { updateRate(merged.counters["tasks.dispatched"], at: now) }
         } catch {
+            if ProcessInfo.processInfo.environment["JARVIS_DEBUG"] == "1" { FileHandle.standardError.write(Data("tick failed: \(error) socket=\(socketPath) connection=\(connection == nil ? "nil" : "ok")\n".utf8)) }
             link.failed(at: now)
             core = nil
             tasksPerMinute = nil
