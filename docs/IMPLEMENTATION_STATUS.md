@@ -8,7 +8,17 @@ Last updated: 2026-12-15 · Baseline spec: 0.3.0 · Host used: macOS 27.2.1 arm6
 **M00 Foundation — CLOSED WITH WAIVERS (ADR-027, owner instruction 2026-12-15).** M01 Core Runtime is IN PROGRESS.
 Waived/unmet M00 items stay tracked below and must be closed when their prerequisites exist.
 
-## Done (verified on macOS arm64 only)
+## M01 Core Runtime — slice 1 (branch `m01/core-runtime-slice1`)
+
+Implemented and verified on macOS arm64 against a real throwaway PostgreSQL 17.12 cluster (no mocks):
+* `jarvis-domain::runtime` — 8-phase lifecycle with orthogonal connectivity/workload; invalid transitions rejected (REQ-RUN-001 **PASS**; transition table is PROPOSED, CONFLICTS C-009).
+* `jarvis-store` — migration runner with checksum tamper detection; `core.command_ledger` with `unique(principal_id, command_id)`; `unique(aggregate_id, sequence)`; transactional outbox row per event; `Store::execute` gives exactly-once application, recorded replay, `command.id_reuse` conflict, recorded `command.stale_revision` CONFLICT, and no side effects for invalid envelopes; plaintext-TCP connections refused. 10 integration tests incl. 16-way concurrent duplicate and 20-way concurrent distinct commands.
+* Contract change: `CommandEnvelope.aggregate_id` = 9 (CONFLICTS C-008).
+Evidence for AT-CORE-001 (replay + stale revision) exists at store level, but REQ-CORE-001 stays NOT_RUN: authentication, authorization, event publication and the gRPC surface are not implemented.
+
+Still NOT implemented in M01: daemon process and gRPC/Axum servers, IAM/pairing/default-deny policy engine, audit hash chain, outbox delivery/inbox, event streams with cursors, DB roles/schema ownership, encryption/vault, startup recovery/leases, health endpoint, OpenTelemetry, kill-switch controls, backups. These gate M01.
+
+## Done — M00 (verified on macOS arm64 only)
 
 | Item | Requirement | Evidence |
 |---|---|---|

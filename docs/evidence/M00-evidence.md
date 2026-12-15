@@ -28,3 +28,9 @@ Raw output of the local gate: `m00-just-ci.log` (exit status 0 on the last line)
 | 49496228669 | macos-gate on self-hosted jarvis-mac | PASS (macOS arm64 only; Windows not run) |
 | AT-CONTRIB-003 | REQ-CONTRIB-003 | `bash scripts/test_release_policy.sh` | PASS | local key, macOS only; SBOM Rust+Python only |
 | AT-TEST-003 (partial) | REQ-TEST-003 | `bash scripts/audit.sh` clean; chrono (RUSTSEC-2026-0543 unmaintained) replaced by `time` | NOT_RUN as a gate | negative/injection/egress tests need M01 |
+
+## M01 slice 1 (local, real PostgreSQL 17.12, macOS arm64)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-RUN-001 | REQ-RUN-001 | `cargo test -p jarvis-domain` (64 transition pairs) | PASS | table proposed (C-009) |
+| AT-CORE-001 (store level) | REQ-CORE-001 | `cargo test -p jarvis-store` (10 tests) | NOT_RUN as requirement | no authn/authz/gRPC yet |
