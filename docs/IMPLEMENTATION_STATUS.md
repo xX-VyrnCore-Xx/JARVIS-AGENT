@@ -259,3 +259,8 @@ Remaining honest limits: ISOLATE flips a flag only; OTLP is not on the wire; ABA
 | Analytics RPC and redacted CSV export, run inspect/cancel RPCs (ANA-003, UIX-003, PROD-005) | not started | slice planned |
 | REQ-CNV-001, PROD-001, UX-004 | NOT_RUN | Core half tested; acceptance needs real clients |
 | REQ-INF-001 | BLOCKED | no NIM API key and no local model; the owner must supply a key and permit a model download |
+
+## M03 slice 23 — macOS dashboard (not yet visually verified)
+
+`apps/macos/JarvisApp` (SwiftUI + Metal + gRPC over the Core's Unix socket; macOS 15+, required by grpc-swift 2). Procedural Metal core (shell, nine tilted rings, filaments, arcs, up to 12 000 orbit particles), vector background and platform, header, sidebar, eight panels, voice dock and status bar; host CPU/RAM/GPU/disk from the OS, link state, latency and task rate from the Core. Panels show "n/d" or "non riportato" wherever the Core publishes nothing (provider/model, connectors, Memory Engine, AI req/min): no invented values. The microphone button meters real input level only (no STT/TTS/wake word exist). Differences from the reference: bloom is additive halos rather than a post pass; Metal source is compiled at launch. Not done: screenshot review, energy measurement, Windows, awaiting-approval and thinking states have no real signal yet.
+Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop`; contract regeneration and drift gate: `scripts/gen_swift_contracts.sh [--check]`.

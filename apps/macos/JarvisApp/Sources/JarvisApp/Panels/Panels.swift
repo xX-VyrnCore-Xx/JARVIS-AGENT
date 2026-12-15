@@ -1,0 +1,275 @@
+import Charts
+import JarvisClientKit
+import SwiftUI
+
+private func pct(_ v: Double?) -> String { v.map { String(format: "%.0f%%", $0 * 100) } ?? "n/d" }
+
+private func duration(_ s: TimeInterval) -> String {
+    let d = Int(s) / 86400, h = Int(s) % 86400 / 3600, m = Int(s) % 3600 / 60
+    return d > 0 ? "\(d)g \(h)h" : (h > 0 ? "\(h)h \(m)m" : "\(m)m")
+}
+
+private struct MetricRow: View {
+    let icon: String, name: String, value: Double?
+    var tint: Color = DS.Palette.cyan
+    var body: some View {
+        VStack(spacing: 3) {
+            HStack {
+                Image(systemName: icon).foregroundStyle(DS.Palette.textSecondary).frame(width: 18).accessibilityHidden(true)
+                Text(name).font(DS.Typeface.body)
+                Spacer()
+                Text(pct(value)).font(DS.Typeface.metric).foregroundStyle(value == nil ? DS.Palette.neutral : DS.Palette.textPrimary)
+            }
+            MeterBar(fraction: value, tint: tint)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(value == nil ? "non disponibile" : pct(value))
+    }
+}
+
+private struct KeyValueRow: View {
+    let key: String, value: String
+    var tone: DS.Tone?
+    var body: some View {
+        HStack(spacing: 6) {
+            if let tone { StatusDot(tone: tone) }
+            Text(key).font(DS.Typeface.body).foregroundStyle(DS.Palette.textSecondary)
+            Spacer(minLength: 4)
+            Text(value).font(DS.Typeface.body).foregroundStyle(DS.Palette.textPrimary).lineLimit(1).truncationMode(.middle)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct Sparkline: View {
+    let values: [Double]
+    var tint: Color = DS.Palette.cyan
+    var body: some View {
+        Chart(Array(values.enumerated()), id: \.offset) { i, v in
+            LineMark(x: .value("t", i), y: .value("v", v)).foregroundStyle(tint).interpolationMethod(.monotone)
+            AreaMark(x: .value("t", i), y: .value("v", v)).foregroundStyle(LinearGradient(colors: [tint.opacity(0.3), .clear], startPoint: .top, endPoint: .bottom)).interpolationMethod(.monotone)
+        }
+        .chartXAxis(.hidden).chartYAxis(.hidden)
+        .chartYScale(domain: 0...(max(values.max() ?? 1, 1) * 1.2))
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: Left
+
+struct SystemHealthPanel: View {
+    let model: DashboardViewModel
+    var body: some View {
+        let (tone, text) = status
+        GlassPanel(title: "Stato Sistema", symbol: "heart.text.square") {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) { StatusDot(tone: tone); Text(text).font(.system(size: 14, weight: .semibold)).foregroundStyle(tone.color) }
+                    Text("Uptime host \(duration(model.host?.uptime ?? ProcessInfo.processInfo.systemUptime))").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+                    Text(model.core.map { "Fase Core: \(phaseName($0.phase))" } ?? "Fase Core: sconosciuta").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+                }
+                Spacer()
+                if model.latencyHistory.count > 2 {
+                    Sparkline(values: model.latencyHistory, tint: tone.color).frame(width: 110, height: 40)
+                        .help("Latenza verso il Core (ms)")
+                }
+            }
+        }
+    }
+
+    private var status: (DS.Tone, String) {
+        switch model.linkState {
+        case .connecting: return (.working, "Connessione…")
+        case .offline: return (.failure, "Core non raggiungibile")
+        case .stale: return (.warning, "Dati non aggiornati")
+        case .online:
+            guard let c = model.core else { return (.unavailable, "Sconosciuto") }
+            if c.dependencies.contains(where: { $0.health == .failed }) { return (.failure, "Errore") }
+            if c.phase == .safeMode { return (.warning, "Modalità sicura") }
+            return c.ready ? (.ok, "Operativo") : (.warning, "Non pronto")
+        }
+    }
+}
+
+func phaseName(_ p: CorePhase) -> String {
+    switch p {
+    case .initializing: "avvio"
+    case .ready: "pronto"
+    case .safeMode: "modalità sicura"
+    case .maintenance: "manutenzione"
+    case .recovering: "ripristino"
+    case .suspended: "sospeso"
+    case .shuttingDown: "spegnimento"
+    case .stopped: "fermo"
+    case .unknown: "sconosciuta"
+    }
+}
+
+struct ResourceMonitorPanel: View {
+    let model: DashboardViewModel
+    var body: some View {
+        GlassPanel(title: "Risorse", symbol: "cpu") {
+            VStack(spacing: DS.Space.s) {
+                MetricRow(icon: "cpu", name: "CPU", value: model.host?.cpu)
+                MetricRow(icon: "memorychip", name: "RAM", value: model.host?.ram)
+                MetricRow(icon: "display", name: "GPU", value: model.host?.gpu)
+                MetricRow(icon: "internaldrive", name: "Disco", value: model.host?.disk, tint: DS.Palette.blue)
+                if model.cpuHistory.count > 3 {
+                    Sparkline(values: model.cpuHistory.map { $0 * 100 }).frame(height: 26).help("CPU, ultimo minuto")
+                }
+            }
+        }
+    }
+}
+
+struct CoreServicesPanel: View {
+    let model: DashboardViewModel
+
+    var body: some View {
+        GlassPanel(title: "Servizi Core", symbol: "square.stack.3d.up") {
+            VStack(spacing: 7) {
+                row("Runtime", runtime)
+                row("Database (PostgreSQL)", dependency("postgresql"))
+                row("Inference Gateway", notReported)
+                row("Memory Engine", notReported)
+                row("Agent Orchestrator", notReported)
+                row("Connector Engine", notReported)
+            }
+        }
+    }
+
+    private var notReported: (DS.Tone, String) { (.unavailable, "non riportato dal Core") }
+
+    private var runtime: (DS.Tone, String) {
+        guard let c = model.core else { return (.unavailable, "offline") }
+        switch c.phase {
+        case .ready: return (.ok, "pronto")
+        case .safeMode, .maintenance, .suspended, .recovering: return (.warning, phaseName(c.phase))
+        case .initializing: return (.working, "avvio")
+        default: return (.failure, phaseName(c.phase))
+        }
+    }
+
+    private func dependency(_ name: String) -> (DS.Tone, String) {
+        guard let d = model.core?.dependencies.first(where: { $0.name == name }) else { return (.unavailable, "sconosciuto") }
+        switch d.health {
+        case .healthy: return (.ok, "sano")
+        case .degraded: return (.warning, "degradato")
+        case .failed: return (.failure, "guasto")
+        case .unknown: return (.unavailable, "sconosciuto")
+        }
+    }
+
+    private func row(_ name: String, _ s: (DS.Tone, String)) -> some View {
+        KeyValueRow(key: name, value: s.1, tone: s.0)
+    }
+}
+
+// MARK: Right
+
+struct VoiceMonitorPanel: View {
+    let model: DashboardViewModel
+    var body: some View {
+        GlassPanel(title: "Voce", symbol: "mic") {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        let (tone, text) = mic
+                        HStack(spacing: 6) { StatusDot(tone: tone); Text(text).font(DS.Typeface.body) }
+                    }
+                    Spacer()
+                    WaveformView(level: model.micCapturing ? model.micLevel : nil).frame(width: 110, height: 30)
+                }
+                KeyValueRow(key: "Wake word", value: "non installata", tone: .unavailable)
+                KeyValueRow(key: "STT", value: "non installato", tone: .unavailable)
+                KeyValueRow(key: "TTS", value: "non installato", tone: .unavailable)
+            }
+        }
+    }
+
+    private var mic: (DS.Tone, String) {
+        if model.micCapturing { return (.ok, "Microfono attivo (solo livello)") }
+        switch model.micAccess {
+        case .authorized: return (.ok, "Microfono pronto")
+        case .notDetermined: return (.unavailable, "Permesso microfono da concedere")
+        case .denied, .restricted: return (.warning, "Accesso al microfono negato")
+        case .noInputDevice: return (.failure, "Nessun ingresso audio")
+        }
+    }
+}
+
+/// Real input waveform; flat line when nothing is capturing (never a fake signal).
+struct WaveformView: View {
+    let level: Double?
+    @State private var samples: [Double] = Array(repeating: 0, count: 40)
+    var body: some View {
+        Canvas { ctx, size in
+            var p = Path()
+            let mid = size.height / 2
+            for (i, v) in samples.enumerated() {
+                let x = size.width * CGFloat(i) / CGFloat(samples.count - 1)
+                let a = CGFloat(v) * size.height / 2
+                p.move(to: CGPoint(x: x, y: mid - max(0.5, a)))
+                p.addLine(to: CGPoint(x: x, y: mid + max(0.5, a)))
+            }
+            ctx.stroke(p, with: .color(level == nil ? DS.Palette.neutral.opacity(0.6) : DS.Palette.cyan), lineWidth: 1.5)
+        }
+        .onChange(of: level) { _, new in
+            samples.removeFirst()
+            samples.append(new ?? 0)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+struct ActiveModelPanel: View {
+    let model: DashboardViewModel
+    var body: some View {
+        GlassPanel(title: "Modello Attivo", symbol: "brain") {
+            VStack(alignment: .leading, spacing: 6) {
+                KeyValueRow(key: "Provider", value: "non esposto dal Core", tone: .unavailable)
+                KeyValueRow(key: "Richieste AI/min", value: "n/d")
+                Text("Il Core non pubblica ancora provider e modello in uso: nessun valore viene inventato.")
+                    .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+struct MemoryMonitorPanel: View {
+    let model: DashboardViewModel
+    var body: some View {
+        GlassPanel(title: "Memoria", symbol: "externaldrive") {
+            VStack(alignment: .leading, spacing: 6) {
+                KeyValueRow(key: "Memory Engine", value: "non implementato (M05)", tone: .unavailable)
+                KeyValueRow(key: "Persistenza", value: persistence.1, tone: persistence.0)
+                if let used = model.host?.ramUsedBytes, let host = model.host {
+                    KeyValueRow(key: "RAM host", value: String(format: "%.1f / %.0f GB", Double(used) / 1e9, Double(host.ramTotalBytes) / 1e9))
+                }
+            }
+        }
+    }
+
+    private var persistence: (DS.Tone, String) {
+        guard let d = model.core?.dependencies.first(where: { $0.name == "postgresql" }) else { return (.unavailable, "sconosciuta") }
+        switch d.health {
+        case .healthy: return (.ok, "database sano")
+        case .degraded: return (.warning, "degradata")
+        case .failed: return (.failure, "guasta")
+        case .unknown: return (.unavailable, "sconosciuta")
+        }
+    }
+}
+
+struct ConnectorsPanel: View {
+    let model: DashboardViewModel
+    var body: some View {
+        GlassPanel(title: "Connettori", symbol: "link") {
+            VStack(alignment: .leading, spacing: 6) {
+                KeyValueRow(key: "Autorizzati", value: "nessuno visibile", tone: .unavailable)
+                Text("L'elenco dei connettori registrati non è ancora esposto dal Core; qui compariranno solo quelli realmente configurati.")
+                    .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}

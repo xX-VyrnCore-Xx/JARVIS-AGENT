@@ -89,8 +89,66 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
             case .unavailable(let reason): #expect(!reason.isEmpty, "\(s)")
             }
         }
-        #expect(Capabilities.availability(of: .conversations) == .available)
+        #expect(Capabilities.availability(of: .overview) == .available)
+        #expect(Capabilities.availability(of: .conversations) != .available)
         #expect(Capabilities.availability(of: .goals) != .available)
         #expect(Section.allCases.count == 16)
+    }
+}
+
+@Suite struct PresenceTests {
+    private func inputs(_ edit: (inout PresenceInputs) -> Void) -> PresenceInputs {
+        var i = PresenceInputs(); i.link = .online; i.phase = .ready; edit(&i); return i
+    }
+
+    @Test func anUnreachableCoreIsAlwaysOfflineWhateverElseIsClaimed() {
+        var i = inputs { $0.micCapturing = true; $0.workloadActive = true; $0.speechPlaying = true }
+        i.link = .offline(since: t0)
+        #expect(Presence.derive(i) == .offline)
+        i.link = .connecting
+        #expect(Presence.derive(i) == .offline)
+    }
+
+    @Test func idleCoreIsStandbyNeverThinking() {
+        #expect(Presence.derive(inputs { _ in }) == .standby)
+    }
+
+    @Test func eachRealSignalMapsToItsState() {
+        #expect(Presence.derive(inputs { $0.workloadActive = true }) == .executing)
+        #expect(Presence.derive(inputs { $0.modelRequestInFlight = true }) == .thinking)
+        #expect(Presence.derive(inputs { $0.micCapturing = true }) == .listening)
+        #expect(Presence.derive(inputs { $0.speechPlaying = true }) == .speaking)
+        #expect(Presence.derive(inputs { $0.awaitingApproval = true }) == .awaitingApproval)
+        #expect(Presence.derive(inputs { $0.anyDependencyFailed = true }) == .error)
+    }
+
+    @Test func failuresOutrankActivityAndApprovalOutranksSpeech() {
+        #expect(Presence.derive(inputs { $0.anyDependencyFailed = true; $0.workloadActive = true }) == .error)
+        #expect(Presence.derive(inputs { $0.awaitingApproval = true; $0.speechPlaying = true }) == .awaitingApproval)
+    }
+
+    @Test func styleBlendingConvergesWithoutOvershoot() {
+        var s = VisualStyle.of(.offline)
+        let target = VisualStyle.of(.thinking)
+        for _ in 0..<600 { s = s.approaching(target, dt: 1.0 / 60) }
+        #expect(abs(s.rotation - target.rotation) < 0.001 && abs(s.brightness - target.brightness) < 0.001)
+        var mid = VisualStyle.of(.offline)
+        mid = mid.approaching(target, dt: 0.1)
+        #expect(mid.rotation > VisualStyle.of(.offline).rotation && mid.rotation < target.rotation)
+    }
+
+    @Test func offlineIsDimmerAndSlowerThanEveryLiveState() {
+        let off = VisualStyle.of(.offline)
+        for s in CoreVisualState.allCases where s != .offline {
+            #expect(off.brightness < VisualStyle.of(s).brightness && off.rotation < VisualStyle.of(s).rotation)
+        }
+    }
+
+    @Test func particleBudgetShrinksUnderPowerPressureAndReduceMotion() {
+        let full = ParticleBudget.count(base: 8000, share: 1, pixels: 4_000_000, lowPower: false, thermalPressure: false, reduceMotion: false)
+        #expect(full == 8000)
+        #expect(ParticleBudget.count(base: 8000, share: 1, pixels: 4_000_000, lowPower: true, thermalPressure: false, reduceMotion: false) < full)
+        #expect(ParticleBudget.count(base: 8000, share: 1, pixels: 4_000_000, lowPower: false, thermalPressure: false, reduceMotion: true) < full)
+        #expect(ParticleBudget.count(base: 8000, share: 0, pixels: 100, lowPower: true, thermalPressure: true, reduceMotion: true) >= 64)
     }
 }

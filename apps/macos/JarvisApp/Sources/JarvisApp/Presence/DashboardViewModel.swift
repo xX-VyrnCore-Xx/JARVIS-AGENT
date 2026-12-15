@@ -1,0 +1,212 @@
+import AppKit
+import Foundation
+import JarvisClientKit
+import Observation
+
+enum NavItem: String, CaseIterable, Identifiable {
+    case dashboard, chat, agents, tools, memory, connectors, analytics, system
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .dashboard: "Dashboard"
+        case .chat: "Chat"
+        case .agents: "Agenti"
+        case .tools: "Strumenti"
+        case .memory: "Memoria"
+        case .connectors: "Connettori"
+        case .analytics: "AI Analytics"
+        case .system: "Sistema"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .dashboard: "square.grid.2x2"
+        case .chat: "bubble.left.and.bubble.right"
+        case .agents: "person.2.wave.2"
+        case .tools: "wrench.and.screwdriver"
+        case .memory: "externaldrive"
+        case .connectors: "link"
+        case .analytics: "chart.xyaxis.line"
+        case .system: "cpu"
+        }
+    }
+
+    var section: JarvisClientKit.Section {
+        switch self {
+        case .dashboard: .overview
+        case .chat: .conversations
+        case .agents: .agents
+        case .tools: .tools
+        case .memory: .memory
+        case .connectors: .integrations
+        case .analytics: .intelligence
+        case .system: .system
+        }
+    }
+}
+
+struct Alert: Identifiable, Equatable { let id = UUID(); let tone: DS.Tone; let text: String }
+
+/// Application state. Rendering, telemetry and Core communication stay in separate types; this
+/// object only joins their results.
+@MainActor @Observable
+final class DashboardViewModel {
+    // Navigation and preferences
+    var selected: NavItem = .dashboard
+    var compactSidebar = false
+    var reduceMotionOverride = false
+    var showSearch = false
+
+    // Telemetry
+    private(set) var host: HostSample?
+    private(set) var cpuHistory: [Double] = []
+    private(set) var latencyHistory: [Double] = []
+    private(set) var core: CoreSample?
+    private(set) var link = ConnectionModel()
+    private(set) var tasksPerMinute: Double?
+    private(set) var lastError: String?
+
+    // Voice
+    private(set) var micAccess: MicAccess = MicMonitor.access
+    private(set) var micCapturing = false
+    private(set) var micLevel = 0.0
+
+    // Presence
+    private(set) var visualState: CoreVisualState = .offline
+
+    // Power
+    private(set) var lowPower = DashboardViewModel.powerSaving()
+    private(set) var thermalPressure = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+
+    let socketPath: String
+    private var connection: CoreConnection?
+    private let sampler = HostSampler()
+    private let mic = MicLevelMonitor()
+    private var loop: Task<Void, Never>?
+    private var counterWindow: [(Date, UInt64)] = []
+
+    /// Low Power Mode throttles the scene. `JARVIS_IGNORE_POWER=1` exists only to benchmark full rate.
+    nonisolated static func powerSaving() -> Bool {
+        ProcessInfo.processInfo.isLowPowerModeEnabled && ProcessInfo.processInfo.environment["JARVIS_IGNORE_POWER"] != "1"
+    }
+
+    var reduceMotion: Bool { reduceMotionOverride || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    var linkState: LinkState { link.state }
+
+    init(socketPath: String) {
+        self.socketPath = socketPath
+        mic.onLevel = { [weak self] in self?.micLevel = $0 }
+    }
+
+    func start() {
+        guard loop == nil else { return }
+        connection = try? CoreConnection(socketPath: socketPath)
+        let conn = connection
+        Task { await conn?.start() }
+        loop = Task { [weak self] in
+            var n = 0
+            while !Task.isCancelled {
+                await self?.tick(withMetrics: n % 2 == 0)
+                n += 1
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    func stop() {
+        loop?.cancel(); loop = nil
+        mic.stop()
+        let c = connection
+        Task { await c?.stop() }
+    }
+
+    private func tick(withMetrics: Bool) async {
+        let s = sampler
+        let hostSample = await Task.detached { s.sample() }.value
+        host = hostSample
+        if let c = hostSample.cpu { push(&cpuHistory, c, 60) }
+        lowPower = Self.powerSaving()
+        thermalPressure = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+
+        let now = Date()
+        do {
+            guard let connection else { throw CoreConnectionError.unreachable }
+            let sample = try await connection.poll(withMetrics: withMetrics)
+            var merged = sample
+            if !withMetrics, let old = core { merged.counters = old.counters; merged.gauges = old.gauges }
+            core = merged
+            lastError = nil
+            link.confirmed(at: now)
+            push(&latencyHistory, sample.roundTrip * 1000, 60)
+            if withMetrics { updateRate(merged.counters["tasks.dispatched"], at: now) }
+        } catch {
+            link.failed(at: now)
+            core = nil
+            tasksPerMinute = nil
+            lastError = "Core non raggiungibile su \(socketPath)"
+        }
+        link.tick(at: now)
+        refreshPresence()
+    }
+
+    private func updateRate(_ counter: UInt64?, at now: Date) {
+        guard let counter else { tasksPerMinute = nil; return }
+        counterWindow.append((now, counter))
+        counterWindow.removeAll { now.timeIntervalSince($0.0) > 60 }
+        if let first = counterWindow.first, counterWindow.count > 1 {
+            let dt = now.timeIntervalSince(first.0)
+            tasksPerMinute = dt > 5 ? Double(counter &- first.1) / dt * 60 : nil
+        }
+    }
+
+    private func push(_ a: inout [Double], _ v: Double, _ cap: Int) {
+        a.append(v)
+        if a.count > cap { a.removeFirst(a.count - cap) }
+    }
+
+    func refreshPresence() {
+        var i = PresenceInputs()
+        i.link = link.state
+        i.phase = core?.phase ?? .unknown
+        i.workloadActive = core?.workloadActive ?? false
+        i.anyDependencyFailed = core?.dependencies.contains { $0.health == .failed } ?? false
+        i.micCapturing = micCapturing
+        visualState = Presence.derive(i)
+    }
+
+    func toggleMic() async {
+        if micCapturing {
+            mic.stop(); micCapturing = false
+        } else {
+            micAccess = await mic.start()
+            micCapturing = mic.capturing
+        }
+        refreshPresence()
+    }
+
+    /// Operational notices derived from real conditions only.
+    var alerts: [Alert] {
+        var a: [Alert] = []
+        switch link.state {
+        case .offline: a.append(.init(tone: .failure, text: "Core non raggiungibile"))
+        case .stale: a.append(.init(tone: .warning, text: "Dati dal Core non aggiornati"))
+        default: break
+        }
+        if let core {
+            if core.phase == .safeMode { a.append(.init(tone: .warning, text: "Core in modalità sicura")) }
+            if !core.connectivityOnline { a.append(.init(tone: .warning, text: "Rete isolata o assente nel Core")) }
+            for d in core.dependencies where d.health == .failed { a.append(.init(tone: .failure, text: "Dipendenza in errore: \(d.name)")) }
+            if let n = core.gauges["alerts.open"], n > 0 { a.append(.init(tone: .warning, text: "\(Int(n)) allarmi aperti nel Core")) }
+            if let n = core.gauges["incidents.open"], n > 0 { a.append(.init(tone: .failure, text: "\(Int(n)) incidenti aperti")) }
+        }
+        if lowPower { a.append(.init(tone: .working, text: "Risparmio energetico attivo: animazioni ridotte")) }
+        if thermalPressure { a.append(.init(tone: .warning, text: "Pressione termica: qualità grafica ridotta")) }
+        if micAccess == .denied { a.append(.init(tone: .warning, text: "Accesso al microfono negato")) }
+        return a
+    }
+}
+
+typealias MicMonitor = MicLevelMonitor
+extension MicLevelMonitor {}
