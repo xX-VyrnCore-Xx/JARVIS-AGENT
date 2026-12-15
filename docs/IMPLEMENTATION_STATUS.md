@@ -220,6 +220,10 @@ Tasks store a checkpoint reference and output hash under the fenced lease and ca
 
 `JARVIS-0.3.0-macos-arm64.dmg` (drag-to-Applications window with background and volume icon), generated app icon, first-run setup assistant (database and keys, microphone, optional NVIDIA NIM key), the Core and a relocated PostgreSQL 17 inside the bundle, engine stop on quit. Ad-hoc signed, not notarized. Promoted: REQ-THR-001, REQ-THR-002. See `docs/release/INSTALL_macOS.md` and `docs/security/RELEASE_RISK_REGISTER_0.3.0.md`.
 
+## Release v0.3.0 published
+
+Tag `v0.3.0` and a GitHub release with the DMG, its checksum, signed `SHA256SUMS`, source archive and SBOMs; downloaded back and verified. The release script now strips volatile SBOM fields so source archive and SBOMs rebuild identically.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.
