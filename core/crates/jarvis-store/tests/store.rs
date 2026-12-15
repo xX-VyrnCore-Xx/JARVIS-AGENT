@@ -929,3 +929,146 @@ async fn database_roles_enforce_write_ownership() {
     );
     denied(as_role(&cl, "jarvis_security_writer", "delete from security.rule").await);
 }
+
+// ---- REQ-PRV-001: encryption at rest ----------------------------------------------------------
+
+fn cipher_with(ring: jarvis_crypto::Keyring) -> Arc<jarvis_crypto::Cipher> {
+    Arc::new(jarvis_crypto::Cipher::new(ring))
+}
+
+const CANARY: &[u8] = b"CANARY-4f7a9c1e-do-not-leak";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn payloads_are_encrypted_at_rest_and_decrypted_on_read() {
+    let cl = Cluster::start();
+    let ring = jarvis_crypto::Keyring::generate(1).unwrap();
+    let store = Store::connect(&cl.config(), 4)
+        .unwrap()
+        .with_cipher(cipher_with(ring));
+    store.migrate().await.unwrap();
+    store
+        .execute(&cmd(C1, AGG, 0, CANARY), &Fixed(now()))
+        .await
+        .unwrap();
+    let c = raw(&cl).await;
+    let stored: Vec<u8> = c
+        .query_one("select payload from core.event", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        !stored.windows(CANARY.len()).any(|w| w == CANARY),
+        "plaintext found at rest"
+    );
+    assert_eq!(stored[0], 1, "versioned envelope");
+    let evs = store.read_events_after(0, 10).await.unwrap();
+    assert_eq!(evs[0].payload, CANARY);
+    let claimed = store
+        .claim_outbox(10, time::Duration::seconds(30), now())
+        .await
+        .unwrap();
+    assert_eq!(claimed[0].payload, CANARY);
+    // A whole-database text dump contains no plaintext either.
+    let out = std::process::Command::new(cl.bin().join("pg_dump"))
+        .args(["-h", cl.dir().to_str().unwrap(), "-U", "jarvis", "postgres"])
+        .env("LC_ALL", "en_US.UTF-8")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(
+        !out.stdout.windows(CANARY.len()).any(|w| w == CANARY),
+        "plaintext found in dump"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tampered_swapped_or_wrong_key_ciphertext_is_rejected() {
+    let cl = Cluster::start();
+    let ring = jarvis_crypto::Keyring::generate(1).unwrap();
+    let store = Store::connect(&cl.config(), 4)
+        .unwrap()
+        .with_cipher(cipher_with(ring));
+    store.migrate().await.unwrap();
+    store
+        .execute(&cmd(C1, &aid(1), 0, b"first"), &Fixed(now()))
+        .await
+        .unwrap();
+    store
+        .execute(&cmd(C2, &aid(2), 0, b"second"), &Fixed(now()))
+        .await
+        .unwrap();
+    assert_eq!(store.read_events_after(0, 10).await.unwrap().len(), 2);
+    let c = raw(&cl).await;
+
+    // Wrong key: a store with a different keyring cannot read anything.
+    let stranger = Store::connect(&cl.config(), 2)
+        .unwrap()
+        .with_cipher(cipher_with(jarvis_crypto::Keyring::generate(1).unwrap()));
+    assert!(stranger.read_events_after(0, 10).await.is_err());
+
+    // Swap two ciphertexts between rows: bound to event/aggregate/sequence, so both fail.
+    c.batch_execute(
+        "update core.event set payload = case global_seq
+             when 1 then (select payload from core.event where global_seq = 2)
+             else (select payload from core.event where global_seq = 1) end",
+    )
+    .await
+    .unwrap();
+    assert!(
+        store.read_events_after(0, 10).await.is_err(),
+        "swapped ciphertext accepted"
+    );
+
+    // Bit flip in the stored envelope.
+    c.batch_execute("update core.event set payload = set_byte(payload, 40, get_byte(payload, 40) # 1) where global_seq = 1")
+        .await
+        .unwrap();
+    assert!(
+        store.read_events_after(0, 1).await.is_err(),
+        "tampered ciphertext accepted"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn key_rotation_keeps_history_readable_and_new_writes_use_the_new_key() {
+    let cl = Cluster::start();
+    let mut ring = jarvis_crypto::Keyring::generate(1).unwrap();
+    let s1 = Store::connect(&cl.config(), 4)
+        .unwrap()
+        .with_cipher(cipher_with(ring.clone()));
+    s1.migrate().await.unwrap();
+    s1.execute(&cmd(C1, AGG, 0, b"before"), &Fixed(now()))
+        .await
+        .unwrap();
+    ring.rotate().unwrap();
+    let s2 = Store::connect(&cl.config(), 4)
+        .unwrap()
+        .with_cipher(cipher_with(ring.clone()));
+    s2.execute(&cmd(C2, AGG, 0, b"after"), &Fixed(now()))
+        .await
+        .unwrap();
+    let evs = s2.read_events_after(0, 10).await.unwrap();
+    assert_eq!(
+        evs.iter().map(|e| e.payload.clone()).collect::<Vec<_>>(),
+        vec![b"before".to_vec(), b"after".to_vec()]
+    );
+    let c = raw(&cl).await;
+    let ids: Vec<i32> = c
+        .query(
+            "select get_byte(payload, 4) from core.event order by global_seq",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(ids, vec![1, 2], "old row under key 1, new row under key 2");
+    // After retiring key 1 without re-wrapping, the old row is unreadable (so retire only after rewrap).
+    let mut only_new = ring.clone();
+    assert!(only_new.retire(1));
+    let s3 = Store::connect(&cl.config(), 2)
+        .unwrap()
+        .with_cipher(cipher_with(only_new));
+    assert!(s3.read_events_after(0, 10).await.is_err());
+}

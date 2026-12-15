@@ -13,7 +13,7 @@ ok      dotnet     10.0.405
 ok      docker     Docker version 29.10.1, build c48360f
 ok      psql       psql (PostgreSQL) 17.12 (Homebrew)
 python3 scripts/check_architecture.py
-architecture ok: 5 core crates checked
+architecture ok: 6 core crates checked
 bash scripts/test_policies.sh
 ok: architecture gate rejects an HTTP client in the domain crate
 ok: architecture gate rejects a dependency cycle
@@ -32,70 +32,87 @@ cd core && cargo fmt --all -- --check
 cd core && cargo clippy --workspace --all-targets --locked -- -D warnings
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
 cd core && cargo test --workspace --locked
+   Compiling jarvis-testkit v0.0.0 (/Users/matts/Documents/JARVIS/core/crates/jarvis-testkit)
    Compiling jarvis-core v0.0.0 (/Users/matts/Documents/JARVIS/core/crates/jarvis-core)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.32s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.49s
      Running unittests src/lib.rs (target/debug/deps/jarvis_contracts-f63e709a066ab5e6)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests src/lib.rs (target/debug/deps/jarvis_core-155e873c4714209f)
+     Running unittests src/lib.rs (target/debug/deps/jarvis_core-fc2597ccf676aaf0)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests src/main.rs (target/debug/deps/jarvis_core-82bbe324a03687f1)
+     Running unittests src/main.rs (target/debug/deps/jarvis_core-b09685d95d406ff4)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/daemon.rs (target/debug/deps/daemon-7d6332303ed1ce12)
+     Running tests/daemon.rs (target/debug/deps/daemon-3627dde78f71b109)
 
 running 21 tests
-test health_reports_real_state_and_degrades_with_the_database ... ok
-test a_gap_in_the_log_is_never_skipped ... ok
-test emergency_stop_works_with_the_database_down ... ok
-test network_isolation_blocks_egress_and_restore_needs_ready ... ok
 test allowed_command_applies_once_replays_and_revocation_takes_effect_immediately ... ok
+test emergency_stop_works_with_the_database_down ... ok
+test health_reports_real_state_and_degrades_with_the_database ... ok
 test metrics_count_outcomes_without_identifiers ... ok
 test every_decision_is_audited_without_payloads_and_the_chain_verifies ... ok
+test network_isolation_blocks_egress_and_restore_needs_ready ... ok
+test a_gap_in_the_log_is_never_skipped ... ok
 test only_ready_phase_accepts_work_and_invalid_envelopes_are_typed_errors ... ok
-test graceful_shutdown_is_not_blocked_by_open_streams ... ok
-test controls_reject_foreign_peers_and_unspecified_actions ... ok
-test policy_unavailable_fails_closed ... ok
-test expired_or_impossible_cursors_trigger_resync ... ok
 test peer_with_a_foreign_uid_is_unauthenticated ... ok
+test controls_reject_foreign_peers_and_unspecified_actions ... ok
+test expired_or_impossible_cursors_trigger_resync ... ok
+test revoke_control_takes_effect_on_the_next_command_and_is_audited ... ok
 test second_core_on_the_same_database_is_refused_until_the_first_releases ... ok
 test socket_is_owner_only_and_removed_on_shutdown ... ok
-test revoke_control_takes_effect_on_the_next_command_and_is_audited ... ok
+test graceful_shutdown_is_not_blocked_by_open_streams ... ok
+test policy_unavailable_fails_closed ... ok
 test stream_requires_authorization_and_leaks_no_events ... ok
 test unknown_or_unauthorized_principals_are_denied_before_any_side_effect ... ok
 test stream_replays_tails_live_and_resumes_from_a_cursor ... ok
 test slow_consumer_does_not_block_writers_and_loses_nothing ... ok
 test suspend_and_safe_mode_stop_work_and_resume_restores_it ... ok
 
-test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.95s
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.88s
 
-     Running tests/restart.rs (target/debug/deps/restart-39b0b7d03cb307b8)
+     Running tests/restart.rs (target/debug/deps/restart-d3ec866c54270164)
 
-running 1 test
+running 2 tests
+keyring written to /tmp/jpgTFaY0t/keys (mode 0600); back it up separately
+keyring written to /tmp/jpgmNTxV0/keys (mode 0600); back it up separately
+test canary_payload_never_reaches_logs_or_storage_but_authorized_readers_get_it ... ok
 test core_survives_sigkill_restart_and_stays_default_deny ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.17s
+
+     Running unittests src/lib.rs (target/debug/deps/jarvis_crypto-e2230e92f3f5d9cf)
+
+running 7 tests
+test tests::purposes_use_independent_keys ... ok
+test tests::round_trip_and_nonce_uniqueness ... ok
+test tests::rotation_keeps_old_data_readable_until_rewrapped ... ok
+test tests::wrong_key_purpose_or_context_fail_identically ... ok
+test keyring::tests::corrupt_files_are_rejected_and_active_key_cannot_be_retired ... ok
+test tests::every_single_byte_flip_fails_authentication ... ok
+test keyring::tests::save_load_round_trip_and_permission_gate ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
      Running unittests src/lib.rs (target/debug/deps/jarvis_domain-169148b68cbbdc10)
 
 running 7 tests
 test policy::tests::allow_requires_active_principal ... ok
-test policy::tests::deny_overrides_allow_in_any_order ... ok
 test policy::tests::default_is_deny ... ok
-test runtime::tests::stopped_is_terminal_and_shutdown_only_reaches_stopped ... ok
+test policy::tests::deny_overrides_allow_in_any_order ... ok
 test runtime::tests::active_offline_work_is_representable_and_only_ready_accepts_work ... ok
-test policy::tests::only_allow_is_allowed ... ok
 test runtime::tests::every_pair_matches_table_and_invalid_leaves_state_unchanged ... ok
+test runtime::tests::stopped_is_terminal_and_shutdown_only_reaches_stopped ... ok
+test policy::tests::only_allow_is_allowed ... ok
 
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -108,43 +125,46 @@ test event_cases ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests src/lib.rs (target/debug/deps/jarvis_store-284641bf9b808159)
+     Running unittests src/lib.rs (target/debug/deps/jarvis_store-0c716fbff886e77c)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/store.rs (target/debug/deps/store-a07ed1c7acfe4a01)
+     Running tests/store.rs (target/debug/deps/store-05fc69e46719d18e)
 
-running 24 tests
+running 27 tests
 test authorization_is_default_deny_with_revocation_and_deny_override ... ok
-test command_id_reuse_with_different_content_conflicts ... ok
 test apply_then_replay_returns_recorded_outcome ... ok
 test authorize_errors_when_policy_store_is_down ... ok
-test audit_chain_verifies_and_policy_changes_are_audited ... ok
-test concurrent_duplicates_apply_exactly_once ... ok
 test audit_log_is_append_only_for_ordinary_sql ... ok
-test concurrent_audit_appends_keep_a_valid_chain ... ok
+test command_id_reuse_with_different_content_conflicts ... ok
+test concurrent_duplicates_apply_exactly_once ... ok
+test audit_chain_verifies_and_policy_changes_are_audited ... ok
 test concurrent_distinct_commands_serialize_into_gapless_sequence ... ok
 test concurrent_claimers_never_share_a_live_claim ... ok
-test plaintext_tcp_is_refused ... ok
+test concurrent_audit_appends_keep_a_valid_chain ... ok
 test core_lease_is_exclusive_fenced_and_expires ... ok
-test global_cursor_is_gapless_and_unaffected_by_rollbacks_and_rejections ... ok
-test migrations_are_idempotent_and_tamper_evident ... ok
-test database_roles_enforce_write_ownership ... ok
+test invalid_envelope_has_no_side_effects ... ok
+test plaintext_tcp_is_refused ... ok
 test outbox_is_at_least_once_redelivers_after_expired_claim_and_inbox_deduplicates ... ok
+test migrations_are_idempotent_and_tamper_evident ... ok
+test key_rotation_keeps_history_readable_and_new_writes_use_the_new_key ... ok
+test global_cursor_is_gapless_and_unaffected_by_rollbacks_and_rejections ... ok
+test pairing_code_is_single_use_expiring_and_grants_nothing ... ok
+test database_roles_enforce_write_ownership ... ok
+test payloads_are_encrypted_at_rest_and_decrypted_on_read ... ok
+test crash_mid_flight_loses_no_acknowledged_event ... ok
 test ping_fails_when_database_is_down ... ok
 test recovery_reports_what_the_outbox_still_owes ... ok
-test invalid_envelope_has_no_side_effects ... ok
-test pairing_code_is_single_use_expiring_and_grants_nothing ... ok
-test crash_mid_flight_loses_no_acknowledged_event ... ok
 test schema_enforces_unique_aggregate_sequence ... ok
 test stale_revision_is_conflict_recorded_and_replayable ... ok
+test tampered_swapped_or_wrong_key_ciphertext_is_rejected ... ok
 test superuser_tampering_is_detected_by_chain_and_by_anchor ... ok
 
-test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.59s
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.79s
 
-     Running unittests src/lib.rs (target/debug/deps/jarvis_testkit-d97cf84b6aeb2cc0)
+     Running unittests src/lib.rs (target/debug/deps/jarvis_testkit-cbc989c9633abe9c)
 
 running 0 tests
 
@@ -157,6 +177,12 @@ running 0 tests
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
    Doc-tests jarvis_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jarvis_crypto
 
 running 0 tests
 
@@ -192,7 +218,7 @@ cd services && uv run --all-packages pytest -q
 22 passed in 0.05s
 cd apps/windows/tests/Jarvis.Contracts.Tests && dotnet test --property:RestoreLockedMode=true
   Individuazione dei progetti da ripristinare...
-  /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/Jarvis.Contracts.Tests.csproj ripristinato (in 90 ms).
+  /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/Jarvis.Contracts.Tests.csproj ripristinato (in 91 ms).
   Jarvis.Contracts.Tests -> /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/bin/Debug/net10.0/Jarvis.Contracts.Tests.dll
 Esecuzione dei test per /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/bin/Debug/net10.0/Jarvis.Contracts.Tests.dll (.NETCoreApp,Version=v10.0)
 Un totale di 1 file di test corrisponde al criterio specificato.
@@ -202,30 +228,30 @@ bash scripts/audit.sh
     Fetching advisory database from `https://github.com/RustSec/advisory-db.git`
       Loaded 1650 security advisories (from /Users/matts/.cargo/advisory-db)
     Updating crates.io index
-    Scanning Cargo.lock for vulnerabilities (173 crate dependencies)
+    Scanning Cargo.lock for vulnerabilities (182 crate dependencies)
 WARNING:pip_audit._cli:--no-deps is supported, but users are encouraged to fully hash their pinned dependencies
 WARNING:pip_audit._cli:Consider using a tool like `pip-compile`: https://pip-tools.readthedocs.io/en/latest/#using-hashes
 No known vulnerabilities found
 ok: no known vulnerabilities (Rust, Python, .NET)
 bash scripts/test_secret_scan.sh
 ok: scanner detects planted canary
-10:40AM INF scanned ~517538 bytes (517.54 KB) in 35.2ms
-10:40AM INF no leaks found
+10:44AM INF scanned ~548083 bytes (548.08 KB) in 39.6ms
+10:44AM INF no leaks found
 ok: repository working tree is clean
 cd apps/macos/JarvisContracts && swift test
 Building for debugging...
 [1 / 5]
-Build complete! (0,41 s)
-Test Suite 'All tests' started at 2026-12-15 10:40:06.898.
-Test Suite 'All tests' passed at 2026-12-15 10:40:06.898.
+Build complete! (0,32 s)
+Test Suite 'All tests' started at 2026-12-15 10:44:37.251.
+Test Suite 'All tests' passed at 2026-12-15 10:44:37.252.
 	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
 ◇ Test run started.
 ↳ Testing Library Version: 2503
 ↳ Target Platform: arm64e-apple-macos14.0
 ◇ Suite FixtureTests started.
 ◇ Test decodesAndUsesSpecErrorVocabulary(file:) started.
-◇ Test case passing 1 argument file → "command_envelope.cases.json" to decodesAndUsesSpecErrorVocabulary(file:) started.
 ◇ Test case passing 1 argument file → "event_envelope.cases.json" to decodesAndUsesSpecErrorVocabulary(file:) started.
+◇ Test case passing 1 argument file → "command_envelope.cases.json" to decodesAndUsesSpecErrorVocabulary(file:) started.
 ✔ Test decodesAndUsesSpecErrorVocabulary(file:) with 2 test cases passed after 0.001 seconds.
 ✔ Suite FixtureTests passed after 0.001 seconds.
 ✔ Test run with 1 test in 1 suite passed after 0.001 seconds.

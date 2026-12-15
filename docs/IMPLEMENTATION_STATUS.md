@@ -75,6 +75,15 @@ Honest gaps: the daemon itself still connects as the schema owner, so the roles 
 * Register: PASS for REQ-SEC-001, REQ-COM-001, REQ-COM-002, REQ-CORE-001, REQ-ARC-001, REQ-ARC-004 (plus REQ-RUN-001 earlier) = 7 of 54 M01 requirements. 47 stay NOT_RUN.
 * **M01 is NOT closed.** The roadmap exit evidence exists, but the milestone gate is unmet (CONFLICTS C-012, owner decision: waiver ADR-028 or more slices). Next slices if continuing: crypto/vault and encrypted backup (PRV, DAT-005), remote pairing + short-lived tokens (IAM/CTX), task/run model with kill and reconciliation (CORE-003/004, RUN-004, ARC-005), OpenTelemetry + redaction (OBS), snapshot service for Resync, Core connecting under least-privilege roles.
 
+## M01 slice 8 — encryption at rest (on `main`)
+
+* New crate `jarvis-crypto`: XChaCha20-Poly1305 (RustCrypto) with random 192-bit nonces, HKDF-SHA256 per-purpose key separation, versioned envelope `version|key_id|nonce|ciphertext|tag` whose header, purpose and row context (event id, aggregate id, sequence) are authenticated; keyring with rotation and retirement, stored 0600 and refused otherwise; authentication failures are indistinguishable.
+* Event payloads are sealed in `Store::execute` and opened in stream and outbox reads. The daemon now REQUIRES `--key-file` (create with `jarvis-core init-keys <path>`); `Store::connect` without a cipher stays plaintext for tests and tooling only.
+* Evidence: byte-flip exhaustive test, swapped-row and wrong-key rejection, rotation with old data readable, real-binary canary test over logs, PostgreSQL log, column and full pg_dump.
+* REQ-PRV-001 PASS (8 of 54 M01 requirements PASS).
+
+Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the data it protects unless the owner places it elsewhere), automatic re-wrap job and key-rotation command, encryption of other columns (event_type, ids, ledger, audit are plaintext metadata), encrypted backups and restore (REQ-PRV-004), scoped connector secret handles, egress classification (PRV-003), export/delete/retention controls (PRV-005), vault. REQ-PRV-002..005 stay NOT_RUN.
+
 ## Done — M00 (verified on macOS arm64 only)
 
 | Item | Requirement | Evidence |

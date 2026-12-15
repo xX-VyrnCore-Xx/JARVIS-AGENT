@@ -1,7 +1,8 @@
 //! `jarvis-core` daemon entry point.
 //!
 //! Usage: `jarvis-core --socket <path> --pg-socket-dir <dir> [--pg-user jarvis] [--pg-db postgres]
-//! [--lease-ttl-secs 30]`
+//! [--lease-ttl-secs 30]
+//! --key-file <path>   (keyring, mode 0600; create one with `jarvis-core init-keys <path>`)`
 //! No credentials are accepted on the command line; the database is reached over a Unix socket.
 
 use std::path::PathBuf;
@@ -19,12 +20,14 @@ struct Args {
     pg_user: String,
     pg_db: String,
     lease_ttl_secs: i64,
+    key_file: PathBuf,
 }
 
 fn parse() -> Result<Args, String> {
     let (mut socket, mut pg_dir, mut pg_user, mut pg_db) =
         (None, None, "jarvis".to_owned(), "postgres".to_owned());
     let mut lease_ttl_secs = 30i64;
+    let mut key_file = None;
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -33,6 +36,7 @@ fn parse() -> Result<Args, String> {
             "--pg-socket-dir" => pg_dir = Some(PathBuf::from(val()?)),
             "--pg-user" => pg_user = val()?,
             "--pg-db" => pg_db = val()?,
+            "--key-file" => key_file = Some(PathBuf::from(val()?)),
             "--lease-ttl-secs" => {
                 lease_ttl_secs = val()?
                     .parse()
@@ -50,11 +54,39 @@ fn parse() -> Result<Args, String> {
         pg_user,
         pg_db,
         lease_ttl_secs,
+        key_file: key_file.ok_or("--key-file is required (encryption at rest is mandatory)")?,
     })
+}
+
+fn init_keys(path: &std::path::Path) -> std::process::ExitCode {
+    let result = jarvis_crypto::Keyring::generate(1).and_then(|r| r.save(path));
+    match result {
+        Ok(()) => {
+            println!(
+                "keyring written to {} (mode 0600); back it up separately",
+                path.display()
+            );
+            std::process::ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            std::process::ExitCode::FAILURE
+        }
+    }
 }
 
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    if argv.first().map(String::as_str) == Some("init-keys") {
+        return match argv.get(1) {
+            Some(p) => init_keys(std::path::Path::new(p)),
+            None => {
+                eprintln!("usage: jarvis-core init-keys <path>");
+                std::process::ExitCode::from(2)
+            }
+        };
+    }
     tracing_subscriber::fmt().with_target(false).init();
     let args = match parse() {
         Ok(a) => a,
@@ -68,7 +100,9 @@ async fn main() -> std::process::ExitCode {
         .user(&args.pg_user)
         .dbname(&args.pg_db);
     let run = async {
-        let store = Store::connect(&cfg, 16)?;
+        let ring = jarvis_crypto::Keyring::load(&args.key_file)?;
+        let store =
+            Store::connect(&cfg, 16)?.with_cipher(Arc::new(jarvis_crypto::Cipher::new(ring)));
         let ttl = time::Duration::seconds(args.lease_ttl_secs);
         let daemon = Daemon::with_lease_ttl(store, Arc::new(SystemClock), None, ttl);
         // After a crash the previous instance's lease must expire first: wait for it, bounded.

@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 jarvis-contracts = { path = "../jarvis-contracts" }
+jarvis-crypto = { path = "../jarvis-crypto" }
 jarvis-domain = { path = "../jarvis-domain" }
 jarvis-store = { path = "../jarvis-store" }
 prost-types.workspace = true

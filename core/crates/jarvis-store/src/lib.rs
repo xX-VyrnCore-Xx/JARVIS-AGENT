@@ -54,6 +54,7 @@ pub enum StoreError {
 #[derive(Clone)]
 pub struct Store {
     pool: Pool,
+    cipher: Option<std::sync::Arc<jarvis_crypto::Cipher>>,
 }
 
 impl Store {
@@ -81,7 +82,68 @@ impl Store {
             .max_size(max_connections)
             .build()
             .map_err(|e| StoreError::PoolBuild(e.to_string()))?;
-        Ok(Self { pool })
+        Ok(Self { pool, cipher: None })
+    }
+
+    /// Enables encryption at rest for event payloads (REQ-PRV-001). Without it payloads are stored
+    /// as given: only tests and tooling may run that way; the daemon always supplies a cipher.
+    #[must_use]
+    pub fn with_cipher(mut self, cipher: std::sync::Arc<jarvis_crypto::Cipher>) -> Self {
+        self.cipher = Some(cipher);
+        self
+    }
+
+    /// Whether payloads are encrypted at rest.
+    #[must_use]
+    pub fn encrypts_at_rest(&self) -> bool {
+        self.cipher.is_some()
+    }
+
+    fn payload_context(event_id: &uuid::Uuid, aggregate_id: &uuid::Uuid, sequence: i64) -> Vec<u8> {
+        let mut c = Vec::with_capacity(40);
+        c.extend_from_slice(event_id.as_bytes());
+        c.extend_from_slice(aggregate_id.as_bytes());
+        c.extend_from_slice(&sequence.to_be_bytes());
+        c
+    }
+
+    pub(crate) fn seal_payload(
+        &self,
+        event_id: &uuid::Uuid,
+        aggregate_id: &uuid::Uuid,
+        sequence: i64,
+        plaintext: &[u8],
+    ) -> Result<Vec<u8>, StoreError> {
+        match &self.cipher {
+            None => Ok(plaintext.to_vec()),
+            Some(c) => c
+                .seal(
+                    "core.event.payload",
+                    &Self::payload_context(event_id, aggregate_id, sequence),
+                    plaintext,
+                )
+                .map_err(|_| StoreError::Corrupt("payload encryption")),
+        }
+    }
+
+    pub(crate) fn open_payload(
+        &self,
+        event_id: &uuid::Uuid,
+        aggregate_id: &uuid::Uuid,
+        sequence: i64,
+        stored: Vec<u8>,
+    ) -> Result<Vec<u8>, StoreError> {
+        match &self.cipher {
+            None => Ok(stored),
+            Some(c) => c
+                .open(
+                    "core.event.payload",
+                    &Self::payload_context(event_id, aggregate_id, sequence),
+                    &stored,
+                )
+                .map(|z| z.to_vec())
+                .map_err(|_| StoreError::Corrupt("event payload failed authentication")),
+        }
     }
 
     /// Applies shipped migrations in order, verifying checksums of already-applied ones.

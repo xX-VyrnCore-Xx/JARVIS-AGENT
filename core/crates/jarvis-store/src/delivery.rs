@@ -162,17 +162,20 @@ impl Store {
                 &[&i64::from(limit), &now, &(now + claim_ttl)],
             )
             .await?;
-        Ok(rows
-            .iter()
-            .map(|r| OutboxItem {
-                event_id: r.get(0),
-                aggregate_id: r.get(1),
-                sequence: r.get(2),
-                event_type: r.get(3),
-                payload: r.get(4),
-                attempts: r.get(5),
+        rows.iter()
+            .map(|r| {
+                let (event_id, aggregate_id, sequence): (Uuid, Uuid, i64) =
+                    (r.get(0), r.get(1), r.get(2));
+                Ok(OutboxItem {
+                    event_id,
+                    aggregate_id,
+                    sequence,
+                    event_type: r.get(3),
+                    payload: self.open_payload(&event_id, &aggregate_id, sequence, r.get(4))?,
+                    attempts: r.get(5),
+                })
             })
-            .collect())
+            .collect()
     }
 
     /// Marks an item delivered. Idempotent.

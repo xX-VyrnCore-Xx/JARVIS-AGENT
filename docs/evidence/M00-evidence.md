@@ -45,3 +45,9 @@ Raw output of the local gate: `m00-just-ci.log` (exit status 0 on the last line)
 | AT-CORE-001 | REQ-CORE-001 | `cargo test -p jarvis-core --test restart` (replay across a crash returns the recorded outcome; stale revision = CONFLICT over gRPC) | PASS | |
 | AT-ARC-001 | REQ-ARC-001 | `bash scripts/test_policies.sh` (cycle rejected) + `database_roles_enforce_write_ownership` (worker role cannot write Core tables) | PASS | no worker processes exist yet; the role is the boundary |
 | AT-ARC-004 | REQ-ARC-004 | `bash scripts/test_policies.sh` (HTTP client / SDK in the domain crate rejected) | PASS | deny list is name-based |
+
+## M01 slice 8 (local, real PostgreSQL 17.12, macOS arm64 only)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-PRV-001 | REQ-PRV-001 | `cargo test -p jarvis-crypto` (every single-byte flip, truncation, wrong key/purpose/context fail identically; rotation) and `cargo test -p jarvis-store` (swapped/tampered/wrong-key ciphertext rejected; history readable across rotation) | PASS | event payloads only; no TLS because no network transport exists; no OS secret store |
+| AT-PRV-002 (logs/exports part) | REQ-PRV-002 | `cargo test -p jarvis-core --test restart` (canary absent from stdout, stderr, PostgreSQL log, column and full dump; authorized subscriber receives plaintext) | NOT_RUN as requirement | bootstrap key is a 0600 file, not Keychain/DPAPI; no connector secret handles; no model requests exist |

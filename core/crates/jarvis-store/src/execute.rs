@@ -176,6 +176,8 @@ impl Store {
             let next_i =
                 i64::try_from(next).map_err(|_| StoreError::Corrupt("revision overflow"))?;
             let event_id = Uuid::new_v4();
+            let stored_payload =
+                self.seal_payload(&event_id, &aggregate_id, next_i, &cmd.payload)?;
             let global: i64 = tx
                 .query_one(
                     "update core.stream_head set head = head + 1 where singleton returning head",
@@ -188,7 +190,7 @@ impl Store {
                          classification, schema_version, payload, occurred_at, global_seq)
                      values ($1, $2, $3, $4, $5, $6, 1, $7, $8, $9)",
                     &[&event_id, &aggregate_id, &next_i, &cmd.command_type, &command_id,
-                      &DEFAULT_CLASSIFICATION, &cmd.payload, &now, &global],
+                      &DEFAULT_CLASSIFICATION, &stored_payload, &now, &global],
                 )
                 .await?;
             tx.execute(

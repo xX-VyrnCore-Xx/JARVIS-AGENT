@@ -82,20 +82,23 @@ impl Store {
                 &[&after, &i64::from(limit)],
             )
             .await?;
-        Ok(rows
-            .iter()
-            .map(|r| StreamEvent {
-                cursor: r.get(0),
-                event_id: r.get(1),
-                aggregate_id: r.get(2),
-                sequence: r.get(3),
-                occurred_at: r.get(4),
-                causation_id: r.get(5),
-                classification: r.get(6),
-                schema_version: r.get(7),
-                event_type: r.get(8),
-                payload: r.get(9),
+        rows.iter()
+            .map(|r| {
+                let (event_id, aggregate_id, sequence): (Uuid, Uuid, i64) =
+                    (r.get(1), r.get(2), r.get(3));
+                Ok(StreamEvent {
+                    cursor: r.get(0),
+                    event_id,
+                    aggregate_id,
+                    sequence,
+                    occurred_at: r.get(4),
+                    causation_id: r.get(5),
+                    classification: r.get(6),
+                    schema_version: r.get(7),
+                    event_type: r.get(8),
+                    payload: self.open_payload(&event_id, &aggregate_id, sequence, r.get(9))?,
+                })
             })
-            .collect())
+            .collect()
     }
 }

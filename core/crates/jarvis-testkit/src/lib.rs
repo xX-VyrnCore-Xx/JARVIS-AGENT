@@ -135,6 +135,11 @@ impl Cluster {
     }
 
     #[must_use]
+    pub fn bin(&self) -> &Path {
+        &self.bin
+    }
+
+    #[must_use]
     pub fn dir(&self) -> &Path {
         self.dir.path()
     }

@@ -23,13 +23,15 @@ use tower::service_fn;
 const ACT: &str = "test.append";
 const AGG: &str = "c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e04";
 
-fn spawn_core(cl: &Cluster, sock: &Path) -> Child {
+fn spawn_core(cl: &Cluster, sock: &Path, keys: &Path) -> Child {
     Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
         .arg("--socket")
         .arg(sock)
         .arg("--pg-socket-dir")
         .arg(cl.dir())
         .args(["--pg-user", "jarvis", "--lease-ttl-secs", "3"])
+        .arg("--key-file")
+        .arg(keys)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -106,6 +108,13 @@ async fn scalar(cl: &Cluster, sql: &str) -> i64 {
 async fn core_survives_sigkill_restart_and_stays_default_deny() {
     let cl = Cluster::start();
     let sock = cl.dir().join("core.sock");
+    let keys = cl.dir().join("keys");
+    let init = Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+        .arg("init-keys")
+        .arg(&keys)
+        .status()
+        .unwrap();
+    assert!(init.success());
     let id = |n: u32| format!("0b6f7e0e-2f55-4c40-9d1f-6f1f3a1d{n:04x}");
 
     // Seed policy through the store (the only way to change policy today).
@@ -119,7 +128,7 @@ async fn core_survives_sigkill_restart_and_stays_default_deny() {
     store.add_rule("dev1", ACT, Effect::Allow, t).await.unwrap();
 
     // 1. First life.
-    let mut core = spawn_core(&cl, &sock);
+    let mut core = spawn_core(&cl, &sock, &keys);
     let ch = connect(&sock, Duration::from_secs(20)).await;
     let mut c = CoreServiceClient::new(ch);
     let first = c
@@ -156,7 +165,7 @@ async fn core_survives_sigkill_restart_and_stays_default_deny() {
     drop(c);
 
     // 3. Second life: waits out the dead instance's lease, removes the stale socket, recovers.
-    let mut core = spawn_core(&cl, &sock);
+    let mut core = spawn_core(&cl, &sock, &keys);
     let ch = connect(&sock, Duration::from_secs(30)).await;
     let mut c = CoreServiceClient::new(ch);
 
@@ -241,4 +250,89 @@ async fn core_survives_sigkill_restart_and_stays_default_deny() {
         .await,
         1
     );
+}
+
+/// AT-PRV-002 (logs and exports part): a secret canary sent through the real daemon must not appear
+/// in the Core's stdout/stderr, the PostgreSQL server log, the stored column, or a full dump; an
+/// authorized subscriber still receives it in plaintext. (Model requests: none exist yet.)
+#[tokio::test(flavor = "multi_thread")]
+async fn canary_payload_never_reaches_logs_or_storage_but_authorized_readers_get_it() {
+    use jarvis_contracts::v1::{
+        SubscribeRequest, event_service_client::EventServiceClient, subscribe_response::Item,
+    };
+    const CANARY: &[u8] = b"CANARY-9b1d3f7a-secret-do-not-log";
+    let has = |hay: &[u8]| hay.windows(CANARY.len()).any(|w| w == CANARY);
+
+    let cl = Cluster::start();
+    let sock = cl.dir().join("core.sock");
+    let keys = cl.dir().join("keys");
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+            .arg("init-keys")
+            .arg(&keys)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    store.migrate().await.unwrap();
+    let t = OffsetDateTime::now_utc();
+    store
+        .register_principal("dev1", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    store.add_rule("dev1", ACT, Effect::Allow, t).await.unwrap();
+    store
+        .add_rule("dev1", "events.subscribe", Effect::Allow, t)
+        .await
+        .unwrap();
+
+    let out = cl.dir().join("core.out");
+    let err = cl.dir().join("core.err");
+    let mut core = Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+        .arg("--socket")
+        .arg(&sock)
+        .arg("--pg-socket-dir")
+        .arg(cl.dir())
+        .args(["--pg-user", "jarvis", "--lease-ttl-secs", "3", "--key-file"])
+        .arg(&keys)
+        .stdout(std::fs::File::create(&out).unwrap())
+        .stderr(std::fs::File::create(&err).unwrap())
+        .spawn()
+        .unwrap();
+    let ch = connect(&sock, Duration::from_secs(20)).await;
+    let mut c = CoreServiceClient::new(ch.clone());
+    let mut m = cmd("0b6f7e0e-2f55-4c40-9d1f-6f1f3a1e0001", "dev1", ACT, 0);
+    m.payload = CANARY.to_vec();
+    assert_eq!(c.execute(m).await.unwrap().into_inner().new_revision, 1);
+
+    // Authorized subscriber receives the plaintext.
+    let mut ev = EventServiceClient::new(ch);
+    let mut s = ev
+        .subscribe(SubscribeRequest {
+            principal_id: "dev1".into(),
+            after_cursor: 0,
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    match s.message().await.unwrap().unwrap().item.unwrap() {
+        Item::Event(e) => assert_eq!(e.event.unwrap().payload, CANARY),
+        Item::Resync(_) => panic!("unexpected resync"),
+    }
+
+    let dump = Command::new(cl.bin().join("pg_dump"))
+        .args(["-h", cl.dir().to_str().unwrap(), "-U", "jarvis", "postgres"])
+        .env("LC_ALL", "en_US.UTF-8")
+        .output()
+        .unwrap();
+    assert!(dump.status.success());
+    assert!(!has(&dump.stdout), "canary in database dump");
+
+    core.kill().unwrap();
+    core.wait().unwrap();
+    for f in [out, err, cl.dir().join("log")] {
+        let bytes = std::fs::read(&f).unwrap_or_default();
+        assert!(!has(&bytes), "canary found in {}", f.display());
+    }
 }

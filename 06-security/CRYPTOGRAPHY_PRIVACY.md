@@ -25,7 +25,7 @@ Protect data, secrets, backups and egress using established cryptography.
 
 **Acceptance (AT-PRV-001):** Tampered ciphertext and wrong key fail authentication.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-PRV-002 — Vault
 

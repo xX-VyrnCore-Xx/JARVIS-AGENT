@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 jarvis-contracts = { path = "../jarvis-contracts" }
+jarvis-crypto = { path = "../jarvis-crypto" }
 jarvis-domain = { path = "../jarvis-domain" }
 deadpool-postgres.workspace = true
 sha2.workspace = true
