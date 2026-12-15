@@ -47,6 +47,7 @@ pub struct Daemon {
     lease_ttl: Duration,
     stop: tokio::sync::Notify,
     stopping: std::sync::atomic::AtomicBool,
+    enforcement_ms: std::sync::atomic::AtomicU64,
     pair_attempts: std::sync::Mutex<std::collections::HashMap<[u8; 32], (std::time::Instant, u32)>>,
     counters: std::sync::Mutex<std::collections::BTreeMap<&'static str, u64>>,
     pub(crate) events: tokio::sync::Notify,
@@ -66,6 +67,7 @@ impl Daemon {
             lease_ttl: DEFAULT_LEASE_TTL,
             stop: tokio::sync::Notify::new(),
             stopping: std::sync::atomic::AtomicBool::new(false),
+            enforcement_ms: std::sync::atomic::AtomicU64::new(1000),
             pair_attempts: std::sync::Mutex::default(),
             counters: std::sync::Mutex::default(),
             events: tokio::sync::Notify::new(),
@@ -120,6 +122,25 @@ impl Daemon {
         self.set_connectivity(Connectivity::Online);
         info!("core ready");
         Ok(())
+    }
+
+    /// Sets how often open streams re-check that their principal or device is still trusted
+    /// (REQ-IAM-005). Bounded to 50 ms..=60 s.
+    pub fn set_enforcement_interval(&self, every: std::time::Duration) {
+        let ms = u64::try_from(every.as_millis())
+            .unwrap_or(60_000)
+            .clamp(50, 60_000);
+        self.enforcement_ms
+            .store(ms, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The configured enforcement interval.
+    #[must_use]
+    pub fn enforcement_interval(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(
+            self.enforcement_ms
+                .load(std::sync::atomic::Ordering::Relaxed),
+        )
     }
 
     /// Claims the next task for a worker. Refused (returns `None`) unless the Core is `READY`, so

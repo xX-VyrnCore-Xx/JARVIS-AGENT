@@ -10,6 +10,7 @@ mod execute;
 mod migrate;
 mod runs;
 mod security;
+mod snapshot;
 mod stream;
 
 pub use audit::{Anchor, AuditEvent, AuditReport};
@@ -19,6 +20,7 @@ pub use runs::{
     AttemptOutcome, CancelReport, Claim, EffectGate, Observation, ReconcileReport, TaskInfo,
 };
 pub use security::PrincipalKind;
+pub use snapshot::{SnapRun, SnapTask, Snapshot};
 pub use stream::{StreamBounds, StreamEvent};
 
 use deadpool_postgres::{Manager, ManagerConfig, Pool, RecyclingMethod};

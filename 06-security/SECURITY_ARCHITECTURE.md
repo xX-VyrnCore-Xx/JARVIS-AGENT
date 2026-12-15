@@ -34,7 +34,7 @@ Define independently enforced trust boundaries and security invariants.
 
 **Acceptance (AT-SEC-003):** Modified or removed audit segment is detected by anchored verification.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-SEC-004 — Control
 
@@ -42,7 +42,7 @@ Define independently enforced trust boundaries and security invariants.
 
 **Acceptance (AT-SEC-004):** Controls remain usable when inference is unavailable.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-SEC-005 — Risk
 

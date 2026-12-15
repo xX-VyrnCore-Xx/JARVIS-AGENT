@@ -26,7 +26,7 @@ Specify the authoritative Core lifecycle, command handling and service ports.
 
 **Acceptance (AT-CORE-002):** Reconnect at a stored cursor and recover missed state.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-CORE-003 — Ports
 

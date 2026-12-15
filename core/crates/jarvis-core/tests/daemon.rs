@@ -931,3 +931,120 @@ async fn suspension_and_emergency_stop_stop_new_dispatch_and_cancel_records_unce
     );
     shutdown(e).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn snapshot_then_resume_recovers_missed_state_and_expired_cursors_resync_via_snapshot() {
+    use jarvis_contracts::v1::{SnapshotRequest, subscribe_response::Item};
+    let e = boot(None).await;
+    grant_stream(&e).await;
+    e.store
+        .add_rule("dev1", "events.snapshot", Effect::Allow, now())
+        .await
+        .unwrap();
+    let mut c = CoreServiceClient::new(channel(&e.sock).await);
+    let mut ev = EventServiceClient::new(channel(&e.sock).await);
+    for n in 1..=3 {
+        c.execute(cmd(&id(n), "dev1", ACT)).await.unwrap();
+    }
+    let run = e.store.create_run("dev1", now()).await.unwrap();
+    e.store.add_task(run, "t", 3, now()).await.unwrap();
+    e.store
+        .register_principal("other", PrincipalKind::OwnerDevice, now())
+        .await
+        .unwrap();
+    e.store.create_run("other", now()).await.unwrap();
+
+    let snap = ev
+        .snapshot(SnapshotRequest {
+            principal_id: "dev1".into(),
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(snap.cursor, 3);
+    assert_eq!(
+        snap.runs.len(),
+        1,
+        "another principal's runs are not exposed"
+    );
+    assert_eq!(snap.runs[0].run_id, run.to_string());
+    assert_eq!(snap.runs[0].tasks.len(), 1);
+    assert!(snap.policy_revision > 0);
+
+    // The client was away while two more events were committed; resuming at the snapshot cursor
+    // delivers exactly the missed ones, in order.
+    for n in 4..=5 {
+        c.execute(cmd(&id(n), "dev1", ACT)).await.unwrap();
+    }
+    let mut s = ev.subscribe(sub(snap.cursor)).await.unwrap().into_inner();
+    for want in [4, 5] {
+        match next(&mut s).await {
+            Item::Event(x) => assert_eq!(x.cursor, want),
+            Item::Resync(_) => panic!("unexpected resync"),
+        }
+    }
+    drop(s);
+
+    // Retention moves the floor: the old cursor can no longer resume and a snapshot recovers.
+    e.store.set_stream_floor(4).await.unwrap();
+    let mut s = ev.subscribe(sub(1)).await.unwrap().into_inner();
+    assert!(matches!(next(&mut s).await, Item::Resync(_)));
+    let again = ev
+        .snapshot(SnapshotRequest {
+            principal_id: "dev1".into(),
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(again.cursor, 5);
+    assert!(ev.subscribe(sub(again.cursor)).await.is_ok());
+
+    // Without the grant the snapshot is denied and audited like any other decision.
+    let denied = ev
+        .snapshot(SnapshotRequest {
+            principal_id: "other".into(),
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(denied.code(), tonic::Code::PermissionDenied);
+    shutdown(e).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn storage_failures_surface_as_typed_errors_without_internal_details() {
+    let e = boot(None).await;
+    grant_stream(&e).await;
+    let mut c = CoreServiceClient::new(channel(&e.sock).await);
+    let mut ev = EventServiceClient::new(channel(&e.sock).await);
+    e.cl.stop();
+    let r = c
+        .execute(cmd(&id(1), "dev1", ACT))
+        .await
+        .unwrap()
+        .into_inner();
+    let Outcome::Error(err) = r.outcome.unwrap() else {
+        panic!("expected error")
+    };
+    assert_eq!(
+        ErrorClass::try_from(err.error_class).unwrap(),
+        ErrorClass::Unavailable
+    );
+    let st = ev.subscribe(sub(0)).await.unwrap_err();
+    assert_eq!(st.code(), tonic::Code::Unavailable);
+    for text in [err.message.to_lowercase(), st.message().to_lowercase()] {
+        for leak in [
+            "postgres",
+            "sql",
+            "socket",
+            "connection",
+            "panicked",
+            "stack",
+            "/users",
+            "deadpool",
+            "tokio",
+        ] {
+            assert!(!text.contains(leak), "error text leaks `{leak}`: {text}");
+        }
+    }
+    shutdown(e).await;
+}

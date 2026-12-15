@@ -44,6 +44,7 @@ Status: ACCEPTED means owner approved the design choice; PROPOSED means an engin
 | ADR-025 | ACCEPTED | Behavioral ATs of REQ-CTX-001/002/003 and REQ-VIS-001…005 retargeted M00→M01 | Need Core runtime/IAM; owner-approved 2026-12-15 (CONFLICTS C-002) |
 | ADR-026 | ACCEPTED | CI runs on owner-controlled self-hosted runners (macOS now, Windows VM later); no quota evasion, repo stays private | Free; runner host is trusted code-execution surface (docs/ci/RUNNERS.md) |
 | ADR-027 | ACCEPTED | M00 gate closed with documented BLOCKED/NOT_RUN items (Windows host, branch protection, behavioral security ATs deferred to M01+) so M01 may start | Owner instruction 2026-12-15 ("Concludi la M00 e procedi con la M1"); every waived item stays tracked in docs/IMPLEMENTATION_STATUS.md |
+| ADR-028 | ACCEPTED | M01 gate closed with documented NOT_RUN/BLOCKED items; M02 and M03 proceed in parallel with remaining M01 work, each slice shipping only with a green `just ci` | Owner instruction 2026-12-15 ("Procedi a completare la M01 e procedi fino alla M03 in completa autonomia"); resolves CONFLICTS C-012; every waived item stays tracked in docs/IMPLEMENTATION_STATUS.md and the register keeps NOT_RUN where evidence is missing |
 
 For each new ADR record context, alternatives, decision, consequences, requirement IDs, validation, owner and date. Exact dependency versions, OS minima, hardware targets, provider model IDs, pricing and live quota remain open until validated. No external API or hardware verification has been performed by this documentation delivery.
 

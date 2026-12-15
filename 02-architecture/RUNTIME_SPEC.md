@@ -34,7 +34,7 @@ Specify daemon operation, health, recovery and shutdown.
 
 **Acceptance (AT-RUN-003):** Crash injection at transaction boundaries produces no lost committed event.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-RUN-004 — Shutdown
 

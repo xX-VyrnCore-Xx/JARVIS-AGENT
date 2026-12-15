@@ -4,8 +4,8 @@ use jarvis_contracts::v1::{
     CommandEnvelope, CommandResult, Connectivity, ControlAction, ControlRequest, ControlResponse,
     DependencyHealth, DependencyState, Error, ErrorClass, LiveRequest, LiveResponse,
     MetricsRequest, MetricsResponse, PairRequest, PairResponse, ReadyRequest, ReadyResponse,
-    RevokeDeviceRequest, RevokeDeviceResponse, RuntimePhase, SubscribeRequest,
-    command_result::Outcome, control_service_server::ControlService,
+    RevokeDeviceRequest, RevokeDeviceResponse, RuntimePhase, SnapshotRequest, SnapshotResponse,
+    SubscribeRequest, command_result::Outcome, control_service_server::ControlService,
     core_service_server::CoreService, event_service_server::EventService,
     health_service_server::HealthService, pairing_service_server::PairingService,
 };
@@ -286,6 +286,24 @@ impl HealthService for Svc {
 
 #[tonic::async_trait]
 impl EventService for Svc {
+    async fn snapshot(
+        &self,
+        req: Request<SnapshotRequest>,
+    ) -> Result<Response<SnapshotResponse>, Status> {
+        let caller = self.caller(&req).await?;
+        let principal_id = req.into_inner().principal_id;
+        if let Caller::Device { principal, .. } = &caller
+            && principal != &principal_id
+        {
+            return Err(Status::permission_denied(
+                "principal does not match the device",
+            ));
+        }
+        crate::stream::snapshot(self.0.clone(), principal_id)
+            .await
+            .map(Response::new)
+    }
+
     type SubscribeStream = crate::stream::EventStream;
 
     async fn subscribe(

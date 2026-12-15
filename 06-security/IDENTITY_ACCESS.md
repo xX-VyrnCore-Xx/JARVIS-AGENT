@@ -50,7 +50,7 @@ Manage owner, device, service and agent identities and granular permissions.
 
 **Acceptance (AT-IAM-005):** Revoked remote device stream closes within configured enforcement interval.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 
 ## Design traceability

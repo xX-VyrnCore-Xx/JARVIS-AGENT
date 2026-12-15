@@ -342,6 +342,8 @@ async fn pairing_attempts_are_throttled_per_certificate() {
 #[tokio::test(flavor = "multi_thread")]
 async fn revocation_closes_a_remote_stream_within_the_enforcement_interval() {
     let e = boot().await;
+    e.daemon
+        .set_enforcement_interval(Duration::from_millis(200));
     let phone = Identity::generate("phone").unwrap();
     let code = pairing_code(&e, "phone").await;
     pair(&e, &phone, &code).await.unwrap();
@@ -382,7 +384,7 @@ async fn revocation_closes_a_remote_stream_within_the_enforcement_interval() {
     })
     .await
     .unwrap();
-    let ended = tokio::time::timeout(Duration::from_secs(4), s.message())
+    let ended = tokio::time::timeout(Duration::from_millis(1500), s.message())
         .await
         .expect("revoked device kept its stream open");
     assert_eq!(ended.unwrap_err().code(), tonic::Code::Unauthenticated);

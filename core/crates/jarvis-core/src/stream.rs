@@ -6,11 +6,10 @@
 
 use std::pin::Pin;
 use std::sync::Arc;
-use std::time::Duration;
 
 use jarvis_contracts::v1::{
-    DataClassification, EventEnvelope, Resync, StreamedEvent, SubscribeResponse,
-    subscribe_response::Item,
+    DataClassification, EventEnvelope, Resync, RunSummary, SnapshotResponse, StreamedEvent,
+    SubscribeResponse, TaskSummary, subscribe_response::Item,
 };
 use jarvis_store::StreamEvent;
 use time::OffsetDateTime;
@@ -24,7 +23,6 @@ use crate::Daemon;
 
 const BUFFER: usize = 64;
 const PAGE: u32 = 100;
-const POLL: Duration = Duration::from_secs(1);
 const ACTION: &str = "events.subscribe";
 
 /// The server-streaming response type.
@@ -67,12 +65,7 @@ fn resync(floor: i64, head: i64) -> SubscribeResponse {
     }
 }
 
-pub(crate) async fn subscribe(
-    d: Arc<Daemon>,
-    principal_id: String,
-    after_cursor: u64,
-    device: Option<[u8; 32]>,
-) -> Result<EventStream, Status> {
+async fn authorize(d: &Arc<Daemon>, principal_id: &str, action: &str) -> Result<(), Status> {
     if !d.status().accepts_work() {
         return Err(Status::unavailable("the Core is not accepting work"));
     }
@@ -80,25 +73,71 @@ pub(crate) async fn subscribe(
         return Err(Status::invalid_argument("principal_id is required"));
     }
     // Default deny, audited, fail closed.
-    let decision = d
-        .store
-        .authorize(&principal_id, ACTION)
-        .await
-        .map_err(|e| {
-            error!(error = %e, "policy store unavailable; denying stream");
-            Status::unavailable("authorization could not be evaluated")
-        })?;
+    let decision = d.store.authorize(principal_id, action).await.map_err(|e| {
+        error!(error = %e, "policy store unavailable; denying");
+        Status::unavailable("authorization could not be evaluated")
+    })?;
     d.store
-        .audit_decision(&principal_id, ACTION, decision, d.clock.now())
+        .audit_decision(principal_id, action, decision, d.clock.now())
         .await
         .map_err(|e| {
-            error!(error = %e, "audit unavailable; denying stream");
+            error!(error = %e, "audit unavailable; denying");
             Status::unavailable("the decision could not be audited")
         })?;
     if !decision.is_allowed() {
-        warn!(?decision, "event stream denied");
-        return Err(Status::permission_denied("the principal may not subscribe"));
+        warn!(?decision, action, "denied");
+        return Err(Status::permission_denied("the principal may not do this"));
     }
+    Ok(())
+}
+
+/// `EventService.Snapshot`: authorized, audited, consistent with the returned cursor.
+pub(crate) async fn snapshot(
+    d: Arc<Daemon>,
+    principal_id: String,
+) -> Result<SnapshotResponse, Status> {
+    authorize(&d, &principal_id, "events.snapshot").await?;
+    let s = d.store.snapshot(&principal_id).await.map_err(|e| {
+        error!(error = %e, "snapshot failed");
+        Status::unavailable("snapshot unavailable")
+    })?;
+    let u = |v: i64| u64::try_from(v).unwrap_or(0);
+    Ok(SnapshotResponse {
+        cursor: u(s.cursor),
+        floor_cursor: u(s.floor),
+        policy_revision: u(s.policy_revision),
+        phase: d.status().phase as i32,
+        unknown_effects: u32::try_from(s.unknown_effects).unwrap_or(u32::MAX),
+        runs: s
+            .runs
+            .into_iter()
+            .map(|r| RunSummary {
+                run_id: r.run_id,
+                state: r.state,
+                revision: u(r.revision),
+                tasks: r
+                    .tasks
+                    .into_iter()
+                    .map(|t| TaskSummary {
+                        task_id: t.task_id,
+                        kind: t.kind,
+                        state: t.state,
+                        revision: u(t.revision),
+                        attempts: u32::try_from(t.attempts).unwrap_or(0),
+                    })
+                    .collect(),
+            })
+            .collect(),
+    })
+}
+
+pub(crate) async fn subscribe(
+    d: Arc<Daemon>,
+    principal_id: String,
+    after_cursor: u64,
+    device: Option<[u8; 32]>,
+) -> Result<EventStream, Status> {
+    authorize(&d, &principal_id, ACTION).await?;
     let after = i64::try_from(after_cursor).map_err(|_| Status::invalid_argument("cursor"))?;
     let bounds = d
         .store
@@ -154,7 +193,7 @@ async fn produce(
         if page.is_empty() {
             tokio::select! {
                 () = &mut wake => {}
-                () = tokio::time::sleep(POLL) => {}
+                () = tokio::time::sleep(d.enforcement_interval()) => {}
                 () = tx.closed() => return,
             }
             continue;

@@ -26,7 +26,7 @@ Define identity, purpose, boundaries and principles.
 
 **Acceptance (AT-VIS-002):** No public registration, tenant marketplace or unauthenticated remote access exists.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-VIS-003 — Support
 
@@ -42,7 +42,7 @@ Define identity, purpose, boundaries and principles.
 
 **Acceptance (AT-VIS-004):** Revocation prevents new autonomous side effects.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-VIS-005 — Independence
 

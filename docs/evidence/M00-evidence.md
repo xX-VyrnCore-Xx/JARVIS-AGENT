@@ -67,3 +67,17 @@ Raw output of the local gate: `m00-just-ci.log` (exit status 0 on the last line)
 | AT-RUN-004 | REQ-RUN-004 | `cargo test -p jarvis-core --test restart sigkill_with_an_effect_in_flight...` (real binary, SIGKILL, restart) | PASS | graceful drain revokes leases but there is no configurable force-termination deadline or checkpoint API; audit flush is implicit in transactions |
 | AT-IAM-002 | REQ-IAM-002 | `cargo test -p jarvis-store --test runs a_revoked_principal...` | PASS | acceptance only: there are no short-lived credentials to issue or rotate yet |
 | AT-ARC-005 (observed) | REQ-ARC-005 | `runs` tests: stale worker refused, no blind repeat of an in-flight effect | NOT_RUN as requirement | no separate worker process was killed; bounded queues, health checks and degraded states for workers are not implemented |
+
+## M01 slice 11 — snapshot, resume, error hygiene, enforcement interval (real PostgreSQL 17.12, macOS arm64 only)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-CORE-002 / AT-ARC-002 | REQ-CORE-002, REQ-ARC-002 | `cargo test -p jarvis-core --test daemon snapshot_then_resume...` | PASS | state in the snapshot is runs/tasks/policy revision only; conversations and goals do not exist yet |
+| AT-COM-003 | REQ-COM-003 | `cargo test -p jarvis-store --test store outbox_is_at_least_once...` | PASS | local consumers only |
+| AT-COM-004 | REQ-COM-004 | `daemon` stream tests + snapshot resync test | PASS | |
+| AT-COM-005 | REQ-COM-005 | `daemon storage_failures_surface_as_typed_errors...` | PASS | leak check is a deny-list of fragments |
+| AT-RUN-003 | REQ-RUN-003 | `store crash_mid_flight...`, `restart sigkill_with_an_effect_in_flight...` | PASS | |
+| AT-SEC-003 | REQ-SEC-003 | `store superuser_tampering_is_detected...` | PASS | |
+| AT-SEC-004 | REQ-SEC-004 | `daemon` control tests with the database stopped | PASS | no inference exists yet; revisit at M02 |
+| AT-CTX-001 | REQ-CTX-001 | foreign uid, unpaired device, forged principal, forged fencing token tests | PASS | |
+| AT-VIS-002 / AT-VIS-004 | REQ-VIS-002, REQ-VIS-004 | `remote`, `runs a_revoked_principal...` | PASS | VIS-004 covers dispatch of runs, not yet autonomous goals |
+| AT-IAM-005 | REQ-IAM-005 | `remote revocation_closes_a_remote_stream...` with `set_enforcement_interval(200ms)`, closes <1.5 s | PASS | OS secure storage of session material still absent |

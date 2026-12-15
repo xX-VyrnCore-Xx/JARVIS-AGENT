@@ -26,7 +26,7 @@ Define system decomposition, ownership and architectural invariants.
 
 **Acceptance (AT-ARC-002):** A client reconnects and reconciles with authoritative revisions.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-ARC-003 — Portability
 

@@ -18,6 +18,37 @@ service EventService {
   // holds a bounded buffer and applies backpressure; when the cursor cannot be resumed it sends one
   // Resync message and ends the stream.
   rpc Subscribe(SubscribeRequest) returns (stream SubscribeResponse);
+  // Consistent point-in-time state plus the cursor to resume from (REQ-CORE-002, REQ-ARC-002). A
+  // client applies the snapshot, then subscribes with `cursor`; revisions let it reconcile.
+  rpc Snapshot(SnapshotRequest) returns (SnapshotResponse);
+}
+
+message SnapshotRequest {
+  string principal_id = 1;   // must be allowed `events.snapshot`
+}
+
+message TaskSummary {
+  string task_id = 1;
+  string kind = 2;
+  string state = 3;
+  uint64 revision = 4;
+  uint32 attempts = 5;
+}
+
+message RunSummary {
+  string run_id = 1;
+  string state = 2;
+  uint64 revision = 3;
+  repeated TaskSummary tasks = 4;
+}
+
+message SnapshotResponse {
+  uint64 cursor = 1;           // resume with Subscribe(after_cursor = cursor)
+  uint64 floor_cursor = 2;
+  uint64 policy_revision = 3;
+  RuntimePhase phase = 4;
+  repeated RunSummary runs = 5;      // the caller's runs, newest first, at most 200
+  uint32 unknown_effects = 6;        // effects awaiting reconciliation across the caller's runs
 }
 
 message SubscribeRequest {

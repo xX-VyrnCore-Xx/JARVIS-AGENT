@@ -34,7 +34,7 @@ Define typed IPC, remote API, command/event envelopes and delivery guarantees.
 
 **Acceptance (AT-COM-003):** Duplicate event delivery does not repeat local mutations.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-COM-004 — Stream
 
@@ -42,7 +42,7 @@ Define typed IPC, remote API, command/event envelopes and delivery guarantees.
 
 **Acceptance (AT-COM-004):** Slow consumer cannot exhaust Core memory; gaps trigger snapshot recovery.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-COM-005 — Error
 
@@ -50,7 +50,7 @@ Define typed IPC, remote API, command/event envelopes and delivery guarantees.
 
 **Acceptance (AT-COM-005):** Client renders typed recovery behavior without leaking internal stack traces.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 
 Initial service names: CoreService, ConversationService, RunService, ApprovalService, MemoryService, HealthService. API version namespace `jarvis.v1`; exact field tags are finalized in M00 contract review.
