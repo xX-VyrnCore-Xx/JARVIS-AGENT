@@ -398,3 +398,8 @@ Domain rules in `jarvis_domain::extension`, lifecycle in `jarvis-store/src/exten
 | test_id | requirement | command | status | limitations |
 |---|---|---|---|---|
 | (defect) mic crash | n/a | crash reports `JARVIS-2026-12-15-2034xx.ips`: `EXC_BREAKPOINT` in `closure #1 in MicLevelMonitor.start()` on the audio thread (main-actor isolation check). Fix: tap built in a nonisolated function with a Sendable sink. `JARVIS --mic-selftest` drives the same tap code from a manual-rendering engine with a synthetic tone and passes; `scripts/verify_dmg.sh` runs it | PASS (scripted) | the real microphone path, with the macOS permission prompt, was not exercised here (no screen or microphone access); the owner should confirm |
+
+## Release 0.3.3 — Settings window wired to the Core (macOS arm64 only)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| (feature) settings | n/a | `JARVIS --engine-selftest` on the built app with an isolated `JARVIS_HOME`: real Core + PostgreSQL; suspend→suspended, resume→ready, safe mode→safeMode, exit→ready, isolate network→offline, restore→online, memory export (with disclosure), overview; all through the `CoreConnection` calls the Settings window uses; `verify_dmg.sh` VERIFIED | PASS (scripted) | the window itself was only rendered offscreen (AppKit controls show placeholder glyphs) and never clicked; NIM key save, erase-all, launch-at-login and the file save dialog were not exercised; emergency stop not driven from the app |

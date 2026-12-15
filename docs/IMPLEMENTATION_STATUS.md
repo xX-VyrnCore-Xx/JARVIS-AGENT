@@ -236,6 +236,10 @@ The release now contains only `JARVIS-0.3.1-macos-arm64.dmg`; the Core, PostgreS
 
 Enabling the microphone crashed the app: the audio-thread tap inherited main-actor isolation. Fixed and covered by `--mic-selftest` (part of `verify_dmg.sh`).
 
+## Release v0.3.3 — Settings window
+
+The gear opens a Settings window wired to the Core and the local engine. Control calls verified by the engine self-test; UI interaction not verified here.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

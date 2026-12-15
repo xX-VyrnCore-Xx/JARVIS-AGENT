@@ -251,6 +251,23 @@ actor CoreConnection {
         _ = try await Jarvis_V1_MemoryService.Client(wrapping: client).forget(req, options: options)
     }
 
+    /// Owner emergency control (suspend, safe mode, network isolation, emergency stop). Authenticated by the
+    /// local peer credential only; the Core answers with the phase it actually reached.
+    func control(_ action: Jarvis_V1_ControlAction, reason: String) async throws -> (phase: CorePhase, online: Bool, unknownEffects: UInt32) {
+        var req = Jarvis_V1_ControlRequest(); req.action = action; req.reason = reason
+        var options = CallOptions.defaults; options.timeout = .seconds(5)
+        let r = try await Jarvis_V1_ControlService.Client(wrapping: client).apply(req, options: options)
+        return (Self.phase(r.phase), r.connectivity == .online, r.unknownEffects)
+    }
+
+    /// Everything the Core holds about the owner's memories, with provenance and history, as JSON.
+    func exportMemories() async throws -> (json: String, disclosure: String) {
+        var req = Jarvis_V1_MemoryExportRequest(); req.principalID = ownerPrincipal
+        var options = CallOptions.defaults; options.timeout = .seconds(15)
+        let r = try await Jarvis_V1_MemoryService.Client(wrapping: client).export(req, options: options)
+        return (r.json, r.disclosure)
+    }
+
     /// States of the principal's recent tool runs, by run id.
     func runStates() async throws -> [String: String] {
         var req = Jarvis_V1_ListRunsRequest()

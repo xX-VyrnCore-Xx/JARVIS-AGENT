@@ -12,6 +12,10 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.3.3 — 2026-12-15 — Settings window wired to the Core
+- Added: the gear opens a real Settings window (⌘,) with General, Core and controls, Model, Voice, Data and privacy, About. Owner controls (suspend, resume, safe mode, network isolation, emergency stop), memory export, NIM key and model, engine restart, logs, erase-all-data and launch at login act on the real Core and engine.
+- Verification: `JARVIS --engine-selftest` now also drives suspend/resume, safe mode, network isolate/restore, memory export and the overview through the same calls the window uses.
+
 ## 0.3.2 — 2026-12-15 — Microphone crash fix
 - Fixed: the app crashed when the microphone was enabled (the audio-thread tap inherited main-actor isolation and trapped). Regression check: `JARVIS --mic-selftest`, run by `scripts/verify_dmg.sh`.
 

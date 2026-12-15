@@ -6,7 +6,7 @@ import SwiftUI
 struct DashboardHeaderView: View {
     @Bindable var model: DashboardViewModel
     @State private var showNotifications = false
-    @State private var showSettings = false
+    @Environment(\.openSettings) private var openSettings
     @State private var showProfile = false
 
     static let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.3.0"
@@ -34,9 +34,7 @@ struct DashboardHeaderView: View {
                 .keyboardShortcut("k", modifiers: .command)
             HeaderButton(symbol: "bell", label: "Notifiche", badge: !model.alerts.isEmpty) { showNotifications.toggle() }
                 .popover(isPresented: $showNotifications, arrowEdge: .bottom) { NotificationsPopover(alerts: model.alerts) }
-            HeaderButton(symbol: "gearshape", label: "Impostazioni") { showSettings.toggle() }
-                .keyboardShortcut(",", modifiers: .command)
-                .popover(isPresented: $showSettings, arrowEdge: .bottom) { SettingsPopover(model: model) }
+            HeaderButton(symbol: "gearshape", label: "Impostazioni (⌘,)") { openSettings() }
             HeaderButton(symbol: "person.crop.circle", label: "Profilo") { showProfile.toggle() }
                 .popover(isPresented: $showProfile, arrowEdge: .bottom) { ProfilePopover(model: model) }
         }
@@ -145,22 +143,6 @@ struct NotificationsPopover: View {
             }
         }
         .padding(DS.Space.l).frame(minWidth: 260, alignment: .leading)
-    }
-}
-
-struct SettingsPopover: View {
-    @Bindable var model: DashboardViewModel
-    var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.m) {
-            Text("Impostazioni").font(DS.Typeface.title)
-            Toggle("Riduci animazioni", isOn: $model.reduceMotionOverride)
-            Divider()
-            Text("Socket del Core").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
-            Text(model.socketPath).font(DS.Typeface.metric).textSelection(.enabled)
-            Text("Se «Riduci movimento» è attivo in macOS, le animazioni sono ridotte comunque.")
-                .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(DS.Space.l).frame(width: 300, alignment: .leading)
     }
 }
 

@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import JarvisClientKit
 import Observation
+import JarvisCoreAPI
 
 enum NavItem: String, CaseIterable, Identifiable {
     case dashboard, chat, agents, tools, memory, connectors, analytics, system
@@ -130,6 +131,34 @@ final class DashboardViewModel {
                 n += 1
                 try? await Task.sleep(for: .seconds(1))
             }
+        }
+    }
+
+    /// Opens a fresh connection (after the engine was restarted or its settings changed).
+    func reconnect() {
+        let c = connection
+        loop?.cancel(); loop = nil; connection = nil
+        Task { await c?.stop() }
+        start()
+    }
+
+    /// Owner control sent to the Core; the note says what the Core really answered.
+    private(set) var controlNote: String?
+    func control(_ action: Jarvis_V1_ControlAction, reason: String) async {
+        guard let connection else { controlNote = "Core non raggiungibile."; return }
+        do {
+            let r = try await connection.control(action, reason: reason)
+            controlNote = "Core: \(r.phase), rete \(r.online ? "attiva" : "isolata")" + (r.unknownEffects > 0 ? ", \(r.unknownEffects) effetti incerti da verificare" : "")
+        } catch {
+            controlNote = "Il Core ha rifiutato o non ha risposto: \(error.localizedDescription)"
+        }
+    }
+
+    /// Owner export of the memories; nil with `controlNote` set when the Core cannot provide it.
+    func exportMemories() async -> (json: String, disclosure: String)? {
+        guard let connection else { controlNote = "Core non raggiungibile."; return nil }
+        do { return try await connection.exportMemories() } catch {
+            controlNote = "Esportazione non riuscita: \(error.localizedDescription)"; return nil
         }
     }
 

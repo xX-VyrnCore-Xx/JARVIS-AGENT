@@ -1,5 +1,7 @@
+import JarvisClientKit
 import AppKit
 import Foundation
+import JarvisCoreAPI
 import SwiftUI
 
 /// Opt-in measurement hook: `JARVIS_PERF_SECONDS=N` prints frame statistics after N seconds and quits,
@@ -66,6 +68,37 @@ struct JarvisApp: App {
     @State private var model = DashboardViewModel(socketPath: resolveSocketPath())
     @State private var setup = SetupModel()
 
+    /// Drives the owner controls and the export through the same `CoreConnection` calls the Settings window uses.
+    static func controlSelfTest(socket: String) -> Int32 {
+        let failed = FailureList()
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            defer { done.signal() }
+            guard let c = try? CoreConnection(socketPath: socket) else { failed.add("connect"); return }
+            await c.start()
+            func step(_ name: String, _ action: Jarvis_V1_ControlAction, expect: (JarvisClientKit.CorePhase, Bool) -> Bool) async {
+                do {
+                    let r = try await c.control(action, reason: "selftest")
+                    if expect(r.phase, r.online) { print("selftest: \(name) -> \(r.phase), online=\(r.online)") } else { failed.add("\(name) gave \(r.phase)/\(r.online)") }
+                } catch { failed.add("\(name): \(error)") }
+            }
+            await step("suspend", .suspend) { p, _ in p == .suspended }
+            await step("resume", .resume) { p, _ in p == .ready }
+            await step("safe mode", .safeMode) { p, _ in p == .safeMode }
+            await step("exit safe mode", .exitSafeMode) { p, _ in p == .ready }
+            await step("isolate network", .isolateNetwork) { _, o in !o }
+            await step("restore network", .restoreNetwork) { _, o in o }
+            do { let e = try await c.exportMemories(); print("selftest: export ok (\(e.json.count) bytes, disclosure: \(e.disclosure.isEmpty ? "none" : "given"))") }
+            catch { failed.add("export: \(error)") }
+            do { let o = try await c.overview(); print("selftest: overview ok (pending approvals \(o.pendingApprovals))") }
+            catch { failed.add("overview: \(error)") }
+            await c.stop()
+        }
+        done.wait()
+        for f in failed.all { print("selftest: FAILED \(f)") }
+        return failed.all.isEmpty ? 0 : 1
+    }
+
     init() {
         // `JARVIS --engine-selftest`: provisions, starts and stops the bundled engine without any UI, for
         // release verification. Exit status 0 only if the Core really answered on its socket.
@@ -77,6 +110,7 @@ struct JarvisApp: App {
                 try rt.start(rt.loadState())
                 print("selftest: core socket answers = \(rt.coreIsUp())")
                 code = rt.coreIsUp() ? 0 : 1
+                if code == 0 { code = Self.controlSelfTest(socket: rt.paths.coreSocket.path) }
             } catch { print("selftest: FAILED \(error.localizedDescription)") }
             rt.stop()
             print("selftest: stopped, core socket answers = \(rt.coreIsUp())")
@@ -102,6 +136,23 @@ struct JarvisApp: App {
             }
             exit(0)
         }
+        if let i = CommandLine.arguments.firstIndex(of: "--render-settings"), i + 1 < CommandLine.arguments.count {
+            let dir = CommandLine.arguments[i + 1]
+            _ = NSApplication.shared
+            MainActor.assumeIsolated {
+                OffscreenRender.active = true
+                let m = SetupModel(), d = DashboardViewModel(socketPath: "/nonexistent")
+                for p in ["general", "core", "model", "voice", "data", "about"] {
+                    let r = ImageRenderer(content: SettingsView(setup: m, model: d, initialPane: p))
+                    r.scale = 1
+                    if let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+                       let png = rep.representation(using: .png, properties: [:]) {
+                        try? png.write(to: URL(fileURLWithPath: "\(dir)/settings-\(p).png"))
+                    }
+                }
+            }
+            exit(0)
+        }
         NSApplication.shared.setActivationPolicy(.regular)
     }
 
@@ -113,6 +164,9 @@ struct JarvisApp: App {
                 .onAppear { wire() }
         }
         .windowResizability(.contentMinSize)
+        Settings {
+            SettingsView(setup: setup, model: model)
+        }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
         .commands { CommandGroup(replacing: .newItem) {} }
@@ -134,4 +188,10 @@ private struct WindowConfigurator: NSViewRepresentable {
         return v
     }
     func updateNSView(_ v: NSView, context: Context) {}
+}
+
+final class FailureList: @unchecked Sendable {
+    private let lock = NSLock(); private var items: [String] = []
+    func add(_ s: String) { lock.lock(); items.append(s); lock.unlock() }
+    var all: [String] { lock.lock(); defer { lock.unlock() }; return items }
 }

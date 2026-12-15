@@ -1,0 +1,360 @@
+import AppKit
+import JarvisCoreAPI
+import ServiceManagement
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// `ImageRenderer` cannot draw a ScrollView's content, so the offscreen render path skips it.
+enum OffscreenRender { nonisolated(unsafe) static var active = false }
+
+struct Scroller<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        if OffscreenRender.active { content.frame(maxHeight: .infinity, alignment: .top) } else { ScrollView { content } }
+    }
+}
+
+private enum Pane: String, CaseIterable, Identifiable {
+    case general, core, model, voice, data, about
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .general: "Generale"
+        case .core: "Core e controlli"
+        case .model: "Modello"
+        case .voice: "Voce"
+        case .data: "Dati e privacy"
+        case .about: "Informazioni"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .general: "slider.horizontal.3"
+        case .core: "cpu"
+        case .model: "sparkles"
+        case .voice: "waveform"
+        case .data: "lock.shield"
+        case .about: "info.circle"
+        }
+    }
+}
+
+/// The settings window (⌘,). Every control acts on the real Core or the real engine process; when something
+/// cannot be done the message says so instead of pretending.
+struct SettingsView: View {
+    @Bindable var setup: SetupModel
+    @Bindable var model: DashboardViewModel
+    @State private var pane: Pane
+
+    init(setup: SetupModel, model: DashboardViewModel, initialPane: String = "general") {
+        self.setup = setup; self.model = model
+        _pane = State(initialValue: Pane(rawValue: initialPane) ?? .general)
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar
+            Rectangle().fill(DS.Palette.cyan.opacity(0.12)).frame(width: 1)
+            Scroller {
+                VStack(alignment: .leading, spacing: DS.Space.l) {
+                    Text(pane.title).font(.system(size: 22, weight: .light)).foregroundStyle(DS.Palette.textPrimary)
+                    switch pane {
+                    case .general: GeneralPane(setup: setup, model: model)
+                    case .core: CorePane(setup: setup, model: model)
+                    case .model: ModelPane(setup: setup, model: model)
+                    case .voice: VoicePane(model: model)
+                    case .data: DataPane(setup: setup, model: model)
+                    case .about: AboutPane(model: model)
+                    }
+                }
+                .padding(DS.Space.xl)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(width: 820, height: 600)
+        .background(DS.Palette.background)
+        .preferredColorScheme(.dark)
+        .onAppear { setup.loadSettings() }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("JARVIS").font(.system(size: 14, weight: .semibold)).foregroundStyle(DS.Palette.cyan)
+                    Text("Impostazioni").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+                }
+            }
+            .padding(.bottom, DS.Space.l)
+            ForEach(Pane.allCases) { p in
+                Button { pane = p } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: p.symbol).frame(width: 20)
+                        Text(p.title)
+                        Spacer(minLength: 0)
+                    }
+                    .font(.system(size: 13, weight: pane == p ? .semibold : .regular))
+                    .foregroundStyle(pane == p ? DS.Palette.cyan : DS.Palette.textPrimary)
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: DS.Radius.control).fill(pane == p ? DS.Palette.cyan.opacity(0.12) : .clear))
+                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.control).stroke(pane == p ? DS.Palette.cyan.opacity(0.35) : .clear, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(p.title)
+            }
+            Spacer()
+        }
+        .padding(DS.Space.l)
+        .frame(width: 210)
+        .background(DS.Palette.surface.opacity(0.6))
+    }
+}
+
+// MARK: - Building blocks
+
+private struct Card<Content: View>: View {
+    let title: String
+    var footer: String?
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.m) {
+            Text(title.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(1.4).foregroundStyle(DS.Palette.textSecondary)
+            VStack(alignment: .leading, spacing: DS.Space.m) { content }
+                .padding(DS.Space.l)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: DS.Radius.panel).fill(DS.Palette.surface.opacity(0.85)))
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.panel).stroke(DS.Palette.cyan.opacity(0.14), lineWidth: 1))
+            if let footer { Text(footer).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+}
+
+private struct Line: View {
+    let label: String
+    let value: String
+    var tone: DS.Tone? = nil
+    var body: some View {
+        HStack {
+            Text(label).font(DS.Typeface.body).foregroundStyle(DS.Palette.textSecondary)
+            Spacer()
+            if let tone { StatusDot(tone: tone) }
+            Text(value).font(DS.Typeface.metric).foregroundStyle(DS.Palette.textPrimary).textSelection(.enabled)
+        }
+    }
+}
+
+private struct Note: View {
+    let text: String?
+    var body: some View {
+        if let text, !text.isEmpty {
+            Label(text, systemImage: "info.circle").font(DS.Typeface.caption).foregroundStyle(DS.Palette.cyan).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private func fmtBytes(_ b: UInt64) -> String { ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .file) }
+
+// MARK: - Panes
+
+private struct GeneralPane: View {
+    @Bindable var setup: SetupModel
+    @Bindable var model: DashboardViewModel
+    @State private var login = SMAppService.mainApp.status == .enabled
+    @State private var loginNote: String?
+
+    var body: some View {
+        Card(title: "Aspetto", footer: "Se «Riduci movimento» è attivo in macOS, le animazioni sono ridotte comunque.") {
+            Toggle("Riduci animazioni del nucleo", isOn: $model.reduceMotionOverride)
+        }
+        Card(title: "Avvio") {
+            Toggle("Apri JARVIS all'accesso", isOn: Binding(get: { login }, set: { setLogin($0) }))
+            Note(text: loginNote)
+            Button("Ripeti la configurazione guidata") { setup.repeatSetup() }
+                .disabled(!setup.runtime.isBundled)
+        }
+    }
+
+    private func setLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            login = SMAppService.mainApp.status == .enabled
+            loginNote = on && !login ? "macOS richiede l'approvazione in Impostazioni di Sistema → Generali → Elementi di login." : nil
+        } catch {
+            login = SMAppService.mainApp.status == .enabled
+            loginNote = "Non riuscito: \(error.localizedDescription)"
+        }
+    }
+}
+
+private struct CorePane: View {
+    @Bindable var setup: SetupModel
+    @Bindable var model: DashboardViewModel
+    @State private var confirmStop = false
+
+    private var phase: String {
+        guard let c = model.core else { return "non raggiungibile" }
+        return "\(c.phase)"
+    }
+
+    var body: some View {
+        Card(title: "Stato") {
+            Line(label: "Collegamento", value: "\(model.linkState)".components(separatedBy: "(").first ?? "", tone: model.core?.ready == true ? .ok : .failure)
+            Line(label: "Fase del Core", value: phase)
+            Line(label: "Rete in uscita", value: model.core.map { $0.connectivityOnline ? "attiva" : "isolata" } ?? "—")
+            if let c = model.core { Line(label: "Latenza", value: String(format: "%.0f ms", c.roundTrip * 1000)) }
+            if let d = model.overview?.databaseBytes { Line(label: "Database", value: fmtBytes(d)) }
+            if let o = model.overview { Line(label: "Approvazioni in attesa", value: "\(o.pendingApprovals)") }
+            Line(label: "Socket", value: model.socketPath)
+        }
+        Card(title: "Controlli del proprietario", footer: "Agiscono sul Core reale e restano disponibili anche se database o modello non rispondono. Il Core risponde con la fase raggiunta.") {
+            HStack {
+                Button("Sospendi") { Task { await model.control(.suspend, reason: "settings") } }
+                Button("Riprendi") { Task { await model.control(.resume, reason: "settings") } }
+                Button("Modalità sicura") { Task { await model.control(.safeMode, reason: "settings") } }
+                Button("Esci dalla modalità sicura") { Task { await model.control(.exitSafeMode, reason: "settings") } }
+            }
+            HStack {
+                Button("Isola la rete") { Task { await model.control(.isolateNetwork, reason: "settings") } }
+                Button("Ripristina la rete") { Task { await model.control(.restoreNetwork, reason: "settings") } }
+                Spacer()
+                Button("Arresto di emergenza…", role: .destructive) { confirmStop = true }
+            }
+            Note(text: model.controlNote)
+        }
+        .confirmationDialog("Arrestare subito il Core?", isPresented: $confirmStop) {
+            Button("Arresto di emergenza", role: .destructive) { Task { await model.control(.emergencyStop, reason: "settings") } }
+        } message: { Text("Il Core si ferma subito. Gli effetti in corso vengono segnati come incerti e verificati al riavvio.") }
+
+        Card(title: "Motore locale", footer: setup.runtime.isBundled ? "Il Core e il database girano dentro l'app e si fermano quando la chiudi." : "Build di sviluppo: il Core non è gestito dall'app.") {
+            HStack {
+                Button { Task { await setup.restartEngine(); model.reconnect() } } label: {
+                    if setup.engineBusy { ProgressView().controlSize(.small) } else { Text("Riavvia il motore") }
+                }
+                .disabled(!setup.runtime.isBundled || setup.engineBusy)
+                Button("Mostra i log") { NSWorkspace.shared.open(setup.runtime.paths.logs) }
+                    .disabled(!setup.runtime.isBundled)
+            }
+            Note(text: setup.settingsNote)
+        }
+    }
+}
+
+private struct ModelPane: View {
+    @Bindable var setup: SetupModel
+    @Bindable var model: DashboardViewModel
+
+    var body: some View {
+        Card(title: "Stato del modello") {
+            if let o = model.overview {
+                Line(label: "Provider", value: o.configured ? o.provider : "non configurato", tone: o.configured ? .ok : .unavailable)
+                if o.configured { Line(label: "Modello", value: o.modelID) }
+                Line(label: "Richieste (ultimo minuto / totali)", value: "\(o.requestsLastMinute) / \(o.requestsTotal)")
+                Line(label: "In corso", value: "\(o.inFlight)")
+            } else {
+                Text("Il Core non ha ancora risposto.").font(DS.Typeface.body).foregroundStyle(DS.Palette.textSecondary)
+            }
+        }
+        Card(title: "NVIDIA NIM", footer: "La chiave è salvata in un file privato (permessi 0600) e passata al Core all'avvio; non compare nei log. Salvando, il Core viene riavviato.") {
+            Line(label: "Chiave salvata", value: setup.hasProviderKey ? "sì" : "no", tone: setup.hasProviderKey ? .ok : .unavailable)
+            SecureField(setup.hasProviderKey ? "Nuova chiave (lascia vuoto per tenere quella attuale)" : "Chiave API NVIDIA NIM", text: $setup.providerKey).textFieldStyle(.roundedBorder)
+            TextField("Modello", text: $setup.providerModel).textFieldStyle(.roundedBorder)
+            Toggle(isOn: $setup.providerAccepted) {
+                Text("Capisco che le richieste inviate al modello escono dal mio Mac e sono soggette all'informativa del provider. Sono ridotte al minimo e non includono dati sensibili.")
+                    .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+            }
+            HStack {
+                Button { Task { await setup.applyProvider(); model.reconnect() } } label: {
+                    if setup.engineBusy { ProgressView().controlSize(.small) } else { Text("Salva e applica") }
+                }
+                .buttonStyle(.borderedProminent).tint(DS.Palette.blue)
+                .disabled(setup.engineBusy || !setup.runtime.isBundled)
+                Button("Rimuovi la chiave", role: .destructive) { Task { await setup.removeProvider(); model.reconnect() } }
+                    .disabled(setup.engineBusy || !setup.hasProviderKey)
+            }
+            Note(text: setup.settingsNote)
+        }
+    }
+}
+
+private struct VoicePane: View {
+    @Bindable var model: DashboardViewModel
+    var body: some View {
+        Card(title: "Microfono", footer: "JARVIS misura il livello del microfono per mostrare che ti ascolta. L'audio non viene registrato né inviato. Non c'è ancora riconoscimento vocale.") {
+            switch model.micAccess {
+            case .authorized: Line(label: "Accesso", value: "autorizzato", tone: .ok)
+            case .denied: Line(label: "Accesso", value: "negato", tone: .failure)
+            case .restricted: Line(label: "Accesso", value: "limitato dal sistema", tone: .failure)
+            case .noInputDevice: Line(label: "Accesso", value: "nessun microfono", tone: .warning)
+            case .notDetermined: Line(label: "Accesso", value: "non ancora richiesto", tone: .unavailable)
+            }
+            HStack {
+                Button(model.micCapturing ? "Spegni il microfono" : "Accendi il microfono") { Task { await model.toggleMic() } }
+                Button("Impostazioni di Sistema…") {
+                    if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") { NSWorkspace.shared.open(u) }
+                }
+            }
+        }
+        Card(title: "Risposte vocali", footer: "Sintesi vocale locale di macOS: nessun testo lascia il Mac. Parlare sopra la voce la interrompe e il Core registra quanto è stato ascoltato.") {
+            Toggle("Leggi ad alta voce le risposte", isOn: Binding(get: { model.speakReplies }, set: { model.setSpeakReplies($0) }))
+            if let n = model.speechNote { Note(text: n) }
+        }
+    }
+}
+
+private struct DataPane: View {
+    @Bindable var setup: SetupModel
+    @Bindable var model: DashboardViewModel
+    @State private var confirmErase = false
+    @State private var exportNote: String?
+
+    var body: some View {
+        Card(title: "I tuoi dati", footer: "Tutto resta sul tuo Mac, cifrato a riposo. L'esportazione contiene le memorie con provenienza e cronologia; non copre backup già esistenti.") {
+            Line(label: "Cartella dei dati", value: setup.runtime.paths.support.path)
+            HStack {
+                Button("Esporta le memorie…") { Task { await export() } }
+                Button("Mostra nel Finder") { NSWorkspace.shared.activateFileViewerSelecting([setup.runtime.paths.support]) }
+                    .disabled(!setup.runtime.isBundled)
+            }
+            Note(text: exportNote)
+        }
+        Card(title: "Zona pericolosa", footer: "Cancella database, memorie, chiavi di cifratura, log e la chiave del modello. Non si può annullare: senza le chiavi i backup esistenti non sono più leggibili.") {
+            Button("Elimina tutti i dati e chiudi JARVIS…", role: .destructive) { confirmErase = true }
+                .disabled(!setup.runtime.isBundled || setup.engineBusy)
+        }
+        .confirmationDialog("Eliminare definitivamente tutti i dati di JARVIS?", isPresented: $confirmErase) {
+            Button("Elimina tutto", role: .destructive) { Task { await setup.eraseEverythingAndQuit() } }
+        } message: { Text("L'operazione è permanente.") }
+    }
+
+    private func export() async {
+        guard let r = await model.exportMemories() else { exportNote = model.controlNote; return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "jarvis-memorie.json"
+        guard panel.runModal() == .OK, let url = panel.url else { exportNote = "Esportazione annullata."; return }
+        do {
+            try Data(r.json.utf8).write(to: url, options: [.atomic, .completeFileProtection])
+            exportNote = "Salvato in \(url.path). \(r.disclosure)"
+        } catch { exportNote = "Impossibile scrivere il file: \(error.localizedDescription)" }
+    }
+}
+
+private struct AboutPane: View {
+    let model: DashboardViewModel
+    var body: some View {
+        Card(title: "JARVIS") {
+            Line(label: "Versione", value: DashboardHeaderView.version)
+            Line(label: "Identità", value: "proprietario locale (utente macOS)")
+            Line(label: "Firma", value: "ad-hoc, non notarizzata")
+        }
+        Card(title: "Documenti inclusi nell'app", footer: "SBOM, licenze di terze parti, guida e registro dei rischi della release.") {
+            Button("Apri la cartella dei documenti") {
+                if let u = Bundle.main.resourceURL?.appendingPathComponent("legal") { NSWorkspace.shared.open(u) }
+            }
+            Button("Pagina delle release su GitHub") {
+                if let u = URL(string: "https://github.com/xX-VyrnCore-Xx/JARVIS-AGENT/releases") { NSWorkspace.shared.open(u) }
+            }
+        }
+    }
+}

@@ -170,6 +170,15 @@ struct LocalRuntime: Sendable {
         }
     }
 
+    func removeNIMKey() { try? FileManager.default.removeItem(at: paths.nimKey) }
+    var hasNIMKey: Bool { FileManager.default.fileExists(atPath: paths.nimKey.path) }
+
+    /// Stops the engine and deletes every file JARVIS created (database, keys, workspace, logs, sockets).
+    func eraseEverything() {
+        stop()
+        for d in [paths.support, paths.run] { try? FileManager.default.removeItem(at: d) }
+    }
+
     func storeNIMKey(_ key: String) throws {
         try ensure(paths.secrets)
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)

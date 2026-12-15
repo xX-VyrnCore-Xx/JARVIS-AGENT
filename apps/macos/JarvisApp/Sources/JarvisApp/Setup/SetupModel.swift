@@ -76,6 +76,70 @@ final class SetupModel {
         if case .failure(let e) = r { engine = .failed(e.localizedDescription); state.nimEnabled = false }
     }
 
+    // MARK: Settings operations (the engine runs from the app bundle; these act on it for real)
+
+    private(set) var engineBusy = false
+    private(set) var settingsNote: String?
+    var providerKey = ""
+    var providerModel = ""
+    var providerAccepted = false
+
+    var hasProviderKey: Bool { runtime.hasNIMKey }
+
+    func loadSettings() {
+        if runtime.isBundled { state = runtime.loadState() }
+        providerModel = state.nimModel
+    }
+
+    /// Runs `work` off the main thread with the engine stopped around it, then starts it again.
+    private func withEngineRestart(_ done: String, _ work: @escaping @Sendable (LocalRuntime, SetupState) throws -> Void, mutate: (inout SetupState) -> Void) async {
+        guard runtime.isBundled else { settingsNote = "Questa è una build di sviluppo: il motore non è gestito dall'app."; return }
+        engineBusy = true; defer { engineBusy = false }
+        mutate(&state)
+        let rt = runtime, st = state
+        let r = await Task.detached { Result { try work(rt, st); rt.stop(); try rt.start(st); try rt.saveState(st) } }.value
+        switch r {
+        case .success: settingsNote = done
+        case .failure(let e): settingsNote = "Operazione non riuscita: \(e.localizedDescription)"
+        }
+    }
+
+    func restartEngine() async {
+        await withEngineRestart("Motore riavviato.", { _, _ in }, mutate: { _ in })
+    }
+
+    func applyProvider() async {
+        guard providerAccepted else { settingsNote = "Conferma prima l'informativa sulla privacy."; return }
+        let key = providerKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let model = providerModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (key.count >= 20 || runtime.hasNIMKey), !model.isEmpty else { settingsNote = "Inserisci una chiave valida e un modello."; return }
+        providerKey = ""
+        await withEngineRestart("Modello collegato: il Core è stato riavviato con la nuova configurazione.", { rt, _ in
+            if key.count >= 20 { try rt.storeNIMKey(key) }
+        }, mutate: { $0.nimEnabled = true; $0.nimModel = model })
+    }
+
+    func removeProvider() async {
+        await withEngineRestart("Chiave rimossa: JARVIS usa solo le funzioni locali.", { rt, _ in rt.removeNIMKey() }, mutate: { $0.nimEnabled = false })
+        providerAccepted = false
+    }
+
+    func repeatSetup() {
+        state.completed = false
+        try? runtime.saveState(state)
+        engine = .idle; step = .welcome; micAccess = MicLevelMonitor.access
+        runtime.stop()
+        mode = .wizard
+    }
+
+    /// Deletes all local data after the owner confirmed in the UI. The app quits afterwards.
+    func eraseEverythingAndQuit() async {
+        let rt = runtime
+        engineBusy = true
+        await Task.detached { rt.eraseEverything() }.value
+        NSApplication.shared.terminate(nil)
+    }
+
     func next() { if let n = SetupStep(rawValue: step.rawValue + 1) { step = n } }
     func back() { if let p = SetupStep(rawValue: step.rawValue - 1) { step = p } }
 
