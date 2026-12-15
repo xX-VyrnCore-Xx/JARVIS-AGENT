@@ -816,3 +816,116 @@ async fn global_cursor_is_gapless_and_unaffected_by_rollbacks_and_rejections() {
     let evs = store.read_events_after(0, 1000).await.unwrap();
     assert!(evs.iter().zip(1i64..).all(|(e, n)| e.cursor == n));
 }
+
+/// AT-DAT-001 / AT-SEC-002 (database part): roles enforce write ownership. Each probe runs on a
+/// fresh connection under `SET ROLE`, so a compromised holder of that role has exactly this reach.
+#[tokio::test(flavor = "multi_thread")]
+async fn database_roles_enforce_write_ownership() {
+    let (cl, store) = setup().await;
+    store
+        .register_principal("p1", jarvis_store::PrincipalKind::OwnerDevice, now())
+        .await
+        .unwrap();
+    store
+        .execute(&cmd(C1, AGG, 0, b"a"), &Fixed(now()))
+        .await
+        .unwrap();
+
+    async fn as_role(cl: &Cluster, role: &str, sql: &str) -> Result<u64, String> {
+        let (c, conn) = cl.config().connect(NoTls).await.unwrap();
+        tokio::spawn(conn);
+        c.batch_execute(&format!("set role {role}")).await.unwrap();
+        c.execute(sql, &[]).await.map_err(|e| {
+            e.as_db_error()
+                .map_or_else(|| e.to_string(), |d| d.message().to_owned())
+        })
+    }
+    let denied = |r: Result<u64, String>| {
+        let e = r.expect_err("must be denied");
+        assert!(e.contains("permission denied"), "unexpected failure: {e}");
+    };
+
+    // Untrusted worker: reads events, nothing else.
+    as_role(&cl, "jarvis_worker", "select * from core.event")
+        .await
+        .unwrap();
+    denied(
+        as_role(
+            &cl,
+            "jarvis_worker",
+            "insert into core.outbox (event_id, created_at) select event_id, now() from core.event",
+        )
+        .await,
+    );
+    denied(as_role(&cl, "jarvis_worker", "select * from security.rule").await);
+    denied(
+        as_role(
+            &cl,
+            "jarvis_worker",
+            "update security.rule set effect = 'allow'",
+        )
+        .await,
+    );
+    denied(as_role(&cl, "jarvis_worker", "select * from security.audit_log").await);
+    denied(as_role(&cl, "jarvis_worker", "select * from core.command_ledger").await);
+
+    // Core owner: writes core.*, reads but never writes policy, no deletes, no audit access.
+    as_role(
+        &cl,
+        "jarvis_core_writer",
+        "update core.aggregate set updated_at = now()",
+    )
+    .await
+    .unwrap();
+    as_role(&cl, "jarvis_core_writer", "select * from security.rule")
+        .await
+        .unwrap();
+    denied(as_role(&cl, "jarvis_core_writer", "insert into security.rule (principal_id, action, effect, revision, created_at) values ('p1','a','allow',1,now())").await);
+    denied(
+        as_role(
+            &cl,
+            "jarvis_core_writer",
+            "update security.principal set revoked_at = null",
+        )
+        .await,
+    );
+    denied(as_role(&cl, "jarvis_core_writer", "delete from core.event").await);
+    denied(
+        as_role(
+            &cl,
+            "jarvis_core_writer",
+            "select * from security.audit_log",
+        )
+        .await,
+    );
+
+    // Security owner: policy and append-only audit; nothing in core.*, no audit rewrite.
+    as_role(&cl, "jarvis_security_writer",
+        "insert into security.rule (principal_id, action, effect, revision, created_at) values ('p1','a','allow',1,now())").await.unwrap();
+    denied(
+        as_role(
+            &cl,
+            "jarvis_security_writer",
+            "update core.aggregate set revision = 99",
+        )
+        .await,
+    );
+    denied(as_role(&cl, "jarvis_security_writer", "select * from core.event").await);
+    denied(
+        as_role(
+            &cl,
+            "jarvis_security_writer",
+            "update security.audit_log set outcome = 'x'",
+        )
+        .await,
+    );
+    denied(
+        as_role(
+            &cl,
+            "jarvis_security_writer",
+            "delete from security.audit_log",
+        )
+        .await,
+    );
+    denied(as_role(&cl, "jarvis_security_writer", "delete from security.rule").await);
+}

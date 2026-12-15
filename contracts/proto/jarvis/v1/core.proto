@@ -4,6 +4,7 @@ syntax = "proto3";
 package jarvis.v1;
 
 import "jarvis/v1/common.proto";
+import "jarvis/v1/health.proto";
 
 service CoreService {
   // Authenticates the peer, validates the envelope, authorizes (default deny), then applies it exactly once.
@@ -41,4 +42,42 @@ message StreamedEvent {
 message Resync {
   uint64 floor_cursor = 1;
   uint64 head_cursor = 2;
+}
+
+// ControlService: owner emergency controls (REQ-SEC-004, REQ-INC-002). Authenticated by the local peer
+// credential only; deliberately independent of the policy store, the database and inference, so the
+// controls stay usable when those are unavailable.
+service ControlService {
+  rpc Apply(ControlRequest) returns (ControlResponse);
+  // Monotonic in-process counters (no payloads or identifiers).
+  rpc Metrics(MetricsRequest) returns (MetricsResponse);
+}
+
+enum ControlAction {
+  CONTROL_ACTION_UNSPECIFIED = 0;
+  CONTROL_ACTION_SUSPEND = 1;          // READY -> SUSPENDED: stop accepting work
+  CONTROL_ACTION_RESUME = 2;           // SUSPENDED -> READY
+  CONTROL_ACTION_SAFE_MODE = 3;        // READY -> SAFE_MODE
+  CONTROL_ACTION_EXIT_SAFE_MODE = 4;   // SAFE_MODE -> READY
+  CONTROL_ACTION_ISOLATE_NETWORK = 5;  // connectivity -> OFFLINE (blocks future egress)
+  CONTROL_ACTION_RESTORE_NETWORK = 6;  // connectivity -> ONLINE (only while READY)
+  CONTROL_ACTION_REVOKE_PRINCIPAL = 7; // needs the database; principal_id required
+  CONTROL_ACTION_EMERGENCY_STOP = 8;   // begin shutdown immediately; never waits for the database
+}
+
+message ControlRequest {
+  ControlAction action = 1;
+  string principal_id = 2;  // REVOKE_PRINCIPAL only
+  string reason = 3;        // free text for the audit trail, clipped
+}
+
+message ControlResponse {
+  RuntimePhase phase = 1;
+  Connectivity connectivity = 2;
+}
+
+message MetricsRequest {}
+
+message MetricsResponse {
+  map<string, uint64> counters = 1;
 }

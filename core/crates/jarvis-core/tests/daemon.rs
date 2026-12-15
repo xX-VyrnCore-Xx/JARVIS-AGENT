@@ -627,3 +627,261 @@ async fn graceful_shutdown_is_not_blocked_by_open_streams() {
     assert!(end.is_err() || end.unwrap().is_none());
     drop(e.cl);
 }
+
+// ---- REQ-SEC-004 / REQ-INC-002: owner emergency controls -------------------------------------
+
+use jarvis_contracts::v1::{
+    Connectivity, ControlAction, ControlRequest, MetricsRequest,
+    control_service_client::ControlServiceClient,
+};
+
+fn ctl(action: ControlAction) -> ControlRequest {
+    ControlRequest {
+        action: action as i32,
+        principal_id: String::new(),
+        reason: "test".into(),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn suspend_and_safe_mode_stop_work_and_resume_restores_it() {
+    let e = boot(None).await;
+    grant_stream(&e).await;
+    let mut c = CoreServiceClient::new(channel(&e.sock).await);
+    let mut k = ControlServiceClient::new(channel(&e.sock).await);
+    let mut h = HealthServiceClient::new(channel(&e.sock).await);
+
+    c.execute(cmd(&id(1), "dev1", ACT)).await.unwrap();
+    let mut ev = EventServiceClient::new(channel(&e.sock).await);
+    let mut s = ev.subscribe(sub(0)).await.unwrap().into_inner();
+    assert_eq!(cursor_of(next(&mut s).await), 1);
+
+    let r = k
+        .apply(ctl(ControlAction::Suspend))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(r.phase, RuntimePhase::Suspended as i32);
+    let denied = c
+        .execute(cmd(&id(2), "dev1", ACT))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        error_of(&denied),
+        (ErrorClass::Unavailable, "runtime.not_ready")
+    );
+    assert_eq!(
+        events(&e.cl).await,
+        1,
+        "suspended Core must not create effects"
+    );
+    assert_eq!(
+        ev.subscribe(sub(0)).await.unwrap_err().code(),
+        tonic::Code::Unavailable
+    );
+    // The open stream ends instead of staying silently attached.
+    let end = tokio::time::timeout(Duration::from_secs(5), s.message())
+        .await
+        .expect("stream hung");
+    assert!(end.is_err());
+    // Health and controls stay available while suspended.
+    assert!(!h.ready(ReadyRequest {}).await.unwrap().into_inner().ready);
+
+    // Invalid transitions are typed errors, not silent no-ops.
+    let err = k.apply(ctl(ControlAction::Suspend)).await.unwrap_err();
+    assert_eq!(err.code(), tonic::Code::FailedPrecondition);
+    k.apply(ctl(ControlAction::Resume)).await.unwrap();
+    assert_eq!(
+        c.execute(cmd(&id(2), "dev1", ACT))
+            .await
+            .unwrap()
+            .into_inner()
+            .new_revision,
+        2
+    );
+
+    k.apply(ctl(ControlAction::SafeMode)).await.unwrap();
+    let denied = c
+        .execute(cmd(&id(3), "dev1", ACT))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        error_of(&denied),
+        (ErrorClass::Unavailable, "runtime.not_ready")
+    );
+    k.apply(ctl(ControlAction::ExitSafeMode)).await.unwrap();
+    assert!(h.ready(ReadyRequest {}).await.unwrap().into_inner().ready);
+    shutdown(e).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn network_isolation_blocks_egress_and_restore_needs_ready() {
+    let e = boot(None).await;
+    let mut k = ControlServiceClient::new(channel(&e.sock).await);
+    assert!(e.daemon.egress_allowed());
+    let r = k
+        .apply(ctl(ControlAction::IsolateNetwork))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(r.connectivity, Connectivity::Offline as i32);
+    assert!(!e.daemon.egress_allowed());
+    // Local work continues while isolated (local-first).
+    e.store
+        .register_principal("dev1", PrincipalKind::OwnerDevice, now())
+        .await
+        .unwrap();
+    e.store
+        .add_rule("dev1", ACT, Effect::Allow, now())
+        .await
+        .unwrap();
+    let mut c = CoreServiceClient::new(channel(&e.sock).await);
+    assert_eq!(
+        c.execute(cmd(&id(1), "dev1", ACT))
+            .await
+            .unwrap()
+            .into_inner()
+            .new_revision,
+        1
+    );
+    // Cannot restore the network from a non-READY phase.
+    k.apply(ctl(ControlAction::Suspend)).await.unwrap();
+    assert_eq!(
+        k.apply(ctl(ControlAction::RestoreNetwork))
+            .await
+            .unwrap_err()
+            .code(),
+        tonic::Code::FailedPrecondition
+    );
+    k.apply(ctl(ControlAction::Resume)).await.unwrap();
+    k.apply(ctl(ControlAction::RestoreNetwork)).await.unwrap();
+    assert!(e.daemon.egress_allowed());
+    shutdown(e).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn revoke_control_takes_effect_on_the_next_command_and_is_audited() {
+    let e = boot(None).await;
+    grant_stream(&e).await;
+    let mut c = CoreServiceClient::new(channel(&e.sock).await);
+    let mut k = ControlServiceClient::new(channel(&e.sock).await);
+    assert_eq!(
+        c.execute(cmd(&id(1), "dev1", ACT))
+            .await
+            .unwrap()
+            .into_inner()
+            .new_revision,
+        1
+    );
+    let mut req = ctl(ControlAction::RevokePrincipal);
+    assert_eq!(
+        k.apply(req.clone()).await.unwrap_err().code(),
+        tonic::Code::InvalidArgument
+    );
+    req.principal_id = "dev1".into();
+    k.apply(req).await.unwrap();
+    let r = c
+        .execute(cmd(&id(2), "dev1", ACT))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        error_of(&r),
+        (ErrorClass::PermissionDenied, "policy.denied")
+    );
+    assert!(e.store.verify_audit(None).await.unwrap().records > 0);
+    let (db, conn) = e.cl.config().connect(tokio_postgres::NoTls).await.unwrap();
+    tokio::spawn(conn);
+    let n: i64 = db
+        .query_one("select count(*) from security.audit_log where action = 'control.applied' and outcome = 'revoke_principal'", &[])
+        .await.unwrap().get(0);
+    assert_eq!(n, 1);
+    shutdown(e).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn emergency_stop_works_with_the_database_down() {
+    let e = boot(None).await;
+    let mut k = ControlServiceClient::new(channel(&e.sock).await);
+    e.cl.stop(); // no database, no policy store, no audit
+    // Suspend still works without the database...
+    k.apply(ctl(ControlAction::Suspend)).await.unwrap();
+    // ...and so does the emergency stop, which ends the serve loop.
+    k.apply(ctl(ControlAction::EmergencyStop)).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(10), e.task)
+        .await
+        .expect("emergency stop did not terminate the Core")
+        .unwrap();
+    assert_eq!(e.daemon.status().phase, RuntimePhase::Stopped);
+    assert!(!e.sock.exists());
+    drop(e.cl);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn controls_reject_foreign_peers_and_unspecified_actions() {
+    let me = {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::metadata(t.path()).unwrap().uid()
+    };
+    let e = boot(Some(me.wrapping_add(1))).await;
+    let mut k = ControlServiceClient::new(channel(&e.sock).await);
+    assert_eq!(
+        k.apply(ctl(ControlAction::EmergencyStop))
+            .await
+            .unwrap_err()
+            .code(),
+        tonic::Code::Unauthenticated
+    );
+    assert_eq!(
+        k.metrics(MetricsRequest {}).await.unwrap_err().code(),
+        tonic::Code::Unauthenticated
+    );
+    assert_eq!(
+        e.daemon.status().phase,
+        RuntimePhase::Ready,
+        "a foreign peer must not stop the Core"
+    );
+    shutdown(e).await;
+
+    let e = boot(None).await;
+    let mut k = ControlServiceClient::new(channel(&e.sock).await);
+    assert_eq!(
+        k.apply(ctl(ControlAction::Unspecified))
+            .await
+            .unwrap_err()
+            .code(),
+        tonic::Code::InvalidArgument
+    );
+    shutdown(e).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn metrics_count_outcomes_without_identifiers() {
+    let e = boot(None).await;
+    grant_stream(&e).await;
+    let mut c = CoreServiceClient::new(channel(&e.sock).await);
+    let mut k = ControlServiceClient::new(channel(&e.sock).await);
+    c.execute(cmd(&id(1), "dev1", ACT)).await.unwrap();
+    c.execute(cmd(&id(2), "dev1", "nope.action")).await.unwrap();
+    let mut bad = cmd(&id(3), "dev1", ACT);
+    bad.command_id = "x".into();
+    c.execute(bad).await.unwrap();
+    k.apply(ctl(ControlAction::IsolateNetwork)).await.unwrap();
+    let m = k
+        .metrics(MetricsRequest {})
+        .await
+        .unwrap()
+        .into_inner()
+        .counters;
+    assert_eq!(m.get("commands.applied"), Some(&1));
+    assert_eq!(m.get("commands.denied"), Some(&1));
+    assert_eq!(m.get("commands.rejected"), Some(&1));
+    assert_eq!(m.get("controls.applied"), Some(&1));
+    assert!(m.keys().all(|k| {
+        k.chars()
+            .all(|c| c.is_ascii_lowercase() || c == '.' || c == '_')
+    }));
+    shutdown(e).await;
+}

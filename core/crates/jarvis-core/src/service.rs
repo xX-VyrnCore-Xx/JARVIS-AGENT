@@ -1,16 +1,18 @@
 use std::sync::Arc;
 
 use jarvis_contracts::v1::{
-    CommandEnvelope, CommandResult, DependencyHealth, DependencyState, Error, ErrorClass,
-    LiveRequest, LiveResponse, ReadyRequest, ReadyResponse, RuntimePhase, SubscribeRequest,
-    command_result::Outcome, core_service_server::CoreService, event_service_server::EventService,
+    CommandEnvelope, CommandResult, Connectivity, ControlAction, ControlRequest, ControlResponse,
+    DependencyHealth, DependencyState, Error, ErrorClass, LiveRequest, LiveResponse,
+    MetricsRequest, MetricsResponse, ReadyRequest, ReadyResponse, RuntimePhase, SubscribeRequest,
+    command_result::Outcome, control_service_server::ControlService,
+    core_service_server::CoreService, event_service_server::EventService,
     health_service_server::HealthService,
 };
 use jarvis_domain::{DomainError, validate_command};
-use jarvis_store::{CommandOutcome, StoreError};
+use jarvis_store::{AuditEvent, CommandOutcome, StoreError};
 use tonic::transport::server::UdsConnectInfo;
 use tonic::{Request, Response, Status};
-use tracing::{error, warn};
+use tracing::{error, info, warn};
 
 use crate::Daemon;
 use crate::stream::subscribe;
@@ -67,9 +69,8 @@ fn loggable(s: &str) -> String {
     s.chars().take(64).collect::<String>()
 }
 
-#[tonic::async_trait]
-impl CoreService for Svc {
-    async fn execute(
+impl Svc {
+    async fn execute_inner(
         &self,
         req: Request<CommandEnvelope>,
     ) -> Result<Response<CommandResult>, Status> {
@@ -180,6 +181,35 @@ impl CoreService for Svc {
 }
 
 #[tonic::async_trait]
+impl CoreService for Svc {
+    async fn execute(
+        &self,
+        req: Request<CommandEnvelope>,
+    ) -> Result<Response<CommandResult>, Status> {
+        let (cid, ctype) = {
+            let m = req.get_ref();
+            (loggable(&m.correlation_id), loggable(&m.command_type))
+        };
+        let out = self.execute_inner(req).await;
+        let label = match &out {
+            Err(_) => "commands.unauthenticated",
+            Ok(r) => match r.get_ref().outcome.as_ref() {
+                Some(Outcome::Payload(_)) => "commands.applied",
+                Some(Outcome::Error(e)) if e.code == "policy.denied" => "commands.denied",
+                Some(Outcome::Error(e)) if e.error_class == ErrorClass::Unavailable as i32 => {
+                    "commands.unavailable"
+                }
+                _ => "commands.rejected",
+            },
+        };
+        self.0.inc(label);
+        // Identifiers only; never payloads.
+        info!(correlation_id = %cid, command_type = %ctype, outcome = label, "command");
+        out
+    }
+}
+
+#[tonic::async_trait]
 impl HealthService for Svc {
     async fn live(&self, req: Request<LiveRequest>) -> Result<Response<LiveResponse>, Status> {
         self.check_peer(&req)?;
@@ -225,5 +255,111 @@ impl EventService for Svc {
         subscribe(self.0.clone(), principal_id, after_cursor)
             .await
             .map(Response::new)
+    }
+}
+
+#[tonic::async_trait]
+impl ControlService for Svc {
+    async fn apply(
+        &self,
+        req: Request<ControlRequest>,
+    ) -> Result<Response<ControlResponse>, Status> {
+        self.check_peer(&req)?;
+        let ControlRequest {
+            action,
+            principal_id,
+            reason,
+        } = req.into_inner();
+        let action = ControlAction::try_from(action).unwrap_or(ControlAction::Unspecified);
+        let d = &self.0;
+        let step = |to: RuntimePhase| {
+            d.transition(to)
+                .map_err(|e| Status::failed_precondition(e.code))
+        };
+        let name = match action {
+            ControlAction::Suspend => {
+                step(RuntimePhase::Suspended)?;
+                "suspend"
+            }
+            ControlAction::Resume => {
+                step(RuntimePhase::Ready)?;
+                "resume"
+            }
+            ControlAction::SafeMode => {
+                step(RuntimePhase::SafeMode)?;
+                "safe_mode"
+            }
+            ControlAction::ExitSafeMode => {
+                step(RuntimePhase::Ready)?;
+                "exit_safe_mode"
+            }
+            ControlAction::IsolateNetwork => {
+                d.set_connectivity(Connectivity::Offline);
+                "isolate_network"
+            }
+            ControlAction::RestoreNetwork => {
+                if d.status().phase != RuntimePhase::Ready {
+                    return Err(Status::failed_precondition("the Core must be READY"));
+                }
+                d.set_connectivity(Connectivity::Online);
+                "restore_network"
+            }
+            ControlAction::RevokePrincipal => {
+                if principal_id.is_empty() {
+                    return Err(Status::invalid_argument("principal_id is required"));
+                }
+                d.store
+                    .revoke_principal(&principal_id, d.clock.now())
+                    .await
+                    .map_err(|e| {
+                        error!(error = %e, "revoke failed");
+                        Status::unavailable("revocation could not be recorded")
+                    })?;
+                "revoke_principal"
+            }
+            ControlAction::EmergencyStop => {
+                step(RuntimePhase::ShuttingDown)?;
+                d.request_stop();
+                "emergency_stop"
+            }
+            ControlAction::Unspecified => return Err(Status::invalid_argument("action")),
+        };
+        d.inc("controls.applied");
+        warn!(control = name, "owner control applied");
+        // Best-effort audit: a control must stay usable when the database or audit is down.
+        let subject = if principal_id.is_empty() {
+            loggable(&reason)
+        } else {
+            loggable(&principal_id)
+        };
+        let ev = AuditEvent {
+            actor: "owner",
+            action: "control.applied",
+            subject: &subject,
+            outcome: name,
+        };
+        if let Err(e) = d.store.audit(&ev, d.clock.now()).await {
+            d.inc("controls.audit_failed");
+            error!(error = %e, control = name, "control applied but could not be audited");
+        }
+        let s = d.status();
+        Ok(Response::new(ControlResponse {
+            phase: s.phase as i32,
+            connectivity: s.connectivity as i32,
+        }))
+    }
+
+    async fn metrics(
+        &self,
+        req: Request<MetricsRequest>,
+    ) -> Result<Response<MetricsResponse>, Status> {
+        self.check_peer(&req)?;
+        let counters = self
+            .0
+            .counters()
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v))
+            .collect();
+        Ok(Response::new(MetricsResponse { counters }))
     }
 }

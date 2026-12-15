@@ -3,7 +3,8 @@ use std::path::Path;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use jarvis_contracts::v1::{
-    RuntimePhase, core_service_server::CoreServiceServer, event_service_server::EventServiceServer,
+    Connectivity, RuntimePhase, control_service_server::ControlServiceServer,
+    core_service_server::CoreServiceServer, event_service_server::EventServiceServer,
     health_service_server::HealthServiceServer,
 };
 use jarvis_domain::{Clock, DomainError, RuntimeStatus};
@@ -43,6 +44,8 @@ pub struct Daemon {
     pub(crate) store: Store,
     pub(crate) clock: Arc<dyn Clock>,
     holder: Uuid,
+    stop: tokio::sync::Notify,
+    counters: std::sync::Mutex<std::collections::BTreeMap<&'static str, u64>>,
     pub(crate) events: tokio::sync::Notify,
     status: RwLock<RuntimeStatus>,
     /// Peer uid accepted by the services; resolved from the socket owner when `None` at construction.
@@ -57,6 +60,8 @@ impl Daemon {
             store,
             clock,
             holder: Uuid::new_v4(),
+            stop: tokio::sync::Notify::new(),
+            counters: std::sync::Mutex::default(),
             events: tokio::sync::Notify::new(),
             status: RwLock::new(RuntimeStatus::default()),
             peer_uid: RwLock::new(peer_uid),
@@ -79,6 +84,7 @@ impl Daemon {
             "recovery complete"
         );
         self.transition(RuntimePhase::Ready)?;
+        self.set_connectivity(Connectivity::Online);
         info!("core ready");
         Ok(())
     }
@@ -90,6 +96,39 @@ impl Daemon {
         s.transition(to)?;
         info!(?from, ?to, "phase transition");
         Ok(())
+    }
+
+    /// Sets connectivity (network isolation control). Independent of the lifecycle phase.
+    pub fn set_connectivity(&self, c: Connectivity) {
+        let mut s = self.status.write().unwrap_or_else(PoisonError::into_inner);
+        s.connectivity = c;
+        info!(?c, "connectivity changed");
+    }
+
+    /// Whether outbound effects may be attempted: READY and not isolated.
+    #[must_use]
+    pub fn egress_allowed(&self) -> bool {
+        let s = self.status();
+        s.phase == RuntimePhase::Ready && s.connectivity == Connectivity::Online
+    }
+
+    /// Asks `serve` to begin shutdown now, without waiting for any dependency.
+    pub fn request_stop(&self) {
+        self.stop.notify_one();
+    }
+
+    pub(crate) fn inc(&self, name: &'static str) {
+        let mut m = self.counters.lock().unwrap_or_else(PoisonError::into_inner);
+        *m.entry(name).or_insert(0) += 1;
+    }
+
+    /// Snapshot of the in-process counters.
+    #[must_use]
+    pub fn counters(&self) -> std::collections::BTreeMap<&'static str, u64> {
+        self.counters
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Snapshot of the current runtime status.
@@ -149,10 +188,14 @@ impl Daemon {
         let this = self.clone();
         let result = tonic::transport::Server::builder()
             .add_service(CoreServiceServer::new(svc.clone()))
+            .add_service(ControlServiceServer::new(svc.clone()))
             .add_service(EventServiceServer::new(svc.clone()))
             .add_service(HealthServiceServer::new(svc))
             .serve_with_incoming_shutdown(UnixListenerStream::new(listener), async move {
-                shutdown.await;
+                tokio::select! {
+                    () = shutdown => {}
+                    () = this.stop.notified() => {}
+                }
                 if let Err(e) = this.transition(RuntimePhase::ShuttingDown) {
                     warn!(code = e.code, "shutdown transition refused");
                 }

@@ -59,6 +59,15 @@ Verified on macOS arm64 with real PostgreSQL 17.12 and real gRPC over a Unix soc
 
 Not done: the retention floor is a pointer only (the log is never truncated; there is no snapshot service yet, so `Resync` has nothing to fetch), subscriber memory is bounded by construction but not measured, no per-principal stream limit or rate limit, no classification-based filtering of events, no reconnect from the client libraries. REQ-COM-004 stays NOT_RUN.
 
+## M01 slice 6 (on `main`)
+
+Verified on macOS arm64 with real PostgreSQL 17.12 and real gRPC (no mocks):
+* DB roles (migration 0006): NOLOGIN `jarvis_worker` (read events only), `jarvis_core_writer` (writes core.*, reads policy, no delete), `jarvis_security_writer` (policy/pairing, append-only audit, no core access). A test probes each role under `SET ROLE` and checks the denials (AT-DAT-001 database part; AT-SEC-002 database part).
+* `ControlService` (new, additive): SUSPEND/RESUME, SAFE_MODE/EXIT_SAFE_MODE, ISOLATE/RESTORE_NETWORK (connectivity; `egress_allowed()` gate for future effects), REVOKE_PRINCIPAL, EMERGENCY_STOP. Authenticated by peer uid only and independent of the policy store: suspend and emergency stop were exercised with PostgreSQL stopped. Suspended/safe-mode Cores create no events and end open streams; invalid transitions return FAILED_PRECONDITION; every control is audited best-effort (a failed audit is counted, never blocks the control).
+* Metrics: in-process monotonic counters (`commands.applied/denied/rejected/unavailable/unauthenticated`, `controls.*`) via `ControlService.Metrics`; structured command log lines carry correlation id, command type and outcome only.
+
+Honest gaps: the daemon itself still connects as the schema owner, so the roles are enforced for future per-service connections and tests but not yet by the running Core; no migration of table ownership; no real network egress exists, so ISOLATE/RESTORE only change a flag; no worker quarantine, connector isolation or evidence preservation (REQ-INC-002 partial), no alert intake or incident queue (REQ-INC-001), no OpenTelemetry/exporters or log redaction framework (observability partial), controls are not yet reachable from a remote paired device. REQ-DAT-001, REQ-SEC-004 and REQ-INC-* stay NOT_RUN.
+
 ## Done — M00 (verified on macOS arm64 only)
 
 | Item | Requirement | Evidence |
