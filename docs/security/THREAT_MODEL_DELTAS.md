@@ -96,3 +96,7 @@ not exist, or a migration is not mentioned (REQ-SEC-005, AT-SEC-005).
 ### Slice 32 — Interrupted replies and delivered boundary (migration 0021)
 - Threat delta: a client can now tell the Core how much of a reply was heard. Risks: a client claiming more was heard than the reply holds, raising the boundary after the fact, interrupting another principal's conversation or a user turn, and the cut text steering a later model answer as if it had been delivered.
 - Negative test: `core/crates/jarvis-core/tests/interruption.rs::an_interrupted_reply_keeps_its_boundary_and_repeats_nothing`
+
+### Slice 34 — Retry backoff and task deadlines (migration 0022)
+- Threat delta: a failing task could be hammered in a retry storm, or a stale task could start long after the owner stopped caring and act on outdated intent. Retries now wait a capped, jittered backoff; a task past its deadline is failed instead of dispatched, and a retry that cannot start before the deadline is dropped. Effects in flight still end in UNKNOWN_EFFECT, never a retry.
+- Negative test: `core/crates/jarvis-store/tests/runs.rs::a_task_past_its_deadline_is_failed_not_dispatched_and_a_retry_that_cannot_finish_in_time_is_dropped`

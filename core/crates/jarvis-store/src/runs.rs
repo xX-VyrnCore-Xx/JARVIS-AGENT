@@ -267,14 +267,28 @@ impl Store {
         max_attempts: i32,
         now: OffsetDateTime,
     ) -> Result<Uuid, StoreError> {
+        self.add_task_with_deadline(run_id, kind, params, max_attempts, None, now)
+            .await
+    }
+
+    /// Adds a READY task that must not start, and is not retried, after `deadline`.
+    pub async fn add_task_with_deadline(
+        &self,
+        run_id: Uuid,
+        kind: &str,
+        params: &str,
+        max_attempts: i32,
+        deadline: Option<OffsetDateTime>,
+        now: OffsetDateTime,
+    ) -> Result<Uuid, StoreError> {
         let id = Uuid::new_v4();
         let c = self.pool().get().await?;
         let n = c
             .execute(
-                "insert into execution.task (task_id, run_id, kind, params, state, max_attempts, created_at, updated_at)
-                 select $1, run_id, $3, $6, 'READY', $4, $5, $5 from execution.run
+                "insert into execution.task (task_id, run_id, kind, params, state, max_attempts, created_at, updated_at, deadline_at)
+                 select $1, run_id, $3, $6, 'READY', $4, $5, $5, $7 from execution.run
                  where run_id = $2 and state = 'ACTIVE'",
-                &[&id, &run_id, &kind, &max_attempts, &now, &params],
+                &[&id, &run_id, &kind, &max_attempts, &now, &params, &deadline],
             )
             .await?;
         if n == 0 {
@@ -297,19 +311,27 @@ impl Store {
     ) -> Result<Option<Claim>, StoreError> {
         let mut c = self.pool().get().await?;
         let tx = c.transaction().await?;
+        // A task whose deadline passed before it could start is failed, never dispatched late.
+        tx.execute(
+            "update execution.task set state = 'FAILED', revision = revision + 1, updated_at = $1
+             where state in ('READY', 'RETRY_WAIT') and deadline_at is not null and deadline_at <= $1",
+            &[&now],
+        )
+        .await?;
         let row = tx
             .query_opt(
                 "select t.task_id, t.kind, t.attempts, t.params, r.trace_id from execution.task t
                  join execution.run r on r.run_id = t.run_id
                  join security.principal p on p.principal_id = r.principal_id
                  where t.state in ('READY', 'RETRY_WAIT') and r.state = 'ACTIVE' and p.revoked_at is null
+                   and (t.retry_at is null or t.retry_at <= $1)
                  order by t.created_at, t.task_id
                  limit 1 for update of t skip locked",
-                &[],
+                &[&now],
             )
             .await?;
         let Some(row) = row else {
-            tx.rollback().await?;
+            tx.commit().await?;
             return Ok(None);
         };
         let (task_id, kind, attempts, params, trace_id): (Uuid, String, i32, String, String) =
@@ -516,15 +538,35 @@ impl Store {
                 } else {
                     let r = tx
                         .query_one(
-                            "select attempts, max_attempts from execution.task where task_id = $1",
+                            "select attempts, max_attempts, deadline_at from execution.task where task_id = $1",
                             &[&held.task_id],
                         )
                         .await?;
-                    let (a, m): (i32, i32) = (r.get(0), r.get(1));
-                    (
-                        "FAILED",
-                        if a < m { "RETRY_WAIT" } else { "FAILED" }.to_owned(),
-                    )
+                    let (a, m, deadline): (i32, i32, Option<OffsetDateTime>) =
+                        (r.get(0), r.get(1), r.get(2));
+                    let left = deadline.map(|d| {
+                        std::time::Duration::try_from(d - now).unwrap_or(std::time::Duration::ZERO)
+                    });
+                    let salt = u64::from_le_bytes(
+                        held.task_id.as_bytes()[..8].try_into().unwrap_or([0; 8]),
+                    );
+                    match jarvis_domain::retry::decide(
+                        u32::try_from(a).unwrap_or(u32::MAX),
+                        u32::try_from(m).unwrap_or(0),
+                        left,
+                        salt,
+                    ) {
+                        jarvis_domain::retry::Next::RetryAfter(delay) => {
+                            let at = now + delay;
+                            tx.execute(
+                                "update execution.task set retry_at = $2 where task_id = $1",
+                                &[&held.task_id, &at],
+                            )
+                            .await?;
+                            ("FAILED", "RETRY_WAIT".to_owned())
+                        }
+                        _ => ("FAILED", "FAILED".to_owned()),
+                    }
                 }
             }
         };

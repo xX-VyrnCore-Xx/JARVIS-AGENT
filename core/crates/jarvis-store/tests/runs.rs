@@ -273,13 +273,21 @@ async fn permanent_failure_does_not_retry_and_transient_failure_stops_at_the_cap
         .unwrap(),
         "RETRY_WAIT"
     );
-    let a = s.claim_task("w", TTL, t0()).await.unwrap().unwrap();
+    assert!(
+        s.claim_task("w", TTL, t0()).await.unwrap().is_none(),
+        "the backoff has not elapsed"
+    );
+    let a = s
+        .claim_task("w", TTL, t0() + time::Duration::minutes(5))
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(
         s.complete_attempt(
             a.attempt_id,
             a.fencing_token,
             AttemptOutcome::TransientFailure,
-            t0()
+            t0() + time::Duration::minutes(5)
         )
         .await
         .unwrap(),
@@ -429,5 +437,139 @@ async fn forced_shutdown_reconciliation_revokes_every_active_lease() {
             .unwrap()
             .expired_attempts,
         0
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_transient_failure_waits_out_a_growing_capped_backoff() {
+    let (_cl, s, run) = setup().await;
+    let task = s.add_task(run, "flaky", 8, t0()).await.unwrap();
+    let salt = u64::from_le_bytes(task.as_bytes()[..8].try_into().unwrap());
+    let mut now = t0();
+    for n in 1..=7u32 {
+        let a = s.claim_task("w", TTL, now).await.unwrap().unwrap();
+        assert_eq!(
+            s.complete_attempt(
+                a.attempt_id,
+                a.fencing_token,
+                AttemptOutcome::TransientFailure,
+                now
+            )
+            .await
+            .unwrap(),
+            "RETRY_WAIT"
+        );
+        let delay = time::Duration::try_from(jarvis_domain::retry::backoff(n, salt)).unwrap();
+        assert!(
+            delay <= time::Duration::seconds(60),
+            "the cap holds at attempt {n}"
+        );
+        let just_before = now + delay - time::Duration::milliseconds(5);
+        assert!(
+            s.claim_task("w", TTL, just_before).await.unwrap().is_none(),
+            "attempt {n}: too early"
+        );
+        now += delay;
+    }
+    let a = s.claim_task("w", TTL, now).await.unwrap().unwrap();
+    assert_eq!(a.task_id, task);
+    assert_eq!(
+        s.complete_attempt(
+            a.attempt_id,
+            a.fencing_token,
+            AttemptOutcome::TransientFailure,
+            now
+        )
+        .await
+        .unwrap(),
+        "FAILED",
+        "the eighth failure exhausts the attempts"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_past_its_deadline_is_failed_not_dispatched_and_a_retry_that_cannot_finish_in_time_is_dropped()
+ {
+    let (_cl, s, run) = setup().await;
+    // Deadline passes while the task waits: it is failed, not started late.
+    let late = s
+        .add_task_with_deadline(
+            run,
+            "late",
+            "",
+            3,
+            Some(t0() + time::Duration::seconds(30)),
+            t0(),
+        )
+        .await
+        .unwrap();
+    assert!(
+        s.claim_task("w", TTL, t0() + time::Duration::seconds(31))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(s.task_info(late).await.unwrap().unwrap().state, "FAILED");
+
+    // A transient failure close to the deadline gives up instead of scheduling a retry beyond it.
+    let run2 = s.create_run("agent-1", t0()).await.unwrap();
+    let close = s
+        .add_task_with_deadline(
+            run2,
+            "close",
+            "",
+            5,
+            Some(t0() + time::Duration::milliseconds(500)),
+            t0(),
+        )
+        .await
+        .unwrap();
+    let a = s.claim_task("w", TTL, t0()).await.unwrap().unwrap();
+    assert_eq!(a.task_id, close);
+    assert_eq!(
+        s.complete_attempt(
+            a.attempt_id,
+            a.fencing_token,
+            AttemptOutcome::TransientFailure,
+            t0()
+        )
+        .await
+        .unwrap(),
+        "FAILED",
+        "the 1 s backoff would end after the 0.5 s deadline"
+    );
+
+    // With room before the deadline the retry is scheduled, and it runs only once the delay passed.
+    let run3 = s.create_run("agent-1", t0()).await.unwrap();
+    let ok = s
+        .add_task_with_deadline(
+            run3,
+            "ok",
+            "",
+            5,
+            Some(t0() + time::Duration::minutes(10)),
+            t0(),
+        )
+        .await
+        .unwrap();
+    let a = s.claim_task("w", TTL, t0()).await.unwrap().unwrap();
+    assert_eq!(a.task_id, ok);
+    assert_eq!(
+        s.complete_attempt(
+            a.attempt_id,
+            a.fencing_token,
+            AttemptOutcome::TransientFailure,
+            t0()
+        )
+        .await
+        .unwrap(),
+        "RETRY_WAIT"
+    );
+    assert!(s.claim_task("w", TTL, t0()).await.unwrap().is_none());
+    assert!(
+        s.claim_task("w", TTL, t0() + time::Duration::seconds(5))
+            .await
+            .unwrap()
+            .is_some()
     );
 }

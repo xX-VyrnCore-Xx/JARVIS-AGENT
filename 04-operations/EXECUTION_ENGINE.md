@@ -50,7 +50,7 @@ Provide durable workflow execution, checkpointing and reconciliation.
 
 **Acceptance (AT-EXE-005):** Permanent failure does not retry and unknown effect is surfaced.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 ### REQ-EXE-006 — Verify
 

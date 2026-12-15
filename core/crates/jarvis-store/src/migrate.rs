@@ -73,6 +73,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0021_turn_delivery",
         include_str!("../migrations/0021_turn_delivery.sql"),
     ),
+    (
+        "0022_task_retry",
+        include_str!("../migrations/0022_task_retry.sql"),
+    ),
 ];
 
 pub(crate) async fn run(pool: &Pool) -> Result<(), StoreError> {

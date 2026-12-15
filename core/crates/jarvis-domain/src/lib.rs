@@ -20,6 +20,7 @@ mod ports;
 pub mod queue;
 pub mod reason;
 pub mod reference;
+pub mod retry;
 mod runtime;
 pub mod style;
 pub mod tool;
