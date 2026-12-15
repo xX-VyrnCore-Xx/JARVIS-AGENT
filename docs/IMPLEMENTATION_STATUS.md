@@ -68,6 +68,13 @@ Verified on macOS arm64 with real PostgreSQL 17.12 and real gRPC (no mocks):
 
 Honest gaps: the daemon itself still connects as the schema owner, so the roles are enforced for future per-service connections and tests but not yet by the running Core; no migration of table ownership; no real network egress exists, so ISOLATE/RESTORE only change a flag; no worker quarantine, connector isolation or evidence preservation (REQ-INC-002 partial), no alert intake or incident queue (REQ-INC-001), no OpenTelemetry/exporters or log redaction framework (observability partial), controls are not yet reachable from a remote paired device. REQ-DAT-001, REQ-SEC-004 and REQ-INC-* stay NOT_RUN.
 
+## M01 slice 7 — exit evidence (on `main`)
+
+* Real-binary restart test: the `jarvis-core` binary is started against a real cluster, a command is applied, the Core is SIGKILLed, restarted (it waits out the dead instance's lease, removes the stale socket, recovers), replay returns the recorded outcome, a stale revision is a CONFLICT over gRPC, unknown/ungranted/revoked principals stay denied, the audit chain verifies, and SIGTERM exits 0 releasing the lease. `--lease-ttl-secs` added.
+* `scripts/test_policies.sh` (in `just arch`): architecture and contract gates are shown to REJECT broken copies and accept the pristine/additive ones.
+* Register: PASS for REQ-SEC-001, REQ-COM-001, REQ-COM-002, REQ-CORE-001, REQ-ARC-001, REQ-ARC-004 (plus REQ-RUN-001 earlier) = 7 of 54 M01 requirements. 47 stay NOT_RUN.
+* **M01 is NOT closed.** The roadmap exit evidence exists, but the milestone gate is unmet (CONFLICTS C-012, owner decision: waiver ADR-028 or more slices). Next slices if continuing: crypto/vault and encrypted backup (PRV, DAT-005), remote pairing + short-lived tokens (IAM/CTX), task/run model with kill and reconciliation (CORE-003/004, RUN-004, ARC-005), OpenTelemetry + redaction (OBS), snapshot service for Resync, Core connecting under least-privilege roles.
+
 ## Done — M00 (verified on macOS arm64 only)
 
 | Item | Requirement | Evidence |

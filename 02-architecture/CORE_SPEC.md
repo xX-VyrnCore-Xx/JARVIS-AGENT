@@ -18,7 +18,7 @@ Specify the authoritative Core lifecycle, command handling and service ports.
 
 **Acceptance (AT-CORE-001):** Repeating a command ID returns the recorded outcome; stale revisions return CONFLICT.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-CORE-002 — State
 

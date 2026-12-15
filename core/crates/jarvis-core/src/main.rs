@@ -1,6 +1,7 @@
 //! `jarvis-core` daemon entry point.
 //!
-//! Usage: `jarvis-core --socket <path> --pg-socket-dir <dir> [--pg-user jarvis] [--pg-db postgres]`
+//! Usage: `jarvis-core --socket <path> --pg-socket-dir <dir> [--pg-user jarvis] [--pg-db postgres]
+//! [--lease-ttl-secs 30]`
 //! No credentials are accepted on the command line; the database is reached over a Unix socket.
 
 use std::path::PathBuf;
@@ -17,11 +18,13 @@ struct Args {
     pg_dir: PathBuf,
     pg_user: String,
     pg_db: String,
+    lease_ttl_secs: i64,
 }
 
 fn parse() -> Result<Args, String> {
     let (mut socket, mut pg_dir, mut pg_user, mut pg_db) =
         (None, None, "jarvis".to_owned(), "postgres".to_owned());
+    let mut lease_ttl_secs = 30i64;
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -30,6 +33,14 @@ fn parse() -> Result<Args, String> {
             "--pg-socket-dir" => pg_dir = Some(PathBuf::from(val()?)),
             "--pg-user" => pg_user = val()?,
             "--pg-db" => pg_db = val()?,
+            "--lease-ttl-secs" => {
+                lease_ttl_secs = val()?
+                    .parse()
+                    .map_err(|_| "--lease-ttl-secs must be an integer")?;
+                if !(2..=3600).contains(&lease_ttl_secs) {
+                    return Err("--lease-ttl-secs must be within 2..=3600".into());
+                }
+            }
             other => return Err(format!("unknown argument {other}")),
         }
     }
@@ -38,6 +49,7 @@ fn parse() -> Result<Args, String> {
         pg_dir: pg_dir.ok_or("--pg-socket-dir is required")?,
         pg_user,
         pg_db,
+        lease_ttl_secs,
     })
 }
 
@@ -57,8 +69,23 @@ async fn main() -> std::process::ExitCode {
         .dbname(&args.pg_db);
     let run = async {
         let store = Store::connect(&cfg, 16)?;
-        let daemon = Daemon::new(store, Arc::new(SystemClock), None);
-        daemon.start().await?;
+        let ttl = time::Duration::seconds(args.lease_ttl_secs);
+        let daemon = Daemon::with_lease_ttl(store, Arc::new(SystemClock), None, ttl);
+        // After a crash the previous instance's lease must expire first: wait for it, bounded.
+        let deadline = std::time::Instant::now()
+            + std::time::Duration::from_secs(u64::try_from(args.lease_ttl_secs).unwrap_or(30) + 10);
+        loop {
+            match daemon.start().await {
+                Ok(()) => break,
+                Err(jarvis_core::ServeError::Store(jarvis_store::StoreError::Rejected(d)))
+                    if d.code == "runtime.lease_held" && std::time::Instant::now() < deadline =>
+                {
+                    tracing::warn!("another Core holds the lease; waiting for it to expire");
+                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
         let mut term = signal(SignalKind::terminate())?;
         let stop = async move {
             tokio::select! {

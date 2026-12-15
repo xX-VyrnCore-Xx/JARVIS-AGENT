@@ -18,7 +18,7 @@ Define system decomposition, ownership and architectural invariants.
 
 **Acceptance (AT-ARC-001):** Dependency checks reject cycles and workers cannot write Core-owned tables directly.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-ARC-002 — Ownership
 
@@ -42,7 +42,7 @@ Define system decomposition, ownership and architectural invariants.
 
 **Acceptance (AT-ARC-004):** Architecture test detects an imported provider SDK in domain packages.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-ARC-005 — Failure
 

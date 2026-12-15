@@ -1,0 +1,244 @@
+//! M01 exit evidence (ROADMAP): restart and negative-authorization integration test, run against the
+//! real `jarvis-core` binary, a real PostgreSQL cluster and real gRPC over a Unix socket. The Core is
+//! killed with SIGKILL (no cleanup), restarted, and must serve the same state.
+#![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use hyper_util::rt::TokioIo;
+use jarvis_contracts::v1::{
+    CommandEnvelope, ErrorClass, ReadyRequest, command_result::Outcome,
+    core_service_client::CoreServiceClient, health_service_client::HealthServiceClient,
+};
+use jarvis_domain::Effect;
+use jarvis_store::{PrincipalKind, Store};
+use jarvis_testkit::Cluster;
+use time::OffsetDateTime;
+use tokio::net::UnixStream;
+use tonic::transport::{Channel, Endpoint};
+use tower::service_fn;
+
+const ACT: &str = "test.append";
+const AGG: &str = "c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e04";
+
+fn spawn_core(cl: &Cluster, sock: &Path) -> Child {
+    Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+        .arg("--socket")
+        .arg(sock)
+        .arg("--pg-socket-dir")
+        .arg(cl.dir())
+        .args(["--pg-user", "jarvis", "--lease-ttl-secs", "3"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap()
+}
+
+async fn connect(sock: &Path, within: Duration) -> Channel {
+    let start = Instant::now();
+    loop {
+        let p = sock.to_path_buf();
+        let attempt = Endpoint::try_from("http://[::]:50051")
+            .unwrap()
+            .connect_with_connector(service_fn(move |_| {
+                let p = p.clone();
+                async move { Ok::<_, std::io::Error>(TokioIo::new(UnixStream::connect(p).await?)) }
+            }))
+            .await;
+        if let Ok(ch) = attempt {
+            // Wait until READY: during recovery the socket may not exist yet.
+            let mut h = HealthServiceClient::new(ch.clone());
+            if h.ready(ReadyRequest {})
+                .await
+                .is_ok_and(|r| r.into_inner().ready)
+            {
+                return ch;
+            }
+        }
+        assert!(
+            start.elapsed() < within,
+            "Core did not become ready in {within:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+fn cmd(id: &str, principal: &str, action: &str, expected: u64) -> CommandEnvelope {
+    let now = i64::try_from(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs(),
+    )
+    .unwrap();
+    CommandEnvelope {
+        command_id: id.into(),
+        principal_id: principal.into(),
+        correlation_id: "5d1c6a8e-9a53-4f56-8f0f-1e8a9a3f2b02".into(),
+        schema_version: 1,
+        expected_revision: expected,
+        deadline: Some(prost_types::Timestamp {
+            seconds: now + 60,
+            nanos: 0,
+        }),
+        command_type: action.into(),
+        payload: b"x".to_vec(),
+        aggregate_id: AGG.into(),
+    }
+}
+
+fn code(r: &jarvis_contracts::v1::CommandResult) -> (ErrorClass, String) {
+    match r.outcome.as_ref().unwrap() {
+        Outcome::Error(e) => (ErrorClass::try_from(e.error_class).unwrap(), e.code.clone()),
+        Outcome::Payload(_) => panic!("expected an error outcome"),
+    }
+}
+
+async fn scalar(cl: &Cluster, sql: &str) -> i64 {
+    let (c, conn) = cl.config().connect(tokio_postgres::NoTls).await.unwrap();
+    tokio::spawn(conn);
+    c.query_one(sql, &[]).await.unwrap().get(0)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn core_survives_sigkill_restart_and_stays_default_deny() {
+    let cl = Cluster::start();
+    let sock = cl.dir().join("core.sock");
+    let id = |n: u32| format!("0b6f7e0e-2f55-4c40-9d1f-6f1f3a1d{n:04x}");
+
+    // Seed policy through the store (the only way to change policy today).
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    store.migrate().await.unwrap();
+    let t = OffsetDateTime::now_utc();
+    store
+        .register_principal("dev1", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    store.add_rule("dev1", ACT, Effect::Allow, t).await.unwrap();
+
+    // 1. First life.
+    let mut core = spawn_core(&cl, &sock);
+    let ch = connect(&sock, Duration::from_secs(20)).await;
+    let mut c = CoreServiceClient::new(ch);
+    let first = c
+        .execute(cmd(&id(1), "dev1", ACT, 0))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(first.new_revision, 1);
+    // Negative authorization: unknown principal, registered-but-ungranted action.
+    let r = c
+        .execute(cmd(&id(2), "ghost", ACT, 0))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        code(&r),
+        (ErrorClass::PermissionDenied, "policy.denied".into())
+    );
+    let r = c
+        .execute(cmd(&id(3), "dev1", "other.action", 0))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        code(&r),
+        (ErrorClass::PermissionDenied, "policy.denied".into())
+    );
+    assert_eq!(scalar(&cl, "select count(*) from core.event").await, 1);
+
+    // 2. Crash: SIGKILL, no shutdown path, lease not released, socket file left behind.
+    core.kill().unwrap();
+    core.wait().unwrap();
+    assert!(sock.exists(), "a killed Core leaves a stale socket");
+    drop(c);
+
+    // 3. Second life: waits out the dead instance's lease, removes the stale socket, recovers.
+    let mut core = spawn_core(&cl, &sock);
+    let ch = connect(&sock, Duration::from_secs(30)).await;
+    let mut c = CoreServiceClient::new(ch);
+
+    // Replay of the pre-crash command returns the recorded outcome and applies nothing.
+    let replay = c
+        .execute(cmd(&id(1), "dev1", ACT, 0))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(replay.new_revision, 1);
+    assert_eq!(scalar(&cl, "select count(*) from core.event").await, 1);
+    // State continues from the recovered revision; a stale revision is a recorded CONFLICT.
+    let next = c
+        .execute(cmd(&id(4), "dev1", ACT, 1))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(next.new_revision, 2);
+    let stale = c
+        .execute(cmd(&id(5), "dev1", ACT, 1))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        code(&stale),
+        (ErrorClass::Conflict, "command.stale_revision".into())
+    );
+    // Authorization is still default-deny after the restart, and revocation survives it.
+    let r = c
+        .execute(cmd(&id(6), "ghost", ACT, 0))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        code(&r),
+        (ErrorClass::PermissionDenied, "policy.denied".into())
+    );
+    store
+        .revoke_principal("dev1", OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    let r = c
+        .execute(cmd(&id(7), "dev1", ACT, 0))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        code(&r),
+        (ErrorClass::PermissionDenied, "policy.denied".into())
+    );
+    assert_eq!(scalar(&cl, "select count(*) from core.event").await, 2);
+    // Audit chain intact across the crash.
+    store.verify_audit(None).await.unwrap();
+
+    // 4. Graceful stop: SIGTERM exits 0, removes the socket and releases the lease.
+    let status = Command::new("kill")
+        .args(["-TERM", &core.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let start = Instant::now();
+    let exit = loop {
+        if let Some(s) = core.try_wait().unwrap() {
+            break s;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(15),
+            "Core ignored SIGTERM"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert!(
+        exit.success(),
+        "graceful shutdown must exit 0, got {exit:?}"
+    );
+    assert!(!sock.exists());
+    assert_eq!(
+        scalar(
+            &cl,
+            "select count(*) from core.core_lease where holder is null"
+        )
+        .await,
+        1
+    );
+}

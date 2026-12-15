@@ -37,6 +37,7 @@ swift:
 
 arch:
     python3 scripts/check_architecture.py
+    bash scripts/test_policies.sh
 
 reqs:
     python3 scripts/check_requirements.py

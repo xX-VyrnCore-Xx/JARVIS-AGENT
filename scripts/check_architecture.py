@@ -8,12 +8,14 @@
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 import tomllib
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+# JARVIS_ROOT lets the negative self-test (scripts/test_policies.sh) point at a doctored copy.
+ROOT = Path(os.environ.get("JARVIS_ROOT") or Path(__file__).resolve().parents[1])
 CRATES = ROOT / "core" / "crates"
 DOMAIN_CRATES = {"jarvis-domain"}
 DENY = {

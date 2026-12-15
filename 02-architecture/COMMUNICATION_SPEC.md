@@ -18,7 +18,7 @@ Define typed IPC, remote API, command/event envelopes and delivery guarantees.
 
 **Acceptance (AT-COM-001):** Contract compatibility check rejects reused field numbers and breaking changes.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-COM-002 — Envelope
 
@@ -26,7 +26,7 @@ Define typed IPC, remote API, command/event envelopes and delivery guarantees.
 
 **Acceptance (AT-COM-002):** Invalid or unauthorized envelopes are rejected before side effects.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-COM-003 — Delivery
 

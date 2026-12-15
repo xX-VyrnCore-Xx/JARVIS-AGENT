@@ -34,3 +34,14 @@ Raw output of the local gate: `m00-just-ci.log` (exit status 0 on the last line)
 |---|---|---|---|---|
 | AT-RUN-001 | REQ-RUN-001 | `cargo test -p jarvis-domain` (64 transition pairs) | PASS | table proposed (C-009) |
 | AT-CORE-001 (store level) | REQ-CORE-001 | `cargo test -p jarvis-store` (10 tests) | NOT_RUN as requirement | no authn/authz/gRPC yet |
+
+## M01 exit evidence (local, real PostgreSQL 17.12, real binary, macOS arm64 only)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| ROADMAP M01 exit: restart + negative authorization | REQ-RUN-003 (partial), REQ-SEC-001 | `cargo test -p jarvis-core --test restart` | PASS | one host; SIGKILL of the Core process, not of every transaction boundary |
+| AT-SEC-001 | REQ-SEC-001 | `cargo test -p jarvis-core --test daemon` (default deny, policy store down, audit down) and `--test restart` | PASS | covers Execute and Subscribe; no other surfaces exist yet |
+| AT-COM-001 | REQ-COM-001 | `bash scripts/test_policies.sh` (changed number/type, removed field/enum value rejected; additive accepted) | PASS | buf FILE rules only; Python/.NET/Swift fixture decoding tested separately |
+| AT-COM-002 | REQ-COM-002 | `cargo test -p jarvis-store` / `-p jarvis-core` (invalid and unauthorized envelopes, no side effects) | PASS | |
+| AT-CORE-001 | REQ-CORE-001 | `cargo test -p jarvis-core --test restart` (replay across a crash returns the recorded outcome; stale revision = CONFLICT over gRPC) | PASS | |
+| AT-ARC-001 | REQ-ARC-001 | `bash scripts/test_policies.sh` (cycle rejected) + `database_roles_enforce_write_ownership` (worker role cannot write Core tables) | PASS | no worker processes exist yet; the role is the boundary |
+| AT-ARC-004 | REQ-ARC-004 | `bash scripts/test_policies.sh` (HTTP client / SDK in the domain crate rejected) | PASS | deny list is name-based |

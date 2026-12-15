@@ -37,13 +37,14 @@ pub enum ServeError {
     Lifecycle(#[from] DomainError),
 }
 
-const LEASE_TTL: Duration = Duration::seconds(30);
+const DEFAULT_LEASE_TTL: Duration = Duration::seconds(30);
 
 /// The Core process state shared by all gRPC services.
 pub struct Daemon {
     pub(crate) store: Store,
     pub(crate) clock: Arc<dyn Clock>,
     holder: Uuid,
+    lease_ttl: Duration,
     stop: tokio::sync::Notify,
     counters: std::sync::Mutex<std::collections::BTreeMap<&'static str, u64>>,
     pub(crate) events: tokio::sync::Notify,
@@ -60,6 +61,7 @@ impl Daemon {
             store,
             clock,
             holder: Uuid::new_v4(),
+            lease_ttl: DEFAULT_LEASE_TTL,
             stop: tokio::sync::Notify::new(),
             counters: std::sync::Mutex::default(),
             events: tokio::sync::Notify::new(),
@@ -68,13 +70,31 @@ impl Daemon {
         })
     }
 
+    /// Like [`Daemon::new`] with an explicit lease TTL (renewed every third of it).
+    #[must_use]
+    pub fn with_lease_ttl(
+        store: Store,
+        clock: Arc<dyn Clock>,
+        peer_uid: Option<u32>,
+        ttl: Duration,
+    ) -> Arc<Self> {
+        let d = Self::new(store, clock, peer_uid);
+        match Arc::try_unwrap(d) {
+            Ok(mut inner) => {
+                inner.lease_ttl = ttl;
+                Arc::new(inner)
+            }
+            Err(shared) => shared,
+        }
+    }
+
     /// Applies migrations, takes the exclusive Core lease, runs recovery and enters `READY`.
     /// A failure (including a lease held by another instance) leaves the daemon in `INITIALIZING`.
     pub async fn start(&self) -> Result<(), ServeError> {
         self.store.migrate().await?;
         let epoch = self
             .store
-            .acquire_core_lease(self.holder, LEASE_TTL, self.clock.now())
+            .acquire_core_lease(self.holder, self.lease_ttl, self.clock.now())
             .await?;
         let rec = self.store.recover(self.clock.now()).await?;
         info!(
@@ -169,14 +189,17 @@ impl Daemon {
         }
         let svc = Svc::new(self.clone());
         let renewer = self.clone();
+        let renew_every = std::time::Duration::from_secs(
+            u64::try_from((self.lease_ttl.whole_seconds() / 3).max(1)).unwrap_or(1),
+        );
         let renew = tokio::spawn(async move {
-            let mut tick = tokio::time::interval(std::time::Duration::from_secs(10));
+            let mut tick = tokio::time::interval(renew_every);
             tick.tick().await;
             loop {
                 tick.tick().await;
                 let r = renewer
                     .store
-                    .renew_core_lease(renewer.holder, LEASE_TTL, renewer.clock.now())
+                    .renew_core_lease(renewer.holder, renewer.lease_ttl, renewer.clock.now())
                     .await;
                 if let Err(e) = r {
                     // Lease lost or store unreachable: stop accepting work (fail safe).

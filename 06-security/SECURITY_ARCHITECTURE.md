@@ -18,7 +18,7 @@ Define independently enforced trust boundaries and security invariants.
 
 **Acceptance (AT-SEC-001):** All undeclared permissions fail closed, including when policy service is unavailable.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-SEC-002 — Boundary
 
