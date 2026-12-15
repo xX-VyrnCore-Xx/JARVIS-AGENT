@@ -40,7 +40,9 @@ Status: ACCEPTED means owner approved the design choice; PROPOSED means an engin
 | ADR-021 | ACCEPTED | Persistent voice-first conversation continuity | Shared cross-client context |
 | ADR-022 | ACCEPTED | Per-model usage and Claude equivalent analytics | Separate actual from hypothetical |
 | ADR-023 | PROPOSED | Local speech candidates and detailed native visual design | Benchmark and owner review required |
-| ADR-024 | PROPOSED | M00 toolchain: Rust 1.99.1 (edition 2024), Python 3.13, .NET 10, Swift 6.4/Xcode 27.3, buf, protoc 37 | Probed on macOS arm64 only; Windows unverified; see docs/CONFLICTS.md C-005 |
+| ADR-024 | ACCEPTED | M00 toolchain: Rust 1.99.1 (edition 2024), Python 3.13, .NET 10, Swift 6.4/Xcode 27.3, buf, protoc 37 | Owner-approved 2026-12-15; probed on macOS arm64 only, Windows unverified; docs/CONFLICTS.md C-005 |
+| ADR-025 | ACCEPTED | Behavioral ATs of REQ-CTX-001/002/003 and REQ-VIS-001…005 retargeted M00→M01 | Need Core runtime/IAM; owner-approved 2026-12-15 (CONFLICTS C-002) |
+| ADR-026 | ACCEPTED | CI runs on owner-controlled self-hosted runners (macOS now, Windows VM later); no quota evasion, repo stays private | Free; runner host is trusted code-execution surface (docs/ci/RUNNERS.md) |
 
 For each new ADR record context, alternatives, decision, consequences, requirement IDs, validation, owner and date. Exact dependency versions, OS minima, hardware targets, provider model IDs, pricing and live quota remain open until validated. No external API or hardware verification has been performed by this documentation delivery.
 

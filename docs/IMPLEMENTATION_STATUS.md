@@ -5,7 +5,7 @@ Last updated: 2026-12-15 · Baseline spec: 0.3.0 · Host used: macOS 27.2.1 arm6
 
 ## Current milestone
 
-**M00 Foundation — IN PROGRESS, gate NOT met.** Do not start M01 until the M00 gate items below are
+**M00 Foundation — IN PROGRESS, gate NOT met.** C-002 and ADR-024 approved 2026-12-15 (ADR-025: CTX/VIS ATs moved to M01; ADR-026: self-hosted CI). Do not start M01 until the M00 gate items below are
 PASS or the owner formally accepts the BLOCKED/NOT_RUN ones (see `docs/CONFLICTS.md` C-002, C-003).
 
 ## Done (verified on macOS arm64 only)
@@ -48,7 +48,7 @@ No endpoint, credential, provider or model is configured or contacted by this re
 
 * No Windows host: .NET tests ran on macOS (contracts only); WinUI 3, DirectX and Windows CI are **unverified**.
 * Swift test covers fixture decoding only; no protobuf binding, SwiftUI or Metal code exists yet.
-* `.github/workflows/ci.yml` has never run (no remote).
+* `.github/workflows/ci.yml` (self-hosted runners, ADR-026) has never run: no remote or runner registered yet.
 * Dependency installation used the network outside the command sandbox (Homebrew, crates.io, PyPI, NuGet); versions are pinned by lockfiles.
 * Python 3.13 used (system 3.15 not used). macOS may mark uv `.pth` files "hidden", so pytest sets `pythonpath` explicitly.
 
