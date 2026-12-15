@@ -26,3 +26,4 @@ configuration/*.local.*
 .vscode/
 # Claude Code local state
 .claude/
+dist/

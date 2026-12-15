@@ -9,7 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 jarvis-contracts = { path = "../jarvis-contracts" }
-chrono.workspace = true
+time.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
 
