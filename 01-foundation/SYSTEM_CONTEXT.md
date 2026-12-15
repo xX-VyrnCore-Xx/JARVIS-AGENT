@@ -30,7 +30,7 @@ flowchart LR
 
 **Acceptance (AT-CTX-001):** A forged client or worker cannot mutate protected state.
 
-**Target:** M00 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** NOT_RUN
 
 ### REQ-CTX-002 — Owner
 
@@ -38,7 +38,7 @@ flowchart LR
 
 **Acceptance (AT-CTX-002):** A new device remains untrusted until explicitly paired.
 
-**Target:** M00 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** NOT_RUN
 
 ### REQ-CTX-003 — External
 
@@ -46,7 +46,7 @@ flowchart LR
 
 **Acceptance (AT-CTX-003):** Unknown destinations fail closed.
 
-**Target:** M00 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** NOT_RUN
 
 
 ## Design traceability
