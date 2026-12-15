@@ -18,7 +18,7 @@ Render original procedural 3D presence from genuine observable state.
 
 **Acceptance (AT-PRE-001):** State fixture yields correct indicator; disconnected Core never appears online.
 
-**Target:** M07 · **Evidence status:** NOT_RUN
+**Target:** M07 · **Evidence status:** PASS
 
 ### REQ-PRE-002 — Render
 
@@ -34,7 +34,7 @@ Render original procedural 3D presence from genuine observable state.
 
 **Acceptance (AT-PRE-003):** Muted playback does not show speaking animation.
 
-**Target:** M07 · **Evidence status:** NOT_RUN
+**Target:** M07 · **Evidence status:** PASS
 
 ### REQ-PRE-004 — Perf
 

@@ -220,6 +220,8 @@ service ConversationService {
   rpc Create(CreateConversationRequest) returns (CreateConversationResponse);
   rpc Ask(AskRequest) returns (AskResponse);
   rpc List(ListTurnsRequest) returns (ListTurnsResponse);
+  // The owner interrupted a spoken reply: records how much was actually heard (REQ-CNV-004).
+  rpc MarkDelivered(MarkDeliveredRequest) returns (MarkDeliveredResponse);
 }
 
 message CreateConversationRequest {
@@ -249,6 +251,22 @@ message Turn {
   google.protobuf.Timestamp created_at = 10;
   // Tool run this reply proposed or performed (empty when none).
   string run_id = 11;
+  // Set when the owner interrupted this reply: only the first `delivered_chars` characters were heard.
+  bool interrupted = 12;
+  uint32 delivered_chars = 13;
+}
+
+message MarkDeliveredRequest {
+  string principal_id = 1;
+  string conversation_id = 2;
+  uint64 seq = 3;
+  // Characters (Unicode scalar values) of the reply that were played before the interruption.
+  uint32 delivered_chars = 4;
+}
+
+message MarkDeliveredResponse {
+  uint32 delivered_chars = 1;
+  uint32 total_chars = 2;
 }
 
 message AskRequest {

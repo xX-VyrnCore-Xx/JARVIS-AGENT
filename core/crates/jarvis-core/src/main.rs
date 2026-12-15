@@ -393,6 +393,7 @@ async fn main() -> std::process::ExitCode {
                         "conversation.create",
                         "conversation.ask",
                         "conversation.read",
+                        "conversation.deliver",
                         "memory.write",
                         "memory.read",
                         "memory.correct",

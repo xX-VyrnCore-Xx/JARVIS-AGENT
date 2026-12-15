@@ -299,4 +299,55 @@ impl Store {
         v.reverse();
         Ok(v)
     }
+
+    /// Records how many characters of an assistant reply were actually heard. Only assistant turns can
+    /// be interrupted, the count never exceeds the reply, and a later report can only lower it (the
+    /// owner cannot have heard more after the audio stopped). Returns the stored count, or `None`
+    /// when the turn does not exist or is not an assistant turn.
+    pub async fn record_delivery(
+        &self,
+        conversation: Uuid,
+        seq: i64,
+        delivered_chars: u32,
+        now: OffsetDateTime,
+    ) -> Result<Option<(u32, u32)>, StoreError> {
+        let mut c = self.pool().get().await?;
+        let tx = c.transaction().await?;
+        let Some(row) = tx
+            .query_opt(&format!("select {COLS} from core.turn where conversation_id = $1 and seq = $2 and role = 'assistant' for update"), &[&conversation, &seq])
+            .await?
+        else {
+            return Ok(None);
+        };
+        let total =
+            u32::try_from(self.row_to_turn(&row)?.content.chars().count()).unwrap_or(u32::MAX);
+        let heard = i32::try_from(delivered_chars.min(total)).unwrap_or(i32::MAX);
+        tx.execute(
+            "insert into core.turn_delivery (conversation_id, seq, delivered_chars, recorded_at) values ($1, $2, $3, $4) \
+             on conflict (conversation_id, seq) do update set delivered_chars = least(core.turn_delivery.delivered_chars, excluded.delivered_chars), recorded_at = excluded.recorded_at",
+            &[&conversation, &seq, &heard, &now],
+        )
+        .await?;
+        let stored: i32 = tx
+            .query_one("select delivered_chars from core.turn_delivery where conversation_id = $1 and seq = $2", &[&conversation, &seq])
+            .await?
+            .get(0);
+        tx.commit().await?;
+        Ok(Some((u32::try_from(stored).unwrap_or(0), total)))
+    }
+
+    /// Delivered character counts for the interrupted replies among `seqs`.
+    pub async fn deliveries(
+        &self,
+        conversation: Uuid,
+        seqs: &[i64],
+    ) -> Result<std::collections::HashMap<i64, u32>, StoreError> {
+        let c = self.pool().get().await?;
+        Ok(c
+            .query("select seq, delivered_chars from core.turn_delivery where conversation_id = $1 and seq = any($2)", &[&conversation, &seqs])
+            .await?
+            .iter()
+            .map(|r| (r.get::<_, i64>(0), u32::try_from(r.get::<_, i32>(1)).unwrap_or(0)))
+            .collect())
+    }
 }

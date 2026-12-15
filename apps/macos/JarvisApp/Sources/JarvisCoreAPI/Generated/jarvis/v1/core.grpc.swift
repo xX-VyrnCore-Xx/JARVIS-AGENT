@@ -1900,11 +1900,25 @@ public enum Jarvis_V1_ConversationService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "MarkDelivered" metadata.
+        public enum MarkDelivered: Sendable {
+            /// Request type for "MarkDelivered".
+            public typealias Input = Jarvis_V1_MarkDeliveredRequest
+            /// Response type for "MarkDelivered".
+            public typealias Output = Jarvis_V1_MarkDeliveredResponse
+            /// Descriptor for "MarkDelivered".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ConversationService"),
+                method: "MarkDelivered",
+                type: .unary
+            )
+        }
         /// Descriptors for all methods in the "jarvis.v1.ConversationService" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             Create.descriptor,
             Ask.descriptor,
-            List.descriptor
+            List.descriptor,
+            MarkDelivered.descriptor
         ]
     }
 }
@@ -1984,6 +1998,29 @@ extension Jarvis_V1_ConversationService {
             deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ListTurnsResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ListTurnsResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "MarkDelivered" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > The owner interrupted a spoken reply: records how much was actually heard (REQ-CNV-004).
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_MarkDeliveredRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_MarkDeliveredRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_MarkDeliveredResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func markDelivered<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_MarkDeliveredRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_MarkDeliveredRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_MarkDeliveredResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MarkDeliveredResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -2097,6 +2134,40 @@ extension Jarvis_V1_ConversationService {
                 onResponse: handleResponse
             )
         }
+
+        /// Call the "MarkDelivered" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > The owner interrupted a spoken reply: records how much was actually heard (REQ-CNV-004).
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_MarkDeliveredRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_MarkDeliveredRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_MarkDeliveredResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func markDelivered<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_MarkDeliveredRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_MarkDeliveredRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_MarkDeliveredResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MarkDeliveredResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_ConversationService.Method.MarkDelivered.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
     }
 }
 
@@ -2173,6 +2244,35 @@ extension Jarvis_V1_ConversationService.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_ListTurnsRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ListTurnsResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "MarkDelivered" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > The owner interrupted a spoken reply: records how much was actually heard (REQ-CNV-004).
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_MarkDeliveredRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func markDelivered<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_MarkDeliveredRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MarkDeliveredResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.markDelivered(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_MarkDeliveredRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_MarkDeliveredResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -2263,6 +2363,39 @@ extension Jarvis_V1_ConversationService.ClientProtocol {
             metadata: metadata
         )
         return try await self.list(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "MarkDelivered" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > The owner interrupted a spoken reply: records how much was actually heard (REQ-CNV-004).
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func markDelivered<Result>(
+        _ message: Jarvis_V1_MarkDeliveredRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MarkDeliveredResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_MarkDeliveredRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.markDelivered(
             request: request,
             options: options,
             onResponse: handleResponse

@@ -152,3 +152,108 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
         #expect(ParticleBudget.count(base: 8000, share: 0, pixels: 100, lowPower: true, thermalPressure: true, reduceMotion: true) >= 64)
     }
 }
+
+@Suite struct PresenceStatesTests {
+    private func inputs(_ edit: (inout PresenceInputs) -> Void) -> PresenceInputs {
+        var i = PresenceInputs(); i.link = .online; i.phase = .ready; edit(&i); return i
+    }
+
+    @Test func securityAlertAndSuspensionAreDerivedAndOutrankDecoration() {
+        #expect(Presence.derive(inputs { $0.securityAlert = true; $0.speechPlaying = true; $0.awaitingApproval = true }) == .securityAlert)
+        #expect(Presence.derive(inputs { $0.phase = .suspended; $0.workloadActive = true }) == .suspended)
+        #expect(Presence.derive(inputs { $0.anyDependencyFailed = true; $0.phase = .suspended }) == .error)
+        var i = inputs { $0.securityAlert = true }
+        i.link = .offline(since: t0)
+        #expect(Presence.derive(i) == .offline, "a disconnected Core never looks alerted or online")
+    }
+
+    @Test func degradedShowsOnlyWhenNothingMoreImportantIsHappening() {
+        #expect(Presence.derive(inputs { $0.anyDependencyDegraded = true }) == .degraded)
+        #expect(Presence.derive(inputs { $0.phase = .safeMode }) == .degraded)
+        #expect(Presence.derive(inputs { $0.anyDependencyDegraded = true; $0.workloadActive = true }) == .executing)
+    }
+
+    @Test func everyStateHasADistinctStyleAndAlertsAreVisiblyLouder() {
+        let styles = CoreVisualState.allCases.map { VisualStyle.of($0) }
+        #expect(Set(styles.map { "\($0.rotation)-\($0.pulseRate)-\($0.alert)-\($0.amber)" }).count == CoreVisualState.allCases.count)
+        #expect(VisualStyle.of(.securityAlert).pulseRate > VisualStyle.of(.speaking).pulseRate)
+        #expect(VisualStyle.of(.securityAlert).alert == 1 && VisualStyle.of(.standby).alert == 0)
+    }
+}
+
+@Suite struct PlaybackGateTests {
+    private func chunk(_ g: Int, rms: Double = 0.4) -> PlaybackGate.Chunk { .init(generation: g, samples: 480, rms: rms) }
+
+    @Test func mutedPlaybackNeverShowsSpeakingOrAmplitude() {
+        var g = PlaybackGate()
+        g.enqueue(chunk(0)); g.enqueue(chunk(0))
+        g.setMuted(true)
+        let none = g.playNext()
+        #expect(none == nil && !g.speaking && g.amplitude == 0 && g.playedSamples == 0)
+        #expect(g.queue.count == 2, "muted output consumes nothing")
+        g.setMuted(false)
+        let some = g.playNext()
+        #expect(some != nil && g.speaking && g.amplitude == 0.4)
+    }
+
+    @Test func amplitudeComesOnlyFromPlayedChunksAndSilenceEndsSpeaking() {
+        var g = PlaybackGate()
+        #expect(!g.speaking && g.amplitude == 0)
+        g.enqueue(chunk(0, rms: 0.9))
+        #expect(!g.speaking, "queued is not speaking")
+        _ = g.playNext()
+        #expect(g.speaking && g.amplitude == 0.9)
+        let dry = g.playNext()
+        #expect(dry == nil && !g.speaking && g.amplitude == 0, "queue ran dry")
+    }
+
+    @Test func bargeInDropsQueuedAudioRefusesStaleChunksAndReportsTheHeardBoundary() {
+        var g = PlaybackGate()
+        for _ in 0..<5 { g.enqueue(chunk(0)) }
+        _ = g.playNext(); _ = g.playNext()
+        let heard = g.bargeIn()
+        #expect(heard == 960 && g.queue.isEmpty && !g.speaking && g.amplitude == 0)
+        let late = g.enqueue(chunk(0))
+        #expect(!late, "a late chunk of the cancelled response is refused")
+        let nothing = g.playNext()
+        #expect(g.refused == 1 && nothing == nil)
+        let fresh = g.enqueue(chunk(1))
+        let played = g.playNext()
+        #expect(fresh && played != nil, "the new response plays")
+        let again = g.bargeIn()
+        #expect(again == 480, "the boundary restarts with each generation")
+    }
+}
+
+@Suite struct FramePacerTests {
+    @Test func slowFramesStepTheTierDownAndSustainedSpeedRecoversSlowly() {
+        var p = FramePacer(targetFPS: 60)
+        for _ in 0..<8 { p.record(frameMs: 30, ceiling: .full) }
+        #expect(p.tier == .standard)
+        for _ in 0..<16 { p.record(frameMs: 30, ceiling: .full) }
+        #expect(p.tier == .minimal)
+        for _ in 0..<100 { p.record(frameMs: 8, ceiling: .full) }
+        #expect(p.tier == .minimal, "recovery is deliberately slow")
+        for _ in 0..<300 { p.record(frameMs: 8, ceiling: .full) }
+        #expect(p.tier == .reduced)
+        #expect(p.slowFrames == 24 && p.worstMs == 30)
+    }
+
+    @Test func theEnvironmentCapsTheTierWhateverTheSpeed() {
+        #expect(FramePacer.ceiling(reduceMotion: true, lowPower: false, thermalPressure: false, gpuAvailable: true) == .reduced)
+        #expect(FramePacer.ceiling(reduceMotion: false, lowPower: true, thermalPressure: false, gpuAvailable: true) == .standard)
+        #expect(FramePacer.ceiling(reduceMotion: false, lowPower: false, thermalPressure: true, gpuAvailable: true) == .standard)
+        #expect(FramePacer.ceiling(reduceMotion: true, lowPower: false, thermalPressure: false, gpuAvailable: false) == .minimal, "no GPU: a flat fallback")
+        var p = FramePacer()
+        for _ in 0..<5 { p.record(frameMs: 5, ceiling: .reduced) }
+        #expect(p.tier == .reduced)
+    }
+
+    @Test func p95IsReportedOnlyOnEnoughSamples() {
+        var p = FramePacer()
+        for _ in 0..<19 { p.record(frameMs: 10, ceiling: .full) }
+        #expect(p.p95Ms == nil)
+        for i in 0..<81 { p.record(frameMs: i < 76 ? 10 : 40, ceiling: .full) }
+        #expect(p.p95Ms == 40)
+    }
+}

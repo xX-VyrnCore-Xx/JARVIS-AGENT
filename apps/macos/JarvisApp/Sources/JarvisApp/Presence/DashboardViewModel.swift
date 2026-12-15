@@ -190,6 +190,7 @@ final class DashboardViewModel {
         i.phase = core?.phase ?? .unknown
         i.workloadActive = core?.workloadActive ?? false
         i.anyDependencyFailed = core?.dependencies.contains { $0.health == .failed } ?? false
+        i.anyDependencyDegraded = core?.dependencies.contains { $0.health == .degraded } ?? false
         i.micCapturing = micCapturing
         i.modelRequestInFlight = (overview?.inFlight ?? 0) > 0
         i.awaitingApproval = (overview?.pendingApprovals ?? 0) > 0

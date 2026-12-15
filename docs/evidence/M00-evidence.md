@@ -243,3 +243,14 @@ TEST ENVIRONMENT: Google is replaced by a scripted loopback token endpoint (`--o
 | AT-INTG-003 | REQ-INTG-003 | `cargo test -p jarvis-core --test connectors` | NOT_RUN | verified: duplicate external event ingested once and cursor kept; no sync loop or local task creation exists |
 | AT-INTG-005 | REQ-INTG-005 | `scripts/build_macos_app.sh` | NOT_RUN | the Core reports the seven states and the app view compiles; not seen on screen |
 | not covered | REQ-INTG-004, REQ-CONN-001, REQ-CONN-003 | - | NOT_RUN | no external write path; no real read smoke test; no cached or stale data handling |
+
+## M07 slice 32 — interruption boundary and presence logic (macOS arm64, 2026-12-15)
+No speech playback, wake word or STT exists in this build, so everything below is verified at logic level with fixtures and through the Core's gRPC; no audio was played or captured and nothing was seen on screen.
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-PRE-001 | REQ-PRE-001 | `swift test` (JarvisClientKit PresenceTests, PresenceStatesTests) | PASS | fixtures for offline, error, security alert, suspended, awaiting approval, speaking, listening, thinking, executing, degraded, standby; a disconnected Core is always OFFLINE; no real signal feeds `securityAlert` yet, so the app never shows it |
+| AT-PRE-003 | REQ-PRE-003 | `swift test` (PlaybackGateTests) | PASS | muted or queued-only playback never reports speaking or amplitude, amplitude comes only from played chunks; there is no audio playback source in the app yet, so the gate is not connected to a real output |
+| AT-CNV-004 | REQ-CNV-004 | `cargo test -p jarvis-core --test interruption`, `--lib interruption_tests` | NOT_RUN | verified through gRPC: the heard boundary is stored per assistant reply, can only shrink, user turns/unknown turns/foreign conversations/missing right are refused, the committed reply is untouched, a retry of the same turn returns the same run and creates no second one, model context cuts the reply at the boundary and marks it; NOT verified: interrupting real speech |
+| AT-VOICE-102 | REQ-VOICE-102 | `swift test` (PlaybackGateTests) | NOT_RUN | generation-scoped barge-in drops queued audio and refuses stale chunks in the gate; no VAD, echo cancellation, endpointing or live audio |
+| AT-PRE-004 | REQ-PRE-004 | `swift test` (FramePacerTests) | NOT_RUN | tier selection from frame times, reduced-motion/low-power/thermal/no-GPU ceilings and p95 are tested; the pacer is not wired into the Metal renderer and no frame time, GPU usage or thermal report exists |
+| not covered | REQ-VOC-003, REQ-VOC-004, REQ-VOC-005, REQ-VOICE-103, REQ-SPCH-101, REQ-UIX-002, REQ-DASH-102 | - | NOT_RUN | need audio hardware, models (downloads not approved), screen-capture consent or visual measurement |

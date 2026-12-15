@@ -9,7 +9,8 @@ use std::sync::Arc;
 
 use jarvis_contracts::v1::{
     AskRequest, AskResponse, CreateConversationRequest, CreateConversationResponse,
-    ListTurnsRequest, ListTurnsResponse, Turn, conversation_service_server::ConversationService,
+    ListTurnsRequest, ListTurnsResponse, MarkDeliveredRequest, MarkDeliveredResponse, Turn,
+    conversation_service_server::ConversationService,
 };
 use jarvis_domain::reference::{Resolution, Turn as RefTurn, resolve};
 use jarvis_domain::style::{Status, report};
@@ -29,8 +30,10 @@ fn ts(t: time::OffsetDateTime) -> prost_types::Timestamp {
     }
 }
 
-fn to_proto(t: &StoredTurn) -> Turn {
+fn to_proto(t: &StoredTurn, heard: Option<u32>) -> Turn {
     Turn {
+        interrupted: heard.is_some(),
+        delivered_chars: heard.unwrap_or(0),
         turn_id: t.turn_id.to_string(),
         seq: u64::try_from(t.seq).unwrap_or(0),
         role: t.role.clone(),
@@ -43,6 +46,17 @@ fn to_proto(t: &StoredTurn) -> Turn {
         created_at: Some(ts(t.created_at)),
         run_id: t.run_id.map(|r| r.to_string()).unwrap_or_default(),
     }
+}
+
+/// What the owner actually heard of a reply (REQ-CNV-004). An interrupted reply is cut at the
+/// delivered boundary and says so, so the model never treats unheard content as delivered or as
+/// something the owner already knows.
+pub(crate) fn heard_text(content: &str, delivered: Option<u32>) -> String {
+    let Some(n) = delivered else {
+        return content.to_owned();
+    };
+    let kept: String = content.chars().take(n as usize).collect();
+    format!("{kept} [interrotto: il resto della risposta non è stato ascoltato]")
 }
 
 fn italian(text: &str) -> bool {
@@ -354,12 +368,17 @@ impl Daemon {
             .recent_turns(conv, 12)
             .await
             .map_err(|_| GrpcStatus::unavailable("conversation store unavailable"))?;
+        let heard = self
+            .store
+            .deliveries(conv, &hist.iter().map(|t| t.seq).collect::<Vec<_>>())
+            .await
+            .map_err(|_| GrpcStatus::unavailable("conversation store unavailable"))?;
         let before: Vec<RefTurn> = hist
             .iter()
             .filter(|t| t.seq < user.seq)
             .map(|t| RefTurn {
                 role: t.role.clone(),
-                text: t.content.clone(),
+                text: heard_text(&t.content, heard.get(&t.seq).copied()),
             })
             .collect();
         let it = italian(&user.content);
@@ -554,9 +573,14 @@ impl ConversationService for Svc {
             .await
             .map_err(|_| GrpcStatus::unavailable("conversation store unavailable"))?
         {
+            let heard = d
+                .store
+                .deliveries(conv, &[existing.seq])
+                .await
+                .map_err(|_| GrpcStatus::unavailable("conversation store unavailable"))?;
             return Ok(Response::new(AskResponse {
-                user_turn: Some(to_proto(&user)),
-                assistant_turn: Some(to_proto(&existing)),
+                user_turn: Some(to_proto(&user, None)),
+                assistant_turn: Some(to_proto(&existing, heard.get(&existing.seq).copied())),
                 duplicate: !created,
             }));
         }
@@ -590,8 +614,8 @@ impl ConversationService for Svc {
             .await
             .map_err(|_| GrpcStatus::unavailable("conversation store unavailable"))?;
         Ok(Response::new(AskResponse {
-            user_turn: Some(to_proto(&user)),
-            assistant_turn: Some(to_proto(&reply)),
+            user_turn: Some(to_proto(&user, None)),
+            assistant_turn: Some(to_proto(&reply, None)),
             duplicate: !created,
         }))
     }
@@ -622,12 +646,85 @@ impl ConversationService for Svc {
             )
             .await
             .map_err(|_| GrpcStatus::unavailable("conversation store unavailable"))?;
+        let heard = self
+            .0
+            .store
+            .deliveries(conv, &turns.iter().map(|t| t.seq).collect::<Vec<_>>())
+            .await
+            .map_err(|_| GrpcStatus::unavailable("conversation store unavailable"))?;
         let last_seq = turns
             .last()
             .map_or(r.after_seq, |t| u64::try_from(t.seq).unwrap_or(0));
         Ok(Response::new(ListTurnsResponse {
-            turns: turns.iter().map(to_proto).collect(),
+            turns: turns
+                .iter()
+                .map(|t| to_proto(t, heard.get(&t.seq).copied()))
+                .collect(),
             last_seq,
         }))
+    }
+
+    async fn mark_delivered(
+        &self,
+        req: Request<MarkDeliveredRequest>,
+    ) -> Result<Response<MarkDeliveredResponse>, GrpcStatus> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "conversation.deliver")
+            .await?;
+        let r = req.into_inner();
+        let conv = Uuid::parse_str(&r.conversation_id)
+            .map_err(|_| GrpcStatus::invalid_argument("conversation_id"))?;
+        self.0
+            .store
+            .conversation_class(conv, &principal)
+            .await
+            .map_err(|_| GrpcStatus::unavailable("conversation store unavailable"))?
+            .ok_or_else(|| GrpcStatus::permission_denied("not your conversation"))?;
+        let seq = i64::try_from(r.seq).map_err(|_| GrpcStatus::invalid_argument("seq"))?;
+        let (delivered, total) = self
+            .0
+            .store
+            .record_delivery(conv, seq, r.delivered_chars, self.0.clock.now())
+            .await
+            .map_err(|_| GrpcStatus::unavailable("conversation store unavailable"))?
+            .ok_or_else(|| {
+                GrpcStatus::invalid_argument("only an assistant reply can be interrupted")
+            })?;
+        let subject = format!("{conv}#{seq}");
+        let ev = jarvis_store::AuditEvent {
+            actor: &principal,
+            action: "conversation.interrupted",
+            subject: &subject,
+            outcome: "ok",
+        };
+        if self.0.store.audit(&ev, self.0.clock.now()).await.is_err() {
+            return Err(GrpcStatus::unavailable("audit unavailable"));
+        }
+        Ok(Response::new(MarkDeliveredResponse {
+            delivered_chars: delivered,
+            total_chars: total,
+        }))
+    }
+}
+
+#[cfg(test)]
+mod interruption_tests {
+    use super::heard_text;
+
+    #[test]
+    fn unheard_text_is_cut_and_marked_so_it_is_never_taken_as_delivered() {
+        assert_eq!(heard_text("tutto", None), "tutto");
+        let h = heard_text("Ho trovato tre file: a, b, c.", Some(12));
+        assert!(h.starts_with("Ho trovato t") && h.contains("interrotto"));
+        assert!(!h.contains("file: a"), "{h}");
+        assert!(
+            heard_text("perché", Some(3)).starts_with("per "),
+            "counts characters, not bytes"
+        );
+        assert!(heard_text("ok", Some(0)).starts_with(" [interrotto"));
+        assert!(
+            heard_text("ok", Some(99)).starts_with("ok "),
+            "never beyond the reply"
+        );
     }
 }

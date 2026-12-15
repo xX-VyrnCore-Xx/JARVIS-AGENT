@@ -48,7 +48,8 @@ struct DashboardStatusBar: View {
     private var tone: DS.Tone {
         switch model.visualState {
         case .offline: .failure
-        case .error: .failure
+        case .error, .securityAlert: .failure
+        case .degraded, .suspended: .warning
         case .awaitingApproval: .warning
         case .thinking, .executing, .listening, .speaking: .working
         case .standby: .ok
@@ -63,6 +64,9 @@ struct DashboardStatusBar: View {
         case .speaking: "In risposta"
         case .executing: "Esecuzione"
         case .awaitingApproval: "In attesa di approvazione"
+        case .degraded: "Funzionalità ridotta"
+        case .suspended: "Sospeso"
+        case .securityAlert: "Allerta sicurezza"
         case .error: "Errore"
         case .offline: "Offline"
         }

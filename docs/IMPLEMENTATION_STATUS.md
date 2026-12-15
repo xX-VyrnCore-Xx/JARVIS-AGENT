@@ -175,6 +175,10 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 - `ConnectorService` (ImportClient, BeginAuth, Status, Refresh, CheckCall, Disconnect), manifest-driven gate, PKCE S256 + state loopback flow, sealed client/tokens (migration 0020), seven lifecycle states, sync ledger. Connectors view in the app.
 - PASS: REQ-INTG-001, REQ-INTG-002, REQ-GOOG-104, REQ-CONN-002 (scripted provider). BLOCKED on the owner: Google Cloud project, consent screen, Desktop client, test account.
 
+## M07 slice 32 — interruption boundary and presence logic
+- Core: `ConversationService.MarkDelivered`, `core.turn_delivery` (migration 0021), model context cuts interrupted replies at the heard boundary. ClientKit: full presence state set, `PlaybackGate` (muted/stale audio never speaks), `FramePacer` tiers. Status bar labels the new states.
+- PASS: REQ-PRE-001, REQ-PRE-003 (fixture level). Voice, STT, TTS, wake word and the rest of M07 stay NOT_RUN: no audio pipeline or approved models in this build.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

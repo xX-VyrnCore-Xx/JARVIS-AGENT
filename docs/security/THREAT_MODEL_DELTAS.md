@@ -92,3 +92,7 @@ not exist, or a migration is not mentioned (REQ-SEC-005, AT-SEC-005).
 ### Slice 31 — Google connector OAuth lifecycle (migration 0020)
 - Threat delta: the Core now holds an OAuth client secret and refresh/access tokens for the owner's Google account and opens a loopback listener during sign-in. Risks: a malicious or web/service-account client file or a redirected endpoint, a forged, replayed or late callback, authorization-code interception, tokens or secrets in storage, logs, audit or API answers, tools dispatched with an expired, revoked or partial grant, and connector content reaching a remote model.
 - Negative test: `core/crates/jarvis-core/tests/connectors.rs::google_connector_lifecycle_against_a_scripted_token_endpoint`
+
+### Slice 32 — Interrupted replies and delivered boundary (migration 0021)
+- Threat delta: a client can now tell the Core how much of a reply was heard. Risks: a client claiming more was heard than the reply holds, raising the boundary after the fact, interrupting another principal's conversation or a user turn, and the cut text steering a later model answer as if it had been delivered.
+- Negative test: `core/crates/jarvis-core/tests/interruption.rs::an_interrupted_reply_keeps_its_boundary_and_repeats_nothing`
