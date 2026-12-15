@@ -1,0 +1,72 @@
+// jarvis.v1 common types. Owner: COMMUNICATION_SPEC (REQ-COM-002, REQ-COM-005).
+// Compatibility rule (REQ-COM-001): never reuse or renumber a field; reserve removed tags.
+syntax = "proto3";
+
+package jarvis.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Data classes from CRYPTOGRAPHY_PRIVACY (C0..C3).
+enum DataClassification {
+  DATA_CLASSIFICATION_UNSPECIFIED = 0;
+  DATA_CLASSIFICATION_C0_PUBLIC = 1;
+  DATA_CLASSIFICATION_C1_INTERNAL = 2;
+  DATA_CLASSIFICATION_C2_CONFIDENTIAL = 3;
+  DATA_CLASSIFICATION_C3_RESTRICTED = 4;
+}
+
+// Standard error classes (REQ-COM-005).
+enum ErrorClass {
+  ERROR_CLASS_UNSPECIFIED = 0;
+  ERROR_CLASS_INVALID_ARGUMENT = 1;
+  ERROR_CLASS_UNAUTHENTICATED = 2;
+  ERROR_CLASS_PERMISSION_DENIED = 3;
+  ERROR_CLASS_CONFLICT = 4;
+  ERROR_CLASS_RESOURCE_EXHAUSTED = 5;
+  ERROR_CLASS_UNAVAILABLE = 6;
+  ERROR_CLASS_DEADLINE_EXCEEDED = 7;
+  ERROR_CLASS_INTERNAL = 8;
+  ERROR_CLASS_UNKNOWN_EFFECT = 9;
+}
+
+// Typed, client-safe error. Never carries stack traces or secrets.
+message Error {
+  ErrorClass error_class = 1;
+  string code = 2;      // stable machine code, e.g. "command.stale_revision"
+  string message = 3;   // short, redacted, human readable
+  bool retryable = 4;
+}
+
+// Command envelope (REQ-CORE-001, REQ-COM-002).
+message CommandEnvelope {
+  string command_id = 1;          // UUID, idempotency key with principal_id
+  string principal_id = 2;
+  string correlation_id = 3;      // UUID
+  uint32 schema_version = 4;      // jarvis.v1 => 1
+  uint64 expected_revision = 5;   // 0 = no precondition
+  google.protobuf.Timestamp deadline = 6;
+  string command_type = 7;        // stable name, e.g. "conversation.send_turn"
+  bytes payload = 8;              // serialized command-specific message
+}
+
+message CommandResult {
+  string command_id = 1;
+  uint64 new_revision = 2;
+  oneof outcome {
+    bytes payload = 3;
+    Error error = 4;
+  }
+}
+
+// Event envelope (REQ-COM-002).
+message EventEnvelope {
+  string event_id = 1;            // UUID
+  string aggregate_id = 2;        // UUID
+  uint64 sequence = 3;            // unique per aggregate_id, starts at 1
+  google.protobuf.Timestamp timestamp = 4;
+  string causation_id = 5;        // UUID of causing command or event
+  DataClassification classification = 6;
+  uint32 schema_version = 7;
+  string event_type = 8;
+  bytes payload = 9;
+}

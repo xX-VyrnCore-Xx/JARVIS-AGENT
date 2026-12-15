@@ -1,0 +1,64 @@
+// HealthService. Owner: RUNTIME_SPEC (REQ-RUN-001, REQ-RUN-002).
+syntax = "proto3";
+
+package jarvis.v1;
+
+enum RuntimePhase {
+  RUNTIME_PHASE_UNSPECIFIED = 0;
+  RUNTIME_PHASE_INITIALIZING = 1;
+  RUNTIME_PHASE_READY = 2;
+  RUNTIME_PHASE_SAFE_MODE = 3;
+  RUNTIME_PHASE_MAINTENANCE = 4;
+  RUNTIME_PHASE_RECOVERING = 5;
+  RUNTIME_PHASE_SUSPENDED = 6;
+  RUNTIME_PHASE_SHUTTING_DOWN = 7;
+  RUNTIME_PHASE_STOPPED = 8;
+}
+
+// Orthogonal status fields (REQ-RUN-001).
+enum Connectivity {
+  CONNECTIVITY_UNSPECIFIED = 0;
+  CONNECTIVITY_ONLINE = 1;
+  CONNECTIVITY_OFFLINE = 2;
+  CONNECTIVITY_DEGRADED = 3;
+}
+
+enum Workload {
+  WORKLOAD_UNSPECIFIED = 0;
+  WORKLOAD_IDLE = 1;
+  WORKLOAD_ACTIVE = 2;
+  WORKLOAD_BACKGROUND = 3;
+}
+
+// Dependency state. UNKNOWN is a first-class value: absent sample is never shown as healthy (REQ-OBS-002).
+enum DependencyState {
+  DEPENDENCY_STATE_UNSPECIFIED = 0;
+  DEPENDENCY_STATE_UNKNOWN = 1;
+  DEPENDENCY_STATE_HEALTHY = 2;
+  DEPENDENCY_STATE_DEGRADED = 3;
+  DEPENDENCY_STATE_FAILED = 4;
+}
+
+message DependencyHealth {
+  string name = 1;
+  DependencyState state = 2;
+}
+
+message LiveRequest {}
+message LiveResponse {
+  RuntimePhase phase = 1;
+}
+
+message ReadyRequest {}
+message ReadyResponse {
+  bool ready = 1;
+  RuntimePhase phase = 2;
+  Connectivity connectivity = 3;
+  Workload workload = 4;
+  repeated DependencyHealth dependencies = 5;
+}
+
+service HealthService {
+  rpc Live(LiveRequest) returns (LiveResponse);
+  rpc Ready(ReadyRequest) returns (ReadyResponse);
+}

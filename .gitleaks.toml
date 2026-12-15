@@ -1,0 +1,16 @@
+title = "JARVIS secret scan"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated or non-secret paths"
+paths = [
+  '''core/target/''',
+  '''\.build/''',
+  '''/obj/''',
+  '''/bin/''',
+  '''packages\.lock\.json$''',
+  '''uv\.lock$''',
+  '''Cargo\.lock$''',
+]

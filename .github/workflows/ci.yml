@@ -1,0 +1,42 @@
+# NOT YET EXECUTED: no remote exists as of M00 (see docs/CONFLICTS.md C-003). The workflow mirrors `just ci`.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  core-and-services:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: "1.99.1", components: "rustfmt, clippy" }
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "10.0.x" }
+      - name: Install protoc, buf, just, gitleaks
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            macOS) brew install protobuf just bufbuild/buf/buf gitleaks ;;
+            Linux) sudo apt-get update && sudo apt-get install -y protobuf-compiler && brew install just bufbuild/buf/buf gitleaks || true ;;
+            Windows) choco install -y protoc just gitleaks buf ;;
+          esac
+      - name: Gate
+        shell: bash
+        run: just ci
+  macos-native:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: just swift

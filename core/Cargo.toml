@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/jarvis-contracts", "crates/jarvis-domain"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "LicenseRef-Proprietary"
+publish = false
+rust-version = "1.99"
+
+[workspace.dependencies]
+prost = "=0.14.6"
+prost-types = "=0.14.6"
+tonic = { version = "=0.14.10", default-features = false, features = ["codegen"] }
+tonic-prost = "=0.14.10"
+tonic-prost-build = "=0.14.10"
+chrono = { version = "=0.4.46", default-features = false, features = ["clock"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+thiserror = "=2.0.21"
+uuid = { version = "=1.29.3", default-features = false, features = ["std"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

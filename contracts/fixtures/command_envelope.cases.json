@@ -1,0 +1,147 @@
+{
+  "fixture": "jarvis.v1.CommandEnvelope.cases",
+  "fixture_version": 1,
+  "now": "2026-12-15T12:00:00Z",
+  "cases": [
+    {
+      "name": "valid",
+      "envelope": {
+        "command_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "principal_id": "owner-device-01",
+        "correlation_id": "5d1c6a8e-9a53-4f56-8f0f-1e8a9a3f2b02",
+        "schema_version": 1,
+        "expected_revision": 0,
+        "deadline": "2026-12-15T12:00:30Z",
+        "command_type": "conversation.send_turn",
+        "payload_len": 16
+      },
+      "expect": { "ok": true }
+    },
+    {
+      "name": "command_id_not_uuid",
+      "envelope": {
+        "command_id": "not-a-uuid",
+        "principal_id": "owner-device-01",
+        "correlation_id": "5d1c6a8e-9a53-4f56-8f0f-1e8a9a3f2b02",
+        "schema_version": 1,
+        "expected_revision": 0,
+        "deadline": "2026-12-15T12:00:30Z",
+        "command_type": "conversation.send_turn",
+        "payload_len": 0
+      },
+      "expect": { "error_class": "ERROR_CLASS_INVALID_ARGUMENT", "code": "command.invalid_command_id" }
+    },
+    {
+      "name": "principal_missing",
+      "envelope": {
+        "command_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "principal_id": "",
+        "correlation_id": "5d1c6a8e-9a53-4f56-8f0f-1e8a9a3f2b02",
+        "schema_version": 1,
+        "expected_revision": 0,
+        "deadline": "2026-12-15T12:00:30Z",
+        "command_type": "conversation.send_turn",
+        "payload_len": 0
+      },
+      "expect": { "error_class": "ERROR_CLASS_INVALID_ARGUMENT", "code": "command.missing_principal" }
+    },
+    {
+      "name": "correlation_id_not_uuid",
+      "envelope": {
+        "command_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "principal_id": "owner-device-01",
+        "correlation_id": "",
+        "schema_version": 1,
+        "expected_revision": 0,
+        "deadline": "2026-12-15T12:00:30Z",
+        "command_type": "conversation.send_turn",
+        "payload_len": 0
+      },
+      "expect": { "error_class": "ERROR_CLASS_INVALID_ARGUMENT", "code": "command.invalid_correlation_id" }
+    },
+    {
+      "name": "schema_version_unsupported",
+      "envelope": {
+        "command_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "principal_id": "owner-device-01",
+        "correlation_id": "5d1c6a8e-9a53-4f56-8f0f-1e8a9a3f2b02",
+        "schema_version": 2,
+        "expected_revision": 0,
+        "deadline": "2026-12-15T12:00:30Z",
+        "command_type": "conversation.send_turn",
+        "payload_len": 0
+      },
+      "expect": { "error_class": "ERROR_CLASS_INVALID_ARGUMENT", "code": "command.unsupported_schema_version" }
+    },
+    {
+      "name": "command_type_missing",
+      "envelope": {
+        "command_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "principal_id": "owner-device-01",
+        "correlation_id": "5d1c6a8e-9a53-4f56-8f0f-1e8a9a3f2b02",
+        "schema_version": 1,
+        "expected_revision": 0,
+        "deadline": "2026-12-15T12:00:30Z",
+        "command_type": "",
+        "payload_len": 0
+      },
+      "expect": { "error_class": "ERROR_CLASS_INVALID_ARGUMENT", "code": "command.missing_type" }
+    },
+    {
+      "name": "payload_too_large",
+      "envelope": {
+        "command_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "principal_id": "owner-device-01",
+        "correlation_id": "5d1c6a8e-9a53-4f56-8f0f-1e8a9a3f2b02",
+        "schema_version": 1,
+        "expected_revision": 0,
+        "deadline": "2026-12-15T12:00:30Z",
+        "command_type": "conversation.send_turn",
+        "payload_len": 1048577
+      },
+      "expect": { "error_class": "ERROR_CLASS_RESOURCE_EXHAUSTED", "code": "command.payload_too_large" }
+    },
+    {
+      "name": "deadline_missing",
+      "envelope": {
+        "command_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "principal_id": "owner-device-01",
+        "correlation_id": "5d1c6a8e-9a53-4f56-8f0f-1e8a9a3f2b02",
+        "schema_version": 1,
+        "expected_revision": 0,
+        "deadline": null,
+        "command_type": "conversation.send_turn",
+        "payload_len": 0
+      },
+      "expect": { "error_class": "ERROR_CLASS_INVALID_ARGUMENT", "code": "command.missing_deadline" }
+    },
+    {
+      "name": "deadline_in_past",
+      "envelope": {
+        "command_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "principal_id": "owner-device-01",
+        "correlation_id": "5d1c6a8e-9a53-4f56-8f0f-1e8a9a3f2b02",
+        "schema_version": 1,
+        "expected_revision": 0,
+        "deadline": "2026-12-15T11:59:59Z",
+        "command_type": "conversation.send_turn",
+        "payload_len": 0
+      },
+      "expect": { "error_class": "ERROR_CLASS_DEADLINE_EXCEEDED", "code": "command.deadline_exceeded" }
+    },
+    {
+      "name": "deadline_equal_to_now_is_expired",
+      "envelope": {
+        "command_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "principal_id": "owner-device-01",
+        "correlation_id": "5d1c6a8e-9a53-4f56-8f0f-1e8a9a3f2b02",
+        "schema_version": 1,
+        "expected_revision": 0,
+        "deadline": "2026-12-15T12:00:00Z",
+        "command_type": "conversation.send_turn",
+        "payload_len": 0
+      },
+      "expect": { "error_class": "ERROR_CLASS_DEADLINE_EXCEEDED", "code": "command.deadline_exceeded" }
+    }
+  ]
+}

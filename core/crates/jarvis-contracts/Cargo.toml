@@ -1,0 +1,20 @@
+[package]
+name = "jarvis-contracts"
+description = "Generated jarvis.v1 protobuf/gRPC bindings. No handwritten logic."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+prost.workspace = true
+prost-types.workspace = true
+tonic.workspace = true
+tonic-prost.workspace = true
+
+[build-dependencies]
+tonic-prost-build.workspace = true
+
+[lints.rust]
+unsafe_code = "forbid"

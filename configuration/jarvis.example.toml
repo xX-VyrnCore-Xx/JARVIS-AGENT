@@ -1,0 +1,20 @@
+# Example configuration (REQ-REPO-003). Copy to configuration/jarvis.local.toml and edit.
+# NEVER put credentials here: secrets live in the OS vault (Keychain/DPAPI) and are referenced by handle.
+
+[core]
+profile = "local-first"        # DEPLOYMENT_SPEC: local-first | private-server | hybrid
+
+[cost_policy]
+mode = "FREE_ONLY"             # ZERO_COST_POLICY default; Claude stays disabled
+allowed_paid_provider = "none"
+monthly_limit_usd = 0
+per_request_limit_usd = 0
+
+[inference.nim]
+enabled = false                # enable only after verifying current free-tier terms
+global_rpm_cap = 35            # ADR-012 (PROPOSED); must stay strictly below 40 (ADR-005)
+api_key_handle = ""            # vault handle, never the key itself
+
+[database]
+# Local development only; real credentials come from the vault.
+url_handle = ""

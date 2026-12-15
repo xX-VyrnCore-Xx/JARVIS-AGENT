@@ -1,0 +1,75 @@
+# Implementation status (handover registry)
+
+Single place for another agent to resume work. Update in the same commit as any change it describes.
+Last updated: 2026-12-15 · Baseline spec: 0.3.0 · Host used: macOS 27.2.1 arm64 (Xcode 27.3).
+
+## Current milestone
+
+**M00 Foundation — IN PROGRESS, gate NOT met.** Do not start M01 until the M00 gate items below are
+PASS or the owner formally accepts the BLOCKED/NOT_RUN ones (see `docs/CONFLICTS.md` C-002, C-003).
+
+## Done (verified on macOS arm64 only)
+
+| Item | Requirement | Evidence |
+|---|---|---|
+| Monorepo skeleton per REPOSITORY_STRUCTURE (`core/`, `services/`, `apps/`, `contracts/`, `scripts/`, `configuration/`) | REQ-REPO-001 | tree; `docs/CONFLICTS.md` C-001 |
+| `jarvis.v1` protos: envelopes, error classes, health/runtime enums, `HealthService` (field tags final for review) | REQ-COM-001/002/005, REQ-RUN-001 | `buf lint` PASS |
+| Bindings generated, never committed (Rust: tonic/prost build.rs; Python: grpcio-tools; .NET: Grpc.Tools) | REQ-REPO-001 | `just ci` |
+| `jarvis-domain`: `Clock` port, command/event envelope validation with typed redacted errors | REQ-COM-002, REQ-CORE-003 | `cargo test`: 2 fixture tests (20 cases) |
+| Shared cross-language fixtures consumed by Rust (validation), Python (round-trip), .NET (round-trip), Swift (decode + vocabulary) | REQ-TEC-002 (partial) | pytest 22, dotnet 21, swift 1 test/2 cases |
+| Toolchain probe + matrix; never installs or elevates | REQ-REPO-002, REQ-TEC-003 (partial) | `docs/evidence/toolchain-matrix.json` |
+| Lockfiles: `Cargo.lock`, `services/uv.lock`, NuGet `packages.lock.json`; CI uses `--locked/--frozen` | REQ-TEC-001 | `just ci` |
+| Quality gates: rustfmt, clippy `-D warnings` (+ unwrap/expect/panic denied), ruff, buf, architecture-boundary, requirement-register and evidence-status consistency, gitleaks with planted canary | REQ-DEV-002, REQ-TEST-001, REQ-REPO-003 | `docs/evidence/m00-just-ci.log` |
+| Threat register + residual limits; intake doc; PR template; example config | REQ-THR-001/002, REQ-SECPOL-001, REQ-REPO-003 | `docs/security/*` |
+
+## M00 requirement status (37 requirements)
+
+PASS (7): REQ-REPO-001, REQ-REPO-002, REQ-REPO-003, REQ-TEC-001, REQ-TEST-001, REQ-TEST-004, REQ-SECPOL-001.
+BLOCKED (5): REQ-DEV-001 and REQ-DEV-003 (need Windows host and CI runners), REQ-TEST-005, REQ-CONTRIB-001, REQ-CONTRIB-002 (need a git remote with branch protection).
+NOT_RUN (25): REQ-CONTRIB-003, REQ-CTX-001/002/003, REQ-DEV-002/004/005, REQ-DEVAG-001…005, REQ-SECPOL-002/003, REQ-TEC-002/003, REQ-TEST-002/003, REQ-THR-001/002, REQ-VIS-001…005.
+Partial progress exists for REQ-TEC-002/003, REQ-DEV-002, REQ-THR-001/002, REQ-SECPOL-003 but the acceptance text is not yet fully met, so they stay NOT_RUN.
+Authoritative per-requirement status: `01-foundation/REQUIREMENTS.md` (checked by `scripts/check_requirements.py`).
+
+## In progress / next actions
+
+1. Owner decisions: C-002 (retarget behavioral M00 ATs to M01) and C-005 (ADR-024 toolchain versions).
+2. Owner prerequisites: a private git remote with protected `main`; a Windows host or runner (WinUI 3 / Windows App SDK) — neither exists here.
+3. Create first commit, then enable `buf breaking` against it (gate currently skipped, no baseline).
+4. SBOM + signed-artifact process (REQ-CONTRIB-003, REQ-DEV-004) — not started.
+5. Add Windows WinUI 3 project and macOS SwiftUI app shell only when they can be built and verified (M03); nothing speculative is committed.
+6. Then M01 Core Runtime (daemon, PostgreSQL, command handling, policy, health, recovery).
+
+## Not implemented (by design, later milestones)
+
+Everything beyond M00: daemon, database, IAM, inference gateway, memory, voice, connectors, clients, agents.
+No endpoint, credential, provider or model is configured or contacted by this repository.
+
+## Known blockers and limitations
+
+* No Windows host: .NET tests ran on macOS (contracts only); WinUI 3, DirectX and Windows CI are **unverified**.
+* Swift test covers fixture decoding only; no protobuf binding, SwiftUI or Metal code exists yet.
+* `.github/workflows/ci.yml` has never run (no remote).
+* Dependency installation used the network outside the command sandbox (Homebrew, crates.io, PyPI, NuGet); versions are pinned by lockfiles.
+* Python 3.13 used (system 3.15 not used). macOS may mark uv `.pth` files "hidden", so pytest sets `pythonpath` explicitly.
+
+## Technical debt
+
+* `jarvis-contracts` generates stubs with `build_transport(false)` (C-007); server transport arrives in M01.
+* Python `jarvis-contracts-py` is a loader for generated code only; no `buf generate` pipeline yet.
+* Dependency-vulnerability scanning (`cargo-deny`/`cargo audit`, `pip-audit`, `dotnet list package --vulnerable`) is not wired (REQ-TEST-003).
+
+## Files created or modified in M00
+
+Created: `.gitignore .editorconfig .gitleaks.toml justfile`, `.github/{workflows/ci.yml,pull_request_template.md}`,
+`configuration/jarvis.example.toml`, `contracts/{buf.yaml,proto/jarvis/v1/{common,health}.proto,fixtures/*.json}`,
+`core/{Cargo.toml,Cargo.lock,rust-toolchain.toml,rustfmt.toml,crates/jarvis-contracts/**,crates/jarvis-domain/**}`,
+`services/{pyproject.toml,uv.lock,.python-version,jarvis-contracts-py/**}`,
+`apps/windows/tests/Jarvis.Contracts.Tests/**`, `apps/macos/JarvisContracts/**`,
+`scripts/{probe_toolchain,check_architecture,check_requirements,gen_contracts_py}.py scripts/test_secret_scan.sh`,
+`docs/{IMPLEMENTATION_STATUS.md,CONFLICTS.md,security/*,evidence/*}`.
+Modified: status fields in `01-foundation/REQUIREMENTS.md`, `CONTRIBUTING.md`, `SECURITY.md`,
+`02-architecture/{REPOSITORY_STRUCTURE,TECH_STACK}.md`, `09-engineering/{TESTING_STRATEGY,DEVELOPMENT_GUIDE}.md`, `CHANGELOG.md`.
+
+## Decisions
+
+Proposed, awaiting owner: ADR-024 toolchain selection (Rust 1.99.1 / Python 3.13 / .NET 10 / Swift 6.4). No ACCEPTED ADR was changed.

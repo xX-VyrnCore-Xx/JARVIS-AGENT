@@ -1,0 +1,28 @@
+# Build output (REQ-REPO-003)
+core/target/
+**/bin/
+**/obj/
+**/.build/
+**/.swiftpm/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/
+services/jarvis-contracts-py/src/jarvis_contracts/gen/
+DerivedData/
+# Local credentials and config: only *.example.* is committed (REQ-REPO-003)
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+client_secret*.json
+configuration/*.local.*
+!configuration/*.example.*
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+# Claude Code local state
+.claude/

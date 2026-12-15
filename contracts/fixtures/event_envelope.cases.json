@@ -1,0 +1,156 @@
+{
+  "fixture": "jarvis.v1.EventEnvelope.cases",
+  "fixture_version": 1,
+  "cases": [
+    {
+      "name": "valid",
+      "envelope": {
+        "event_id": "7a3f0c52-1d52-4a63-b9a0-3c1d2e4f5a03",
+        "aggregate_id": "c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e04",
+        "sequence": 1,
+        "timestamp": "2026-12-15T12:00:00Z",
+        "causation_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "classification": "DATA_CLASSIFICATION_C1_INTERNAL",
+        "schema_version": 1,
+        "event_type": "conversation.turn_recorded",
+        "payload_len": 8
+      },
+      "expect": { "ok": true }
+    },
+    {
+      "name": "event_id_not_uuid",
+      "envelope": {
+        "event_id": "x",
+        "aggregate_id": "c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e04",
+        "sequence": 1,
+        "timestamp": "2026-12-15T12:00:00Z",
+        "causation_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "classification": "DATA_CLASSIFICATION_C1_INTERNAL",
+        "schema_version": 1,
+        "event_type": "conversation.turn_recorded",
+        "payload_len": 0
+      },
+      "expect": { "error_class": "ERROR_CLASS_INVALID_ARGUMENT", "code": "event.invalid_event_id" }
+    },
+    {
+      "name": "aggregate_id_not_uuid",
+      "envelope": {
+        "event_id": "7a3f0c52-1d52-4a63-b9a0-3c1d2e4f5a03",
+        "aggregate_id": "x",
+        "sequence": 1,
+        "timestamp": "2026-12-15T12:00:00Z",
+        "causation_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "classification": "DATA_CLASSIFICATION_C1_INTERNAL",
+        "schema_version": 1,
+        "event_type": "conversation.turn_recorded",
+        "payload_len": 0
+      },
+      "expect": { "error_class": "ERROR_CLASS_INVALID_ARGUMENT", "code": "event.invalid_aggregate_id" }
+    },
+    {
+      "name": "sequence_zero",
+      "envelope": {
+        "event_id": "7a3f0c52-1d52-4a63-b9a0-3c1d2e4f5a03",
+        "aggregate_id": "c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e04",
+        "sequence": 0,
+        "timestamp": "2026-12-15T12:00:00Z",
+        "causation_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "classification": "DATA_CLASSIFICATION_C1_INTERNAL",
+        "schema_version": 1,
+        "event_type": "conversation.turn_recorded",
+        "payload_len": 0
+      },
+      "expect": { "error_class": "ERROR_CLASS_INVALID_ARGUMENT", "code": "event.invalid_sequence" }
+    },
+    {
+      "name": "causation_id_not_uuid",
+      "envelope": {
+        "event_id": "7a3f0c52-1d52-4a63-b9a0-3c1d2e4f5a03",
+        "aggregate_id": "c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e04",
+        "sequence": 1,
+        "timestamp": "2026-12-15T12:00:00Z",
+        "causation_id": "",
+        "classification": "DATA_CLASSIFICATION_C1_INTERNAL",
+        "schema_version": 1,
+        "event_type": "conversation.turn_recorded",
+        "payload_len": 0
+      },
+      "expect": { "error_class": "ERROR_CLASS_INVALID_ARGUMENT", "code": "event.invalid_causation_id" }
+    },
+    {
+      "name": "schema_version_unsupported",
+      "envelope": {
+        "event_id": "7a3f0c52-1d52-4a63-b9a0-3c1d2e4f5a03",
+        "aggregate_id": "c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e04",
+        "sequence": 1,
+        "timestamp": "2026-12-15T12:00:00Z",
+        "causation_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "classification": "DATA_CLASSIFICATION_C1_INTERNAL",
+        "schema_version": 9,
+        "event_type": "conversation.turn_recorded",
+        "payload_len": 0
+      },
+      "expect": { "error_class": "ERROR_CLASS_INVALID_ARGUMENT", "code": "event.unsupported_schema_version" }
+    },
+    {
+      "name": "timestamp_missing",
+      "envelope": {
+        "event_id": "7a3f0c52-1d52-4a63-b9a0-3c1d2e4f5a03",
+        "aggregate_id": "c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e04",
+        "sequence": 1,
+        "timestamp": null,
+        "causation_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "classification": "DATA_CLASSIFICATION_C1_INTERNAL",
+        "schema_version": 1,
+        "event_type": "conversation.turn_recorded",
+        "payload_len": 0
+      },
+      "expect": { "error_class": "ERROR_CLASS_INVALID_ARGUMENT", "code": "event.missing_timestamp" }
+    },
+    {
+      "name": "classification_unspecified",
+      "envelope": {
+        "event_id": "7a3f0c52-1d52-4a63-b9a0-3c1d2e4f5a03",
+        "aggregate_id": "c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e04",
+        "sequence": 1,
+        "timestamp": "2026-12-15T12:00:00Z",
+        "causation_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "classification": "DATA_CLASSIFICATION_UNSPECIFIED",
+        "schema_version": 1,
+        "event_type": "conversation.turn_recorded",
+        "payload_len": 0
+      },
+      "expect": { "error_class": "ERROR_CLASS_INVALID_ARGUMENT", "code": "event.missing_classification" }
+    },
+    {
+      "name": "event_type_missing",
+      "envelope": {
+        "event_id": "7a3f0c52-1d52-4a63-b9a0-3c1d2e4f5a03",
+        "aggregate_id": "c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e04",
+        "sequence": 1,
+        "timestamp": "2026-12-15T12:00:00Z",
+        "causation_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "classification": "DATA_CLASSIFICATION_C1_INTERNAL",
+        "schema_version": 1,
+        "event_type": "",
+        "payload_len": 0
+      },
+      "expect": { "error_class": "ERROR_CLASS_INVALID_ARGUMENT", "code": "event.missing_type" }
+    },
+    {
+      "name": "payload_too_large",
+      "envelope": {
+        "event_id": "7a3f0c52-1d52-4a63-b9a0-3c1d2e4f5a03",
+        "aggregate_id": "c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e04",
+        "sequence": 1,
+        "timestamp": "2026-12-15T12:00:00Z",
+        "causation_id": "0b6f7e0e-2f55-4c40-9d1f-6f1f3a1a7c01",
+        "classification": "DATA_CLASSIFICATION_C1_INTERNAL",
+        "schema_version": 1,
+        "event_type": "conversation.turn_recorded",
+        "payload_len": 1048577
+      },
+      "expect": { "error_class": "ERROR_CLASS_RESOURCE_EXHAUSTED", "code": "event.payload_too_large" }
+    }
+  ]
+}

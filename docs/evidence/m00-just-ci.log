@@ -1,0 +1,99 @@
+python3 scripts/probe_toolchain.py
+ok      git        git version 2.54.0 (Apple Git-157)
+ok      rustc      rustc 1.99.1 (58cf8f9c3 2026-10-13)
+ok      cargo      cargo 1.99.1 (5f94df478 2026-08-27)
+ok      uv         uv 0.13.15 (Homebrew 2026-12-12 aarch64-apple-darwin)
+ok      protoc     libprotoc 37.0
+ok      buf        1.76.0
+ok      just       just 1.59.0
+ok      gitleaks   8.30.1
+ok      swift      Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+ok      xcodebuild Xcode 27.3
+ok      dotnet     10.0.405
+ok      docker     Docker version 29.10.1, build c48360f
+ok      psql       psql (PostgreSQL) 17.12 (Homebrew)
+python3 scripts/check_architecture.py
+architecture ok: 2 core crates checked
+python3 scripts/check_requirements.py
+requirements ok: 253 requirements, 253 register rows
+cd contracts && buf lint
+# Breaking-change gate (AT-COM-001): compare against the last committed baseline when one exists.
+if git rev-parse --verify -q HEAD >/dev/null && git cat-file -e HEAD:contracts/buf.yaml 2>/dev/null; then cd contracts && buf breaking --against '../.git#subdir=contracts'; else echo "buf breaking: no committed baseline yet (skipped)"; fi
+buf breaking: no committed baseline yet (skipped)
+cd core && cargo fmt --all -- --check
+cd core && cargo clippy --workspace --all-targets --locked -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+cd core && cargo test --workspace --locked
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (target/debug/deps/jarvis_contracts-87d6261268d003a3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/jarvis_domain-3bbf2dd9a29946c6)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/fixtures.rs (target/debug/deps/fixtures-82c843ec826ceef6)
+
+running 2 tests
+test command_cases ... ok
+test event_cases ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jarvis_contracts
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jarvis_domain
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cd services && uv sync --all-packages --frozen && uv run --all-packages python ../scripts/gen_contracts_py.py
+Checked 11 packages in 0.22ms
+generated 2 proto files into services/jarvis-contracts-py/src/jarvis_contracts/gen
+cd services && uv run --all-packages ruff check . ../scripts
+All checks passed!
+cd services && uv run --all-packages ruff format --check . ../scripts
+6 files already formatted
+cd services && uv run --all-packages pytest -q
+......................                                                   [100%]
+22 passed in 0.05s
+cd apps/windows/tests/Jarvis.Contracts.Tests && dotnet test --property:RestoreLockedMode=true
+  Individuazione dei progetti da ripristinare...
+  Tutti i progetti sono aggiornati per il ripristino.
+  Jarvis.Contracts.Tests -> /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/bin/Debug/net10.0/Jarvis.Contracts.Tests.dll
+Esecuzione dei test per /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/bin/Debug/net10.0/Jarvis.Contracts.Tests.dll (.NETCoreApp,Version=v10.0)
+Un totale di 1 file di test corrisponde al criterio specificato.
+
+Superato!     - Non superati:     0. Superati:    21. Ignorati:     0. Totale:    21. Durata: 24 ms - Jarvis.Contracts.Tests.dll (net10.0)
+bash scripts/test_secret_scan.sh
+ok: scanner detects planted canary
+8:56AM INF scanned ~359452 bytes (359.45 KB) in 20.1ms
+8:56AM INF no leaks found
+ok: repository working tree is clean
+cd apps/macos/JarvisContracts && swift test
+Building for debugging...
+Build complete! (0,16 s)
+Test Suite 'All tests' started at 2026-12-15 08:56:55.726.
+Test Suite 'All tests' passed at 2026-12-15 08:56:55.727.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+◇ Test run started.
+↳ Testing Library Version: 2503
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite FixtureTests started.
+◇ Test decodesAndUsesSpecErrorVocabulary(file:) started.
+◇ Test case passing 1 argument file → "event_envelope.cases.json" to decodesAndUsesSpecErrorVocabulary(file:) started.
+◇ Test case passing 1 argument file → "command_envelope.cases.json" to decodesAndUsesSpecErrorVocabulary(file:) started.
+✔ Test decodesAndUsesSpecErrorVocabulary(file:) with 2 test cases passed after 0.001 seconds.
+✔ Suite FixtureTests passed after 0.001 seconds.
+✔ Test run with 1 test in 1 suite passed after 0.001 seconds.
+just-ci-exit=0

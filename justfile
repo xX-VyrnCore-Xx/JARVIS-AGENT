@@ -1,0 +1,49 @@
+# JARVIS task runner. Every recipe is deterministic and installs nothing (REQ-REPO-002).
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+default:
+    @just --list
+
+# Detect prerequisites; writes docs/evidence/toolchain-matrix.json. Exit 1 if any is missing.
+probe:
+    python3 scripts/probe_toolchain.py
+
+# Generate git-ignored Python bindings from contracts/proto.
+gen-py:
+    cd services && uv sync --all-packages --frozen && uv run --all-packages python ../scripts/gen_contracts_py.py
+
+contracts:
+    cd contracts && buf lint
+    # Breaking-change gate (AT-COM-001): compare against the last committed baseline when one exists.
+    if git rev-parse --verify -q HEAD >/dev/null && git cat-file -e HEAD:contracts/buf.yaml 2>/dev/null; then \
+        cd contracts && buf breaking --against '../.git#subdir=contracts'; \
+    else echo "buf breaking: no committed baseline yet (skipped)"; fi
+
+rust:
+    cd core && cargo fmt --all -- --check
+    cd core && cargo clippy --workspace --all-targets --locked -- -D warnings
+    cd core && cargo test --workspace --locked
+
+python: gen-py
+    cd services && uv run --all-packages ruff check . ../scripts
+    cd services && uv run --all-packages ruff format --check . ../scripts
+    cd services && uv run --all-packages pytest -q
+
+dotnet:
+    cd apps/windows/tests/Jarvis.Contracts.Tests && dotnet test --property:RestoreLockedMode=true
+
+swift:
+    cd apps/macos/JarvisContracts && swift test
+
+arch:
+    python3 scripts/check_architecture.py
+
+reqs:
+    python3 scripts/check_requirements.py
+
+secrets:
+    bash scripts/test_secret_scan.sh
+
+# Full local gate (REQ-TEST-005). `swift` runs only on macOS; `dotnet` WinUI projects need Windows.
+ci: probe arch reqs contracts rust python dotnet secrets
+    @if [ "$(uname)" = "Darwin" ]; then just swift; fi

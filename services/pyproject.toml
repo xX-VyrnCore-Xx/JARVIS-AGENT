@@ -1,0 +1,37 @@
+[project]
+name = "jarvis-services"
+version = "0.0.0"
+description = "JARVIS Python AI services workspace (uv). M00: contract bindings only."
+requires-python = ">=3.13,<3.14"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["jarvis-contracts-py"]
+
+[dependency-groups]
+dev = [
+  "ruff>=0.9",
+  "pytest>=8",
+  "grpcio-tools>=1.70",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["**/gen/**"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "C4", "PL", "RUF"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+# Repository tooling scripts: long diagnostic strings are fine.
+"../scripts/*" = ["E501", "PLR0912", "PLR2004"]
+
+[tool.pytest.ini_options]
+# Explicit path: macOS may mark uv's editable .pth files "hidden", which Python then ignores.
+pythonpath = ["jarvis-contracts-py/src"]
+testpaths = ["jarvis-contracts-py/tests"]

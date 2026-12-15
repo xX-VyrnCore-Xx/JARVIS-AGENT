@@ -1,0 +1,49 @@
+# Decisions
+
+**Baseline:** 0.3.0 | **Status:** Design specification — not implemented
+
+## Purpose
+
+Maintain accepted design choices and proposed engineering defaults.
+
+## Related specifications
+
+[VISION](../01-foundation/VISION.md) · [ARCHITECTURE](../02-architecture/ARCHITECTURE.md) · [TECH_STACK](../02-architecture/TECH_STACK.md) · [ROADMAP](ROADMAP.md) · [REQUIREMENTS](../01-foundation/REQUIREMENTS.md)
+
+## Specification
+
+Status: ACCEPTED means owner approved the design choice; PROPOSED means an engineering default introduced in this baseline requiring validation. Supersede rather than erase decisions.
+
+| ADR | Status | Decision | Rationale / tradeoff |
+|---|---|---|---|
+| ADR-001 | ACCEPTED | Greenfield private single-owner system | No legacy code dependency; not commercial SaaS |
+| ADR-002 | ACCEPTED | Rust-first modular Core and Python AI services | Isolation and typed boundaries; multi-language build complexity |
+| ADR-003 | ACCEPTED | Native SwiftUI/Metal and WinUI/DirectX clients | Platform-specific UX; two independent UI test paths |
+| ADR-004 | ACCEPTED | NVIDIA NIM primary, local simple inference | Quality and portability; remote privacy and quota constraints |
+| ADR-005 | ACCEPTED | Global NIM cap strictly below 40 RPM | Owner requirement; throughput constrained |
+| ADR-006 | ACCEPTED | PostgreSQL, pgvector, relational graph | Consolidated persistence; later extraction only when justified |
+| ADR-007 | ACCEPTED | Hybrid agents with supervised autonomy | Flexible delegation; deterministic security required |
+| ADR-008 | ACCEPTED | Nine memory types and lifecycle | Persistent context; retention and deletion complexity |
+| ADR-009 | ACCEPTED | Default deny, scoped identity, egress controls | Containment over convenience |
+| ADR-010 | ACCEPTED | Local-first deployment with migration path | One authoritative Core; availability depends on host |
+| ADR-011 | ACCEPTED | Private monorepo and incremental vertical slices | Shared contracts; coordinated release gates |
+| ADR-012 | PROPOSED | Initial NIM cap 35 RPM, rolling 60s | Headroom; adjust downward to provider limit |
+| ADR-013 | PROPOSED | Outbox/inbox, lease fencing and reconciliation | At-least-once delivery; no universal exactly-once effect |
+| ADR-014 | PROPOSED | RPO 24h/RTO 4h and native performance targets | Initial measurable goals; validate on hardware |
+| ADR-015 | PROPOSED | Agent depth 3/fan-out 4 and initial evaluation thresholds | Bound resource use; tune from benchmarks |
+| ADR-016 | PROPOSED | Risk/data classes and initial catalog details | Concrete security defaults; owner can tighten |
+
+| ADR-017 | ACCEPTED | Voice-first with local Hey Jarvis and text fallback | Owner revision 0.2.0; privacy and native session limits |
+| ADR-018 | ACCEPTED | Google Desktop JSON import and live capability reconciliation | Owner revision 0.2.0; least privilege |
+| ADR-019 | SUPERSEDED | Speech candidates and dashboard layout | See ADR-020–023 |
+| ADR-020 | ACCEPTED | Free-only default; optional owner-budgeted Claude only | No mandatory paid services |
+| ADR-021 | ACCEPTED | Persistent voice-first conversation continuity | Shared cross-client context |
+| ADR-022 | ACCEPTED | Per-model usage and Claude equivalent analytics | Separate actual from hypothetical |
+| ADR-023 | PROPOSED | Local speech candidates and detailed native visual design | Benchmark and owner review required |
+| ADR-024 | PROPOSED | M00 toolchain: Rust 1.99.1 (edition 2024), Python 3.13, .NET 10, Swift 6.4/Xcode 27.3, buf, protoc 37 | Probed on macOS arm64 only; Windows unverified; see docs/CONFLICTS.md C-005 |
+
+For each new ADR record context, alternatives, decision, consequences, requirement IDs, validation, owner and date. Exact dependency versions, OS minima, hardware targets, provider model IDs, pricing and live quota remain open until validated. No external API or hardware verification has been performed by this documentation delivery.
+
+## Design traceability
+
+Q47

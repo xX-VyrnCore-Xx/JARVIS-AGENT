@@ -1,0 +1,96 @@
+{
+  "schema": "jarvis.toolchain-matrix/1",
+  "generated_utc": "2026-12-15T07:56:53Z",
+  "host": {
+    "os": "Darwin",
+    "os_release": "27.2.0",
+    "os_version": "27.2.1",
+    "arch": "arm64",
+    "python": "3.15.3"
+  },
+  "tools": [
+    {
+      "tool": "git",
+      "present": true,
+      "version": "git version 2.54.0 (Apple Git-157)",
+      "required": true
+    },
+    {
+      "tool": "rustc",
+      "present": true,
+      "version": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+      "required": true
+    },
+    {
+      "tool": "cargo",
+      "present": true,
+      "version": "cargo 1.99.1 (5f94df478 2026-08-27)",
+      "required": true
+    },
+    {
+      "tool": "uv",
+      "present": true,
+      "version": "uv 0.13.15 (Homebrew 2026-12-12 aarch64-apple-darwin)",
+      "required": true
+    },
+    {
+      "tool": "protoc",
+      "present": true,
+      "version": "libprotoc 37.0",
+      "required": true
+    },
+    {
+      "tool": "buf",
+      "present": true,
+      "version": "1.76.0",
+      "required": true
+    },
+    {
+      "tool": "just",
+      "present": true,
+      "version": "just 1.59.0",
+      "required": true
+    },
+    {
+      "tool": "gitleaks",
+      "present": true,
+      "version": "8.30.1",
+      "required": true
+    },
+    {
+      "tool": "swift",
+      "present": true,
+      "version": "Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)",
+      "required": true
+    },
+    {
+      "tool": "xcodebuild",
+      "present": true,
+      "version": "Xcode 27.3",
+      "required": true
+    },
+    {
+      "tool": "dotnet",
+      "present": true,
+      "version": "10.0.405",
+      "required": true
+    },
+    {
+      "tool": "docker",
+      "present": true,
+      "version": "Docker version 29.10.1, build c48360f",
+      "required": false
+    },
+    {
+      "tool": "psql",
+      "present": true,
+      "version": "psql (PostgreSQL) 17.12 (Homebrew)",
+      "required": false
+    }
+  ],
+  "missing_required": [],
+  "limitations": [
+    "Presence and version only; GPU backend, audio hardware and provider quota are not probed in M00.",
+    "Windows toolchain (WinUI 3 / Windows App SDK) is not probeable from this host."
+  ]
+}
