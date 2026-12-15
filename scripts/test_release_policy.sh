@@ -2,10 +2,10 @@
 # AT-CONTRIB-003: verification detects modified artifacts; unsigned releases are rejected.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tag="m00-selftest"
+tag="m00-selftest"; tmp=""
 git tag -f "$tag" >/dev/null
-trap 'git tag -d "$tag" >/dev/null; rm -rf "dist/$tag" "$tmp"' EXIT
-scripts/release.sh "$tag"
+trap 'git tag -d "$tag" >/dev/null; rm -rf "dist/$tag" ${tmp:+"$tmp"}' EXIT
+JARVIS_SELFTEST=1 scripts/release.sh "$tag"
 scripts/verify_release.sh "dist/$tag"
 tmp="$(mktemp -d)"
 cp -R "dist/$tag" "$tmp/mod"; echo x >>"$tmp/mod/jarvis-$tag-source.tar.gz"

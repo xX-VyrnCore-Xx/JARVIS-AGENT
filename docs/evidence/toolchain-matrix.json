@@ -1,10 +1,10 @@
 {
   "schema": "jarvis.toolchain-matrix/1",
-  "generated_utc": "2026-12-15T08:01:59Z",
+  "generated_utc": "2026-12-15T09:07:01Z",
   "host": {
     "os": "Darwin",
-    "os_release": "27.2.0",
-    "os_version": "27.2.1",
+    "os_release": "27.3.0",
+    "os_version": "27.3",
     "arch": "arm64",
     "python": "3.15.3"
   },

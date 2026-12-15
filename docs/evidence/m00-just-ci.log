@@ -19,25 +19,24 @@ requirements ok: 253 requirements, 253 register rows
 cd contracts && buf lint
 # Breaking-change gate (AT-COM-001): compare against the last committed baseline when one exists.
 if git rev-parse --verify -q HEAD >/dev/null && git cat-file -e HEAD:contracts/buf.yaml 2>/dev/null; then cd contracts && buf breaking --against '../.git#subdir=contracts'; else echo "buf breaking: no committed baseline yet (skipped)"; fi
-buf breaking: no committed baseline yet (skipped)
 cd core && cargo fmt --all -- --check
 cd core && cargo clippy --workspace --all-targets --locked -- -D warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
 cd core && cargo test --workspace --locked
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
      Running unittests src/lib.rs (target/debug/deps/jarvis_contracts-87d6261268d003a3)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests src/lib.rs (target/debug/deps/jarvis_domain-3bbf2dd9a29946c6)
+     Running unittests src/lib.rs (target/debug/deps/jarvis_domain-8cd170269ae36b8b)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/fixtures.rs (target/debug/deps/fixtures-82c843ec826ceef6)
+     Running tests/fixtures.rs (target/debug/deps/fixtures-941f2c5b061157e7)
 
 running 2 tests
 test command_cases ... ok
@@ -58,7 +57,7 @@ running 0 tests
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
 cd services && uv sync --all-packages --frozen && uv run --all-packages python ../scripts/gen_contracts_py.py
-Checked 11 packages in 0.22ms
+Checked 11 packages in 1ms
 generated 2 proto files into services/jarvis-contracts-py/src/jarvis_contracts/gen
 cd services && uv run --all-packages ruff check . ../scripts
 All checks passed!
@@ -66,25 +65,36 @@ cd services && uv run --all-packages ruff format --check . ../scripts
 6 files already formatted
 cd services && uv run --all-packages pytest -q
 ......................                                                   [100%]
-22 passed in 0.05s
+22 passed in 0.06s
 cd apps/windows/tests/Jarvis.Contracts.Tests && dotnet test --property:RestoreLockedMode=true
   Individuazione dei progetti da ripristinare...
-  Tutti i progetti sono aggiornati per il ripristino.
+  /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/Jarvis.Contracts.Tests.csproj ripristinato (in 85 ms).
   Jarvis.Contracts.Tests -> /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/bin/Debug/net10.0/Jarvis.Contracts.Tests.dll
 Esecuzione dei test per /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/bin/Debug/net10.0/Jarvis.Contracts.Tests.dll (.NETCoreApp,Version=v10.0)
 Un totale di 1 file di test corrisponde al criterio specificato.
 
-Superato!     - Non superati:     0. Superati:    21. Ignorati:     0. Totale:    21. Durata: 24 ms - Jarvis.Contracts.Tests.dll (net10.0)
+Superato!     - Non superati:     0. Superati:    21. Ignorati:     0. Totale:    21. Durata: 26 ms - Jarvis.Contracts.Tests.dll (net10.0)
+bash scripts/audit.sh
+    Fetching advisory database from `https://github.com/RustSec/advisory-db.git`
+      Loaded 1650 security advisories (from /Users/matts/.cargo/advisory-db)
+    Updating crates.io index
+    Scanning Cargo.lock for vulnerabilities (97 crate dependencies)
+WARNING:pip_audit._cli:--no-deps is supported, but users are encouraged to fully hash their pinned dependencies
+WARNING:pip_audit._cli:Consider using a tool like `pip-compile`: https://pip-tools.readthedocs.io/en/latest/#using-hashes
+No known vulnerabilities found
+ok: no known vulnerabilities (Rust, Python, .NET)
 bash scripts/test_secret_scan.sh
 ok: scanner detects planted canary
-8:56AM INF scanned ~359452 bytes (359.45 KB) in 20.1ms
-8:56AM INF no leaks found
+10:07AM INF scanned ~586497 bytes (586.50 KB) in 51.8ms
+10:07AM INF no leaks found
 ok: repository working tree is clean
 cd apps/macos/JarvisContracts && swift test
 Building for debugging...
-Build complete! (0,16 s)
-Test Suite 'All tests' started at 2026-12-15 08:56:55.726.
-Test Suite 'All tests' passed at 2026-12-15 08:56:55.727.
+[Planning deferred tasks]
+[1 / 5]
+Build complete! (0,88 s)
+Test Suite 'All tests' started at 2026-12-15 10:07:08.660.
+Test Suite 'All tests' passed at 2026-12-15 10:07:08.660.
 	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
 ◇ Test run started.
 ↳ Testing Library Version: 2503
