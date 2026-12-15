@@ -92,6 +92,19 @@ impl Store {
         Ok(new_epoch)
     }
 
+    /// Frees the lease of a database that was just restored from a backup. The backup may have been taken while a
+    /// Core was running, but no process on this machine holds that lease; leaving it would make the first Core
+    /// wait for it to expire. The epoch still increases, so any stale holder is fenced.
+    pub async fn release_restored_lease(&self) -> Result<(), StoreError> {
+        let c = self.pool().get().await?;
+        c.execute(
+            "update core.core_lease set holder = null, expires_at = null, epoch = epoch + 1 where singleton",
+            &[],
+        )
+        .await?;
+        Ok(())
+    }
+
     /// Extends the lease. Fails if it was lost (expired and taken over): the caller must stop work.
     pub async fn renew_core_lease(
         &self,

@@ -157,6 +157,64 @@ final class SetupModel {
         NSApplication.shared.terminate(nil)
     }
 
+    // MARK: Moving to another Mac (portable backup)
+
+    var restoreFile: URL?
+    var restorePassphrase = ""
+    var showRestore = false
+    private(set) var restoring = false
+    private(set) var restoreNote: String?
+    var backupPassphrase = ""
+    private(set) var backupNote: String?
+
+    func chooseRestoreFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.data]
+        panel.message = "Scegli il file di backup creato da JARVIS su un altro Mac"
+        if panel.runModal() == .OK { restoreFile = panel.url }
+    }
+
+    /// Fresh install only: puts the owner's data and keys from a portable backup in place, starts the engine, continues the wizard.
+    func restoreFromBackup() async {
+        guard let file = restoreFile else { restoreNote = "Scegli prima il file di backup."; return }
+        restoring = true; defer { restoring = false }
+        let rt = runtime, pass = restorePassphrase, st = state
+        engine = .working("Ripristino del backup…")
+        let r = await Task.detached {
+            Result {
+                let next = try rt.restorePortableBackup(from: file, passphrase: pass, state: st)
+                try rt.start(next)
+                try rt.saveState(next)
+                return next
+            }
+        }.value
+        restorePassphrase = ""
+        switch r {
+        case .success(let next):
+            state = next; engine = .done; restoreNote = nil; showRestore = false
+            step = .voice
+        case .failure(let e):
+            engine = .idle; restoreNote = e.localizedDescription
+        }
+    }
+
+    /// Writes the portable backup the owner can carry to a new Mac.
+    func createBackup() async {
+        guard runtime.isBundled else { backupNote = "Questa è una build di sviluppo: il motore non è gestito dall'app."; return }
+        let panel = NSSavePanel()
+        let day = ISO8601DateFormatter().string(from: Date()).prefix(10)
+        panel.nameFieldStringValue = "JARVIS-\(day).jarvisbackup"
+        panel.message = "Il file contiene i tuoi dati e le chiavi, protetti dalla password che hai scelto."
+        guard panel.runModal() == .OK, let url = panel.url else { backupNote = "Backup annullato."; return }
+        engineBusy = true; defer { engineBusy = false }
+        let rt = runtime, pass = backupPassphrase, st = state
+        let r = await Task.detached { Result { try rt.createPortableBackup(to: url, passphrase: pass, state: st) } }.value
+        switch r {
+        case .success: backupNote = "Backup salvato in \(url.path). Conserva la password: senza non si può ripristinare."; backupPassphrase = ""
+        case .failure(let e): backupNote = e.localizedDescription
+        }
+    }
+
     func next() { if let n = SetupStep(rawValue: step.rawValue + 1) { step = n } }
     func back() { if let p = SetupStep(rawValue: step.rawValue - 1) { step = p } }
 

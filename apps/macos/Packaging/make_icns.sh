@@ -3,7 +3,7 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-export PATH="/opt/homebrew/bin:$PATH"
+export PATH="$(brew --prefix 2>/dev/null || echo /opt/homebrew)/bin:$PATH"
 swift "$here/make_icon.swift" "$tmp/master.png"
 set_dir="$tmp/AppIcon.iconset"; mkdir "$set_dir"
 for s in 16 32 128 256 512; do

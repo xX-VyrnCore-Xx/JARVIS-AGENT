@@ -7,7 +7,7 @@
 set -euo pipefail
 ver="${1:?usage: build_release_dmg.sh <version>}"
 root=$(cd "$(dirname "$0")/.." && pwd)
-export PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH"
+export PATH="$(brew --prefix 2>/dev/null || echo /opt/homebrew)/bin:$HOME/.cargo/bin:$PATH"
 pkg="$root/apps/macos/Packaging"; appdir="$root/apps/macos/JarvisApp"
 # Build outside iCloud-synced folders: File Provider attributes on the bundle make codesign fail.
 work="/private/tmp/jarvis-build-$ver"; out="$root/dist"; chmod -R u+w "$work" 2>/dev/null || true; rm -rf "$work"; mkdir -p "$work" "$out"
@@ -31,7 +31,7 @@ d = json.load(open(sys.argv[1])); d.pop("serialNumber", None); d.get("metadata",
 open(sys.argv[2], "w").write(json.dumps(d, indent=1, sort_keys=True) + "\n")
 PY
 rm -f "$root"/core/crates/*/*.cdx.json
-cp "$root/release/minisign.pub" "$root/docs/release/INSTALL_macOS.md" "$root/docs/security/RELEASE_RISK_REGISTER_0.3.0.md" "$legal/"
+cp "$root/release/minisign.pub" "$root/docs/release/INSTALL_macOS.md" "$root/docs/release/NEW_MAC.md" "$root/docs/security/RELEASE_RISK_REGISTER_0.3.0.md" "$legal/"
 pgv=$("$(brew --prefix postgresql@17)/bin/postgres" --version)
 cat > "$legal/THIRD_PARTY.md" <<TP
 # Bundled third-party software

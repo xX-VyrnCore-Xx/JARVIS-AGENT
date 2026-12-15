@@ -295,6 +295,7 @@ pub async fn restore_backup(
         let mut all = own;
         all.extend_from_slice(extra_tombstones);
         let purged = s.apply_tombstones(&all, now).await?;
+        s.release_restored_lease().await?;
         let report = s
             .verify_audit(None)
             .await

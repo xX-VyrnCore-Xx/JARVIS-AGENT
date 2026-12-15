@@ -13,6 +13,7 @@ fn pg_bin() -> PathBuf {
     }
     for c in [
         "/opt/homebrew/opt/postgresql@17/bin",
+        "/usr/local/opt/postgresql@17/bin",
         "/usr/lib/postgresql/17/bin",
     ] {
         if Path::new(c).join("initdb").exists() {

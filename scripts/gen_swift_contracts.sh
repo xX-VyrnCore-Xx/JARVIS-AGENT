@@ -5,7 +5,7 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 app="$root/apps/macos/JarvisApp"
 out="$app/Sources/JarvisCoreAPI/Generated"
-export PATH="/opt/homebrew/bin:$PATH"
+export PATH="$(brew --prefix 2>/dev/null || echo /opt/homebrew)/bin:$PATH"
 (cd "$app" && swift build --product protoc-gen-swift --product protoc-gen-grpc-swift-2 >/dev/null)
 dest="$out"
 [ "${1:-}" = "--check" ] && dest=$(mktemp -d)

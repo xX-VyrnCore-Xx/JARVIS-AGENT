@@ -34,7 +34,9 @@ python: gen-py
     cd services && uv run --all-packages pytest -q
 
 dotnet:
-    cd apps/windows/tests/Jarvis.Contracts.Tests && dotnet format --verify-no-changes --no-restore --exclude obj bin 2>&1 | tail -5 && dotnet test --property:RestoreLockedMode=true
+    # Test first: it restores and generates the protobuf types that the format check needs on a clean clone.
+    cd apps/windows/tests/Jarvis.Contracts.Tests && dotnet test --property:RestoreLockedMode=true
+    cd apps/windows/tests/Jarvis.Contracts.Tests && dotnet format --verify-no-changes --no-restore
 
 swift:
     # Formatting and lint of hand-written Swift (generated bindings are excluded and checked by gen_swift_contracts --check).

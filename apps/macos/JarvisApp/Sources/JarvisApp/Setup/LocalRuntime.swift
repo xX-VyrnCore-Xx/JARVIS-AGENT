@@ -33,6 +33,8 @@ struct SetupState: Codable, Sendable, Equatable {
     var version = 1
     var nimEnabled = false
     var nimModel = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    /// Database the Core serves. nil means the default one; a restored backup lives in its own database.
+    var database: String?
 }
 
 enum RuntimeError: Error, LocalizedError {
@@ -58,8 +60,8 @@ struct LocalRuntime: Sendable {
     }
 
     var isBundled: Bool { bundle != nil }
-    private var pgBin: URL? { bundle?.appendingPathComponent("pg/bin") }
-    private var coreBin: URL? { bundle?.appendingPathComponent("jarvis-core") }
+    var pgBin: URL? { bundle?.appendingPathComponent("pg/bin") }
+    var coreBin: URL? { bundle?.appendingPathComponent("jarvis-core") }
 
     func loadState() -> SetupState {
         (try? Data(contentsOf: paths.state)).flatMap { try? JSONDecoder().decode(SetupState.self, from: $0) } ?? SetupState()
@@ -86,12 +88,12 @@ struct LocalRuntime: Sendable {
         return withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, len) == 0 } }
     }
 
-    private func ensure(_ dir: URL, mode: Int = 0o700) throws {
+    func ensure(_ dir: URL, mode: Int = 0o700) throws {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: mode])
     }
 
     @discardableResult
-    private func run(_ tool: URL, _ args: [String], step: String, allowFailure: Bool = false) throws -> String {
+    func run(_ tool: URL, _ args: [String], step: String, allowFailure: Bool = false) throws -> String {
         let p = Process()
         p.executableURL = tool; p.arguments = args
         var env = ["LC_ALL": "en_US.UTF-8", "LANG": "en_US.UTF-8", "HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin"]
@@ -123,11 +125,9 @@ struct LocalRuntime: Sendable {
         }
     }
 
-    /// Starts PostgreSQL and the Core unless they already run. Waits until the Core socket answers.
-    func start(_ state: SetupState) throws {
-        guard let pgBin, let coreBin else { throw RuntimeError.missingBundle }
-        if coreIsUp() { return }
-        try provision()  // idempotent: only creates what is missing
+    /// Starts the bundled PostgreSQL if it is not running. Idempotent.
+    func startDatabase() throws {
+        guard let pgBin else { throw RuntimeError.missingBundle }
         let pg = pgBin.appendingPathComponent("pg_ctl")
         let running = (try? run(pg, ["-D", paths.pgdata.path, "status"], step: "stato database", allowFailure: true))?.contains("server is running") ?? false
         if !running {
@@ -138,11 +138,20 @@ struct LocalRuntime: Sendable {
                     "-w", "-l", paths.logs.appendingPathComponent("postgres.log").path, "start",
                 ], step: "Avvio del database")
         }
+    }
+
+    /// Starts PostgreSQL and the Core unless they already run. Waits until the Core socket answers.
+    func start(_ state: SetupState) throws {
+        guard let pgBin, let coreBin else { throw RuntimeError.missingBundle }
+        if coreIsUp() { return }
+        try provision()  // idempotent: only creates what is missing
+        try startDatabase()
         try? FileManager.default.removeItem(at: paths.coreSocket)
         var args = [
             "--socket", paths.coreSocket.path, "--pg-socket-dir", paths.pgSocketDir.path, "--pg-user", "jarvis",
             "--key-file", paths.keys.path, "--owner-principal", "local-owner", "--workspace-root", paths.workspace.path,
         ]
+        if let db = state.database { args += ["--pg-db", db] }
         if state.nimEnabled, FileManager.default.fileExists(atPath: paths.nimKey.path) {
             args += ["--nim-key-file", paths.nimKey.path, "--nim-model", state.nimModel, "--nim-accept-notice"]
         }

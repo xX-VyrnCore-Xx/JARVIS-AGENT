@@ -7,7 +7,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 dev="$HOME/.jarvis/dev"; run="$HOME/.jarvis/run"
 pgdata="$dev/pgdata"; pgsock="$dev/pg"; keys="$dev/keys"; sock="$run/core.sock"
 export LC_ALL=C LANG=C
-export PATH="/opt/homebrew/bin:/opt/homebrew/opt/postgresql@17/bin:$HOME/.cargo/bin:$PATH"
+brew_prefix="$(brew --prefix 2>/dev/null || echo /opt/homebrew)"
+export PATH="$brew_prefix/bin:$brew_prefix/opt/postgresql@17/bin:$HOME/.cargo/bin:$PATH"
 case "${1:-status}" in
 start)
   mkdir -p "$pgsock" "$run"; chmod 700 "$dev" "$run" 2>/dev/null || true

@@ -247,6 +247,15 @@ actor CoreConnection {
         return (items, r.semanticIndex)
     }
 
+    /// Stores one owner-confirmed global memory (used by the portable-backup self-test and available to the UI).
+    func remember(_ content: String) async throws -> String {
+        var req = Jarvis_V1_RememberRequest()
+        req.principalID = ownerPrincipal; req.memoryType = "semantic"; req.scope = "global"; req.classification = "internal"
+        req.content = content; req.sourceKind = "owner_stated"; req.sourceRef = "settings"; req.confirmed = true; req.confidence = 1
+        var options = CallOptions.defaults; options.timeout = .seconds(10)
+        return try await Jarvis_V1_MemoryService.Client(wrapping: client).remember(req, options: options).memoryID
+    }
+
     func forget(memory id: String) async throws {
         var req = Jarvis_V1_MemoryForgetRequest()
         req.principalID = ownerPrincipal; req.memoryID = id

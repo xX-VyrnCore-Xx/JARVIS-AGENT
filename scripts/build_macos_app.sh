@@ -4,7 +4,7 @@
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 app="$root/apps/macos/JarvisApp"
-export PATH="/opt/homebrew/bin:$PATH"
+export PATH="$(brew --prefix 2>/dev/null || echo /opt/homebrew)/bin:$PATH"
 (cd "$app" && swift build -c release)
 bin=$(cd "$app" && swift build -c release --show-bin-path)
 out="$app/.build/JARVIS.app"

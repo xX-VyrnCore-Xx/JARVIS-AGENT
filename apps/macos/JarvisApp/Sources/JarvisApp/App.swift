@@ -117,6 +117,7 @@ struct JarvisApp: App {
             fflush(stdout)
             exit(code)
         }
+        if CommandLine.arguments.contains("--backup-selftest") { exit(BackupSelfTest.run()) }
         if CommandLine.arguments.contains("--models-selftest") { exit(ModelSelfTest.run()) }
         if CommandLine.arguments.contains("--mic-selftest") { exit(MicSelfTest.run()) }
         // `JARVIS --render-setup <dir>`: renders each wizard step offscreen to PNG files (no screen capture).

@@ -148,6 +148,30 @@ async fn encrypted_backup_restores_without_any_plaintext_artifact_and_data_is_in
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_restored_database_does_not_inherit_the_lease_of_the_core_that_was_running() {
+    let e = boot().await;
+    let ring = Keyring::generate(1).unwrap();
+    let c = cipher(&ring);
+    // A Core is running (holds the lease) when the backup is taken, as when the owner backs up from the app.
+    e.store
+        .acquire_core_lease(uuid::Uuid::new_v4(), time::Duration::seconds(300), now())
+        .await
+        .unwrap();
+    let out = path(&e, "lease.jvbk");
+    create_backup(&e.tools, "postgres", &c, &e.store, &out)
+        .await
+        .unwrap();
+    restore_backup(&e.tools, &c, &out, "restored", &[], now())
+        .await
+        .unwrap();
+    // A different Core on the restored copy starts at once instead of waiting for a lease that nobody holds.
+    let r = open(&e, "restored").await;
+    r.acquire_core_lease(uuid::Uuid::new_v4(), time::Duration::seconds(30), now())
+        .await
+        .expect("the restored database has no live lease holder");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn tampered_truncated_and_wrong_key_backups_fail_and_leave_no_database() {
     let e = boot().await;
     seed(&e).await;

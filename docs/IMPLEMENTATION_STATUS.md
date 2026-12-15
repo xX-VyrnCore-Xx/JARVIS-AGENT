@@ -252,6 +252,10 @@ Settings → Modelli locali lets the owner download Whisper models manually, wit
 
 `just ci` now also lints Swift formatting (strict) and runs .NET analyzers and the format check, with .NET SDK pinned in `global.json`.
 
+## Release v0.3.5 — portable across Macs
+
+One password-sealed backup file moves data and keys to a new Mac; restore is offered on a fresh install. A clean-clone build exposed and fixed a CI ordering bug and a restore-lease bug. `docs/release/NEW_MAC.md` (also inside the app) describes install, data move, rebuild and key handling.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

@@ -82,6 +82,27 @@ struct SetupView: View {
             .padding(DS.Space.l)
             .background(DS.Palette.surface.opacity(0.8), in: RoundedRectangle(cornerRadius: DS.Radius.panel))
             buttons(back: false, primary: "Inizia") { model.next() }
+            if model.runtime.isBundled && model.runtime.isFreshInstall {
+                DisclosureGroup("Ho già JARVIS su un altro Mac", isExpanded: $model.showRestore) {
+                    VStack(alignment: .leading, spacing: DS.Space.s) {
+                        Text("Ripristina i tuoi dati da un backup creato in Impostazioni → Dati e privacy.").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+                        HStack {
+                            Button("Scegli il file…") { model.chooseRestoreFile() }
+                            Text(model.restoreFile?.lastPathComponent ?? "nessun file").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+                        }
+                        SecureField("Password del backup", text: $model.restorePassphrase).textFieldStyle(.roundedBorder)
+                        Button {
+                            Task { await model.restoreFromBackup() }
+                        } label: {
+                            if model.restoring { ProgressView().controlSize(.small) } else { Text("Ripristina") }
+                        }
+                        .disabled(model.restoring || model.restoreFile == nil || model.restorePassphrase.isEmpty)
+                        if let n = model.restoreNote { Text(n).font(DS.Typeface.caption).foregroundStyle(DS.Palette.warning).fixedSize(horizontal: false, vertical: true) }
+                    }
+                    .padding(.top, DS.Space.s)
+                }
+                .font(DS.Typeface.caption).frame(maxWidth: 420)
+            }
         }
     }
 

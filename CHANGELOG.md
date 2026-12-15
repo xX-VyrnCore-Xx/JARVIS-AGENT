@@ -12,6 +12,13 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.3.5 — 2026-12-15 — Portable across Macs
+- Added: portable backup (Settings → Dati e privacy → Passare a un nuovo Mac): one password-sealed file with the database and keys; restore from the first-run screen of a fresh install ("Ho già JARVIS su un altro Mac").
+- Fixed: a database restored from a backup kept the lease of the Core that was running when the backup was taken, so the first Core waited for it to expire. Restore now frees it (`restore_backup`, covered by a Rust test).
+- Fixed: on a clean clone the `.NET` step of `just ci` failed (format check ran before the protobuf types existed). Found by building from a fresh clone of the private repository.
+- Changed: build scripts no longer assume `/opt/homebrew`; `docs/release/NEW_MAC.md` (also inside the app) describes install, data move, rebuild and key handling.
+- Verification: `JARVIS --backup-selftest` (run by `scripts/verify_dmg.sh`) moves a memory from one throwaway install to an empty one.
+
 ## 0.3.4 — 2026-12-15 — Local model downloads inside the app
 - Added: Settings → Modelli locali. The owner downloads Whisper speech models manually (source, exact size and pinned SHA-256 shown); https from huggingface.co and its CDN only; pause/resume; verified, atomically installed, removable. Nothing is fetched automatically. The models are not yet used for recognition.
 - Verification: `JARVIS --models-selftest` (offline) is run by `scripts/verify_dmg.sh`.
