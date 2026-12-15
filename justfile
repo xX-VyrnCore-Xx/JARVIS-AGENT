@@ -41,9 +41,16 @@ arch:
 reqs:
     python3 scripts/check_requirements.py
 
+audit:
+    bash scripts/audit.sh
+
+# Signed-release policy self-test (needs the local minisign key; not part of `ci`).
+release-check:
+    bash scripts/test_release_policy.sh
+
 secrets:
     bash scripts/test_secret_scan.sh
 
 # Full local gate (REQ-TEST-005). `swift` runs only on macOS; `dotnet` WinUI projects need Windows.
-ci: probe arch reqs contracts rust python dotnet secrets
+ci: probe arch reqs contracts rust python dotnet audit secrets
     @if [ "$(uname)" = "Darwin" ]; then just swift; fi

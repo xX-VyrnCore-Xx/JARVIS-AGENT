@@ -26,3 +26,5 @@ Raw output of the local gate: `m00-just-ci.log` (exit status 0 on the last line)
 | 49492963802 | ubuntu / windows / macos-native | FAIL (workflow install errors, fixed in design) |
 | 49493628516 | windows+macos hosted | NOT STARTED — Actions billing/spending limit |
 | 49496228669 | macos-gate on self-hosted jarvis-mac | PASS (macOS arm64 only; Windows not run) |
+| AT-CONTRIB-003 | REQ-CONTRIB-003 | `bash scripts/test_release_policy.sh` | PASS | local key, macOS only; SBOM Rust+Python only |
+| AT-TEST-003 (partial) | REQ-TEST-003 | `bash scripts/audit.sh` clean; chrono (RUSTSEC-2026-0543 unmaintained) replaced by `time` | NOT_RUN as a gate | negative/injection/egress tests need M01 |

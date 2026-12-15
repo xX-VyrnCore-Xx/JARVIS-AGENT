@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tag="${1:?usage: release.sh <tag>}"
-git diff --quiet && git diff --cached --quiet || { echo "dirty tree" >&2; exit 1; }
+[ -n "${JARVIS_SELFTEST:-}" ] || { git diff --quiet && git diff --cached --quiet; } || { echo "dirty tree" >&2; exit 1; }
 git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "tag $tag not found" >&2; exit 1; }
 key="${JARVIS_SIGNING_KEY:-$HOME/.jarvis/signing/minisign.key}"
 out="dist/$tag"; rm -rf "$out"; mkdir -p "$out"
@@ -13,5 +13,5 @@ git archive --format=tar --prefix="jarvis-$tag/" "$tag" | gzip -n >"$out/jarvis-
 for f in core/crates/*/*.cdx.json; do mv "$f" "$out/sbom-rust-$(basename "$f")"; done
 (cd services && uv export --frozen --all-packages --no-emit-workspace --format cyclonedx1.5 -o "../$out/sbom-python.cdx.json" >/dev/null 2>&1)
 (cd "$out" && shasum -a 256 -- * >SHA256SUMS)
-minisign -S -s "$key" -m "$out/SHA256SUMS" -c "jarvis $tag" >/dev/null
+minisign -S -s "$key" -x "$out/SHA256SUMS.minisig" -m "$out/SHA256SUMS" -c "jarvis $tag" >/dev/null
 echo "release artifacts in $out"

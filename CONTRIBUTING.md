@@ -34,7 +34,7 @@ Define contributor workflow for the private monorepo.
 
 **Acceptance (AT-CONTRIB-003):** Verification detects modified artifacts and unsigned releases are rejected by release policy.
 
-**Target:** M00 · **Evidence status:** NOT_RUN
+**Target:** M00 · **Evidence status:** PASS
 
 
 ## Design traceability

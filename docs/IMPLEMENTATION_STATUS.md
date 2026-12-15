@@ -5,8 +5,8 @@ Last updated: 2026-12-15 · Baseline spec: 0.3.0 · Host used: macOS 27.2.1 arm6
 
 ## Current milestone
 
-**M00 Foundation — IN PROGRESS, gate NOT met.** C-002 and ADR-024 approved 2026-12-15 (ADR-025: CTX/VIS ATs moved to M01; ADR-026: self-hosted CI). Do not start M01 until the M00 gate items below are
-PASS or the owner formally accepts the BLOCKED/NOT_RUN ones (see `docs/CONFLICTS.md` C-002, C-003).
+**M00 Foundation — CLOSED WITH WAIVERS (ADR-027, owner instruction 2026-12-15).** M01 Core Runtime is IN PROGRESS.
+Waived/unmet M00 items stay tracked below and must be closed when their prerequisites exist.
 
 ## Done (verified on macOS arm64 only)
 
@@ -22,11 +22,11 @@ PASS or the owner formally accepts the BLOCKED/NOT_RUN ones (see `docs/CONFLICTS
 | Quality gates: rustfmt, clippy `-D warnings` (+ unwrap/expect/panic denied), ruff, buf, architecture-boundary, requirement-register and evidence-status consistency, gitleaks with planted canary | REQ-DEV-002, REQ-TEST-001, REQ-REPO-003 | `docs/evidence/m00-just-ci.log` |
 | Threat register + residual limits; intake doc; PR template; example config | REQ-THR-001/002, REQ-SECPOL-001, REQ-REPO-003 | `docs/security/*` |
 
-## M00 requirement status (37 requirements)
+## M00 requirement status (37 requirements as originally targeted)
 
-PASS (7): REQ-REPO-001, REQ-REPO-002, REQ-REPO-003, REQ-TEC-001, REQ-TEST-001, REQ-TEST-004, REQ-SECPOL-001.
+PASS (8): REQ-REPO-001, REQ-REPO-002, REQ-REPO-003, REQ-TEC-001, REQ-TEST-001, REQ-TEST-004, REQ-SECPOL-001, REQ-CONTRIB-003 (signed release verification; local macOS key, passwordless minisign key kept in ~/.jarvis/signing).
 BLOCKED (5): REQ-DEV-001 and REQ-DEV-003 (need Windows host and CI runners), REQ-TEST-005, REQ-CONTRIB-001, REQ-CONTRIB-002 (need a git remote with branch protection).
-NOT_RUN (25): REQ-CONTRIB-003, REQ-CTX-001/002/003, REQ-DEV-002/004/005, REQ-DEVAG-001…005, REQ-SECPOL-002/003, REQ-TEC-002/003, REQ-TEST-002/003, REQ-THR-001/002, REQ-VIS-001…005.
+NOT_RUN (24, of which REQ-CTX-001/002/003 and REQ-VIS-001…005 retargeted to M01 by ADR-025): REQ-DEV-002/004/005, REQ-DEVAG-001…005, REQ-SECPOL-002/003, REQ-TEC-002/003, REQ-TEST-002/003, REQ-THR-001/002 (+ the 8 retargeted).
 Partial progress exists for REQ-TEC-002/003, REQ-DEV-002, REQ-THR-001/002, REQ-SECPOL-003 but the acceptance text is not yet fully met, so they stay NOT_RUN.
 Authoritative per-requirement status: `01-foundation/REQUIREMENTS.md` (checked by `scripts/check_requirements.py`).
 
@@ -56,7 +56,9 @@ No endpoint, credential, provider or model is configured or contacted by this re
 
 * `jarvis-contracts` generates stubs with `build_transport(false)` (C-007); server transport arrives in M01.
 * Python `jarvis-contracts-py` is a loader for generated code only; no `buf generate` pipeline yet.
-* Dependency-vulnerability scanning (`cargo-deny`/`cargo audit`, `pip-audit`, `dotnet list package --vulnerable`) is not wired (REQ-TEST-003).
+* Dependency scanning is wired (`just audit`: cargo-audit, pip-audit, dotnet) and clean, but REQ-TEST-003 also needs negative/injection/egress/secret-leak tests that arrive with M01 capabilities.
+* Release signing key is passwordless and local to this Mac; rotate to a hardware/password-protected key before any real release. SBOM covers Rust and Python only (no .NET SBOM tool); reproducibility of builds is not verified (REQ-DEV-004).
+* Runner `jarvis-mac` is started manually and runs as the owner user; restart with `cd ~/actions-runner-jarvis && nohup ./run.sh &`.
 
 ## Files created or modified in M00
 
