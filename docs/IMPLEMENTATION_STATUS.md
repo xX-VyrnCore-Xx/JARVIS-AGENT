@@ -49,6 +49,16 @@ Verified on macOS arm64 with real PostgreSQL 17.12 (no mocks):
 
 Not done: no outbox dispatcher or consumers run inside the daemon yet (there is nothing to deliver to), task leases and reconciliation of unknown external effects (no tasks or external effects exist), crash injection of the Core process itself (only the database was crashed) and at other transaction boundaries, event streams with cursors (REQ-COM-004), lease takeover while the old holder is still alive but partitioned is fenced by epoch only at the lease row, not yet on writes. REQ-RUN-003 and REQ-COM-003 stay NOT_RUN.
 
+## M01 slice 5 (on `main`)
+
+Verified on macOS arm64 with real PostgreSQL 17.12 and real gRPC over a Unix socket (no mocks):
+* Global event cursor: `core.event.global_seq`, assigned under a locked counter row, so cursor order is commit order and gapless (rollbacks and stale-revision rejections consume none).
+* `EventService.Subscribe` (new, CONFLICTS C-011): peer-uid authenticated, default-deny `events.subscribe` action, decisions audited, fail closed. Replays after a cursor, tails live commits, resumes exactly after a given cursor (no loss, no duplicate).
+* Bounded buffers and backpressure: per-subscriber channel of 64 messages and pages of 100; the producer parks when the reader is slow, so writers are never blocked (400 x 4 KiB events written while a subscriber read nothing, then drained in order). Cancellation ends the producer; graceful shutdown is not blocked by open streams.
+* Resync: cursor below the retention floor or beyond the head, and any gap detected in the log (simulated deletion), yield one `Resync{floor, head}` message and end the stream instead of skipping.
+
+Not done: the retention floor is a pointer only (the log is never truncated; there is no snapshot service yet, so `Resync` has nothing to fetch), subscriber memory is bounded by construction but not measured, no per-principal stream limit or rate limit, no classification-based filtering of events, no reconnect from the client libraries. REQ-COM-004 stays NOT_RUN.
+
 ## Done — M00 (verified on macOS arm64 only)
 
 | Item | Requirement | Evidence |

@@ -6,5 +6,6 @@
 
 mod daemon;
 mod service;
+mod stream;
 
 pub use daemon::{Daemon, ServeError};

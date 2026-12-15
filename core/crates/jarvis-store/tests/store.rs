@@ -779,3 +779,40 @@ async fn crash_mid_flight_loses_no_acknowledged_event() {
         acked.len()
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn global_cursor_is_gapless_and_unaffected_by_rollbacks_and_rejections() {
+    let (cl, store) = setup().await;
+    let store = Arc::new(store);
+    let mut tasks = Vec::new();
+    for i in 0..40u32 {
+        let s = store.clone();
+        tasks.push(tokio::spawn(async move {
+            // Half target one aggregate with a stale revision after the first, half spread out.
+            let agg = aid(i % 8);
+            let mut m = cmd(&cid(i), &agg, 0, b"p");
+            if i % 5 == 0 {
+                m.expected_revision = 999; // stale: rejected, must not consume a cursor
+            }
+            s.execute(&m, &Fixed(now())).await.unwrap()
+        }));
+    }
+    let mut applied = 0;
+    for t in tasks {
+        if matches!(t.await.unwrap().outcome, CommandOutcome::Applied { .. }) {
+            applied += 1;
+        }
+    }
+    let b = store.stream_bounds().await.unwrap();
+    assert_eq!(b.head, applied);
+    assert_eq!(
+        count(&cl, "select count(distinct global_seq) from core.event").await,
+        applied
+    );
+    assert_eq!(
+        count(&cl, "select max(global_seq) from core.event").await,
+        applied
+    );
+    let evs = store.read_events_after(0, 1000).await.unwrap();
+    assert!(evs.iter().zip(1i64..).all(|(e, n)| e.cursor == n));
+}

@@ -17,6 +17,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0004_delivery_lease",
         include_str!("../migrations/0004_delivery_lease.sql"),
     ),
+    ("0005_stream", include_str!("../migrations/0005_stream.sql")),
 ];
 
 pub(crate) async fn run(pool: &Pool) -> Result<(), StoreError> {

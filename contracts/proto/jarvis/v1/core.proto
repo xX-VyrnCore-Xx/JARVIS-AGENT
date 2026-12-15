@@ -10,3 +10,35 @@ service CoreService {
   // Domain refusals are returned inside CommandResult.error; transport-level failures use gRPC status.
   rpc Execute(CommandEnvelope) returns (CommandResult);
 }
+
+// EventService: authenticated, cursor-resumable event stream (REQ-COM-004). Added in M01 (CONFLICTS C-011).
+service EventService {
+  // Streams committed events after `after_cursor` in cursor order, then tails new ones. The server
+  // holds a bounded buffer and applies backpressure; when the cursor cannot be resumed it sends one
+  // Resync message and ends the stream.
+  rpc Subscribe(SubscribeRequest) returns (stream SubscribeResponse);
+}
+
+message SubscribeRequest {
+  string principal_id = 1;   // must be allowed `events.subscribe`
+  uint64 after_cursor = 2;   // 0 is valid only while nothing was trimmed (floor = 0)
+}
+
+message SubscribeResponse {
+  oneof item {
+    StreamedEvent event = 1;
+    Resync resync = 2;
+  }
+}
+
+message StreamedEvent {
+  uint64 cursor = 1;         // resume with this value
+  EventEnvelope event = 2;
+}
+
+// The requested cursor is below the retention floor or beyond the head: fetch a snapshot, then
+// subscribe again with after_cursor = head_cursor.
+message Resync {
+  uint64 floor_cursor = 1;
+  uint64 head_cursor = 2;
+}

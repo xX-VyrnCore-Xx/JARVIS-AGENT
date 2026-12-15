@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use jarvis_contracts::v1::{
     CommandEnvelope, CommandResult, DependencyHealth, DependencyState, Error, ErrorClass,
-    LiveRequest, LiveResponse, ReadyRequest, ReadyResponse, RuntimePhase, command_result::Outcome,
-    core_service_server::CoreService, health_service_server::HealthService,
+    LiveRequest, LiveResponse, ReadyRequest, ReadyResponse, RuntimePhase, SubscribeRequest,
+    command_result::Outcome, core_service_server::CoreService, event_service_server::EventService,
+    health_service_server::HealthService,
 };
 use jarvis_domain::{DomainError, validate_command};
 use jarvis_store::{CommandOutcome, StoreError};
@@ -12,6 +13,7 @@ use tonic::{Request, Response, Status};
 use tracing::{error, warn};
 
 use crate::Daemon;
+use crate::stream::subscribe;
 
 #[derive(Clone)]
 pub(crate) struct Svc(Arc<Daemon>);
@@ -138,11 +140,14 @@ impl CoreService for Svc {
         }
         let result = match d.store.execute(&cmd, d.clock.as_ref()).await {
             Ok(done) => match done.outcome {
-                CommandOutcome::Applied { revision } => CommandResult {
-                    command_id: cmd.command_id.clone(),
-                    new_revision: revision,
-                    outcome: Some(Outcome::Payload(Vec::new())),
-                },
+                CommandOutcome::Applied { revision } => {
+                    d.events.notify_waiters();
+                    CommandResult {
+                        command_id: cmd.command_id.clone(),
+                        new_revision: revision,
+                        outcome: Some(Outcome::Payload(Vec::new())),
+                    }
+                }
                 CommandOutcome::Rejected {
                     class,
                     code,
@@ -201,5 +206,24 @@ impl HealthService for Svc {
                 state: db as i32,
             }],
         }))
+    }
+}
+
+#[tonic::async_trait]
+impl EventService for Svc {
+    type SubscribeStream = crate::stream::EventStream;
+
+    async fn subscribe(
+        &self,
+        req: Request<SubscribeRequest>,
+    ) -> Result<Response<Self::SubscribeStream>, Status> {
+        self.check_peer(&req)?;
+        let SubscribeRequest {
+            principal_id,
+            after_cursor,
+        } = req.into_inner();
+        subscribe(self.0.clone(), principal_id, after_cursor)
+            .await
+            .map(Response::new)
     }
 }

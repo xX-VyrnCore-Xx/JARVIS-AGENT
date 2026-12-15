@@ -405,3 +405,225 @@ async fn every_decision_is_audited_without_payloads_and_the_chain_verifies() {
     assert_eq!(e.store.verify_audit(None).await.unwrap().records, 2 + 3);
     shutdown(e).await;
 }
+
+// ---- REQ-COM-004: event streams -------------------------------------------------------------
+
+use jarvis_contracts::v1::{
+    SubscribeRequest, SubscribeResponse, event_service_client::EventServiceClient,
+    subscribe_response::Item,
+};
+use std::time::Duration;
+
+async fn grant_stream(e: &Env) {
+    e.store
+        .register_principal("dev1", PrincipalKind::OwnerDevice, now())
+        .await
+        .unwrap();
+    e.store
+        .add_rule("dev1", ACT, Effect::Allow, now())
+        .await
+        .unwrap();
+    e.store
+        .add_rule("dev1", "events.subscribe", Effect::Allow, now())
+        .await
+        .unwrap();
+}
+
+fn sub(after: u64) -> SubscribeRequest {
+    SubscribeRequest {
+        principal_id: "dev1".into(),
+        after_cursor: after,
+    }
+}
+
+async fn next(s: &mut tonic::Streaming<SubscribeResponse>) -> Item {
+    tokio::time::timeout(Duration::from_secs(5), s.message())
+        .await
+        .expect("stream stalled")
+        .unwrap()
+        .expect("stream ended")
+        .item
+        .unwrap()
+}
+
+fn cursor_of(i: Item) -> u64 {
+    match i {
+        Item::Event(e) => e.cursor,
+        Item::Resync(_) => panic!("unexpected resync"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stream_replays_tails_live_and_resumes_from_a_cursor() {
+    let e = boot(None).await;
+    grant_stream(&e).await;
+    let mut c = CoreServiceClient::new(channel(&e.sock).await);
+    for n in 1..=3 {
+        c.execute(cmd(&id(n), "dev1", ACT)).await.unwrap();
+    }
+    let mut ev = EventServiceClient::new(channel(&e.sock).await);
+    let mut s = ev.subscribe(sub(0)).await.unwrap().into_inner();
+    for want in 1..=3 {
+        assert_eq!(cursor_of(next(&mut s).await), want);
+    }
+    // Live tail: committed after the subscription started.
+    c.execute(cmd(&id(4), "dev1", ACT)).await.unwrap();
+    match next(&mut s).await {
+        Item::Event(x) => {
+            assert_eq!(x.cursor, 4);
+            let env = x.event.unwrap();
+            assert_eq!(env.event_type, ACT);
+            assert_eq!(env.payload, b"x");
+        }
+        Item::Resync(_) => panic!("unexpected resync"),
+    }
+    drop(s);
+    // Resume strictly after cursor 2: no duplicates, no loss.
+    let mut s = ev.subscribe(sub(2)).await.unwrap().into_inner();
+    assert_eq!(cursor_of(next(&mut s).await), 3);
+    assert_eq!(cursor_of(next(&mut s).await), 4);
+    shutdown(e).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stream_requires_authorization_and_leaks_no_events() {
+    let e = boot(None).await;
+    e.store
+        .register_principal("dev1", PrincipalKind::OwnerDevice, now())
+        .await
+        .unwrap();
+    e.store
+        .add_rule("dev1", ACT, Effect::Allow, now())
+        .await
+        .unwrap();
+    let mut c = CoreServiceClient::new(channel(&e.sock).await);
+    c.execute(cmd(&id(1), "dev1", ACT)).await.unwrap();
+    let mut ev = EventServiceClient::new(channel(&e.sock).await);
+    // Registered but not allowed to subscribe: default deny.
+    let err = ev.subscribe(sub(0)).await.unwrap_err();
+    assert_eq!(err.code(), tonic::Code::PermissionDenied);
+    // Unknown principal and empty principal.
+    let ghost = SubscribeRequest {
+        principal_id: "ghost".into(),
+        after_cursor: 0,
+    };
+    assert_eq!(
+        ev.subscribe(ghost).await.unwrap_err().code(),
+        tonic::Code::PermissionDenied
+    );
+    let empty = SubscribeRequest {
+        principal_id: String::new(),
+        after_cursor: 0,
+    };
+    assert_eq!(
+        ev.subscribe(empty).await.unwrap_err().code(),
+        tonic::Code::InvalidArgument
+    );
+    // Denials were audited.
+    let (db, conn) = e.cl.config().connect(tokio_postgres::NoTls).await.unwrap();
+    tokio::spawn(conn);
+    let n: i64 = db
+        .query_one("select count(*) from security.audit_log where subject = 'events.subscribe' and outcome like 'deny%'", &[])
+        .await.unwrap().get(0);
+    assert_eq!(n, 2);
+    shutdown(e).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn expired_or_impossible_cursors_trigger_resync() {
+    let e = boot(None).await;
+    grant_stream(&e).await;
+    let mut c = CoreServiceClient::new(channel(&e.sock).await);
+    for n in 1..=5 {
+        c.execute(cmd(&id(n), "dev1", ACT)).await.unwrap();
+    }
+    e.store.set_stream_floor(3).await.unwrap();
+    let mut ev = EventServiceClient::new(channel(&e.sock).await);
+    for bad in [1u64, 2, 99] {
+        let mut s = ev.subscribe(sub(bad)).await.unwrap().into_inner();
+        match next(&mut s).await {
+            Item::Resync(r) => assert_eq!((r.floor_cursor, r.head_cursor), (3, 5)),
+            Item::Event(_) => panic!("must resync for cursor {bad}"),
+        }
+        assert!(
+            s.message().await.unwrap().is_none(),
+            "stream ends after resync"
+        );
+    }
+    // Cursor exactly at the floor is resumable.
+    let mut s = ev.subscribe(sub(3)).await.unwrap().into_inner();
+    assert_eq!(cursor_of(next(&mut s).await), 4);
+    shutdown(e).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_gap_in_the_log_is_never_skipped() {
+    let e = boot(None).await;
+    grant_stream(&e).await;
+    let mut c = CoreServiceClient::new(channel(&e.sock).await);
+    for n in 1..=5 {
+        c.execute(cmd(&id(n), "dev1", ACT)).await.unwrap();
+    }
+    let (db, conn) = e.cl.config().connect(tokio_postgres::NoTls).await.unwrap();
+    tokio::spawn(conn);
+    // Simulate corruption/out-of-band deletion of cursor 3.
+    db.batch_execute(
+        "delete from core.outbox where event_id = (select event_id from core.event where global_seq = 3);
+         delete from core.event where global_seq = 3",
+    ).await.unwrap();
+    let mut ev = EventServiceClient::new(channel(&e.sock).await);
+    let mut s = ev.subscribe(sub(0)).await.unwrap().into_inner();
+    assert_eq!(cursor_of(next(&mut s).await), 1);
+    assert_eq!(cursor_of(next(&mut s).await), 2);
+    assert!(
+        matches!(next(&mut s).await, Item::Resync(_)),
+        "gap must force snapshot resync"
+    );
+    shutdown(e).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn slow_consumer_does_not_block_writers_and_loses_nothing() {
+    let e = boot(None).await;
+    grant_stream(&e).await;
+    let mut ev = EventServiceClient::new(channel(&e.sock).await);
+    // Subscribe and then do not read at all.
+    let mut slow = ev.subscribe(sub(0)).await.unwrap().into_inner();
+    let mut c = CoreServiceClient::new(channel(&e.sock).await);
+    let started = std::time::Instant::now();
+    const N: u32 = 400;
+    for n in 1..=N {
+        let mut m = cmd(&id(n), "dev1", ACT);
+        m.payload = vec![7u8; 4096]; // large enough to fill transport buffers
+        let r = c.execute(m).await.unwrap().into_inner();
+        assert_eq!(r.new_revision, u64::from(n));
+    }
+    assert!(
+        started.elapsed() < Duration::from_secs(60),
+        "writers must not wait for the slow reader"
+    );
+    // Now drain: everything arrives, in order, exactly once.
+    for want in 1..=u64::from(N) {
+        assert_eq!(cursor_of(next(&mut slow).await), want);
+    }
+    shutdown(e).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn graceful_shutdown_is_not_blocked_by_open_streams() {
+    let e = boot(None).await;
+    grant_stream(&e).await;
+    let mut ev = EventServiceClient::new(channel(&e.sock).await);
+    let mut s = ev.subscribe(sub(0)).await.unwrap().into_inner();
+    let _ = e.stop.send(());
+    tokio::time::timeout(Duration::from_secs(10), e.task)
+        .await
+        .expect("shutdown hung on an open stream")
+        .unwrap();
+    // The stream ends with an UNAVAILABLE status or EOF, never hangs.
+    let end = tokio::time::timeout(Duration::from_secs(5), s.message())
+        .await
+        .expect("stream hung");
+    assert!(end.is_err() || end.unwrap().is_none());
+    drop(e.cl);
+}

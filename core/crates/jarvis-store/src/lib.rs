@@ -9,11 +9,13 @@ mod delivery;
 mod execute;
 mod migrate;
 mod security;
+mod stream;
 
 pub use audit::{Anchor, AuditEvent, AuditReport};
 pub use delivery::{OutboxItem, RecoveryReport};
 pub use execute::{CommandOutcome, Executed};
 pub use security::PrincipalKind;
+pub use stream::{StreamBounds, StreamEvent};
 
 use deadpool_postgres::{Manager, ManagerConfig, Pool, RecyclingMethod};
 use jarvis_domain::DomainError;
