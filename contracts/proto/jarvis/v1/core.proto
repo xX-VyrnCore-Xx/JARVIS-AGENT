@@ -108,6 +108,8 @@ message ControlResponse {
   RuntimePhase phase = 1;
   Connectivity connectivity = 2;
   string pairing_code = 3;  // CREATE_PAIRING only; shown once, never logged
+  // EMERGENCY_STOP: tool runs that were mid-effect and are now UNKNOWN_EFFECT until reconciled.
+  uint32 unknown_effects = 4;
 }
 
 message MetricsRequest {}

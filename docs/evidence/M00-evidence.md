@@ -202,3 +202,10 @@ The provider side in these tests is a real TCP server speaking the OpenAI-compat
 |---|---|---|---|---|
 | AT-INTENT-002 | REQ-INTENT-002 | `cargo test -p jarvis-core --test chat_tools` | PASS | list/read/write requests and arithmetic are recognised by fixed rules; the test Core has no inference gateway attached, so every answer proves zero model calls; recognition is limited to the phrases in `intent::file_request` |
 | chat file workflow | REQ-TOOL-002, REQ-UX-004 | `cargo test -p jarvis-core --test chat_tools` | NOT_RUN | verified: read answered at once with a run behind it, secrets masked, write becomes a proposal with `+` diff and changes nothing, client retry creates no second proposal, approval and execution via ToolService give a verified file, escape/missing target/no tool rights are refused with a stated reason; the native Approva/Rifiuta card compiles but was not exercised on screen |
+
+## M04 slice 28 — approval invalidation, emergency stop, structured intents (macOS arm64, 2026-12-15)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-EXS-003 | REQ-EXS-003 | `cargo test -p jarvis-core --test tools` | PASS | the diff is shown before approval; a file changed after the proposal is not overwritten; a policy-revision change after approval makes the approval unusable; rollback limits are not shown (no rollback exists) |
+| AT-EXS-004 | REQ-EXS-004 | `cargo test -p jarvis-core --test tool_stop` | PASS | suspension refuses new tool dispatch and resume restores it; emergency stop reports in-flight runs (unknown_effects=2), marks them UNKNOWN_EFFECT within a 2 s bound, refuses new work, and the next start settles one as SUCCEEDED and one as FAILED by observation with nothing re-applied; only file tools exist, so "controlled processes" are not covered |
+| AT-INTENT-001 | REQ-INTENT-001 | `cargo test -p jarvis-domain parse` | PASS | Italian and English cases for multi-intent, ambiguous destructive requests, missing fields, corrections and source spans; confidence is a category; `parse` is a library, chat still routes single requests through `file_request` |

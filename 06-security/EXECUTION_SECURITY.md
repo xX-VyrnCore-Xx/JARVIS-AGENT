@@ -43,7 +43,7 @@ Evaluate operational risk and constrain side effects at the enforcement boundary
 
 **Acceptance (AT-EXS-003):** Changed target or revision invalidates approval.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 ### REQ-EXS-004 — Stop
 
@@ -51,7 +51,7 @@ Evaluate operational risk and constrain side effects at the enforcement boundary
 
 **Acceptance (AT-EXS-004):** Emergency stop prevents new dispatch and reports remaining unknown effects.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 ### REQ-EXS-005 — Injection
 

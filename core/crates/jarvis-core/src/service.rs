@@ -370,6 +370,7 @@ impl ControlService for Svc {
         } = req.into_inner();
         let action = ControlAction::try_from(action).unwrap_or(ControlAction::Unspecified);
         let d = &self.0;
+        let mut unknown = 0u32;
         let step = |to: RuntimePhase| {
             d.transition(to)
                 .map_err(|e| Status::failed_precondition(e.code))
@@ -418,6 +419,8 @@ impl ControlService for Svc {
             ControlAction::EmergencyStop => {
                 step(RuntimePhase::ShuttingDown)?;
                 d.request_stop();
+                // Best effort and bounded: the stop itself never waits for the database.
+                unknown = d.mark_unknown_effects().await;
                 "emergency_stop"
             }
             ControlAction::CreatePairing => {
@@ -443,6 +446,7 @@ impl ControlService for Svc {
                     phase: s.phase as i32,
                     connectivity: s.connectivity as i32,
                     pairing_code: code,
+                    unknown_effects: 0,
                 }));
             }
             ControlAction::Unspecified => return Err(Status::invalid_argument("action")),
@@ -470,6 +474,7 @@ impl ControlService for Svc {
             phase: s.phase as i32,
             connectivity: s.connectivity as i32,
             pairing_code: String::new(),
+            unknown_effects: unknown,
         }))
     }
 

@@ -18,7 +18,7 @@ Convert multimodal inputs into typed intents and constraints.
 
 **Acceptance (AT-INTENT-001):** Italian/English fixtures cover ambiguous commands, corrections and multi-intent input.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 ### REQ-INTENT-002 — Route
 

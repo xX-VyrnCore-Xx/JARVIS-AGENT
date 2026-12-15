@@ -107,6 +107,43 @@ impl Daemon {
             .map_err(|_| "workspace already set".to_owned())
     }
 
+    /// Emergency stop: effects that were in flight can no longer be confirmed by this process, so they
+    /// become UNKNOWN_EFFECT (reported to the owner and settled by observation at the next start).
+    /// Bounded to two seconds; returns how many runs were marked.
+    pub(crate) async fn mark_unknown_effects(&self) -> u32 {
+        let work = async {
+            let mut n = 0u32;
+            let Ok(open) = self.store.interrupted_tool_runs().await else {
+                return 0;
+            };
+            for r in open.into_iter().filter(|r| r.state != "UNKNOWN_EFFECT") {
+                if self
+                    .store
+                    .transition_tool_run(
+                        r.run_id,
+                        &r.state,
+                        "UNKNOWN_EFFECT",
+                        None,
+                        Some("emergency stop while in flight"),
+                        self.clock.now(),
+                    )
+                    .await
+                    .is_ok()
+                {
+                    n += 1;
+                }
+            }
+            n
+        };
+        let marked = tokio::time::timeout(Duration::from_secs(2), work)
+            .await
+            .unwrap_or(0);
+        if marked > 0 {
+            tracing::warn!(marked, "emergency stop left tool runs with unknown effects");
+        }
+        marked
+    }
+
     /// `absent`, or the sha256 of the current content: what a proposal's author saw.
     pub(crate) fn file_state(&self, rel: &str) -> Result<String, Status> {
         let root = self

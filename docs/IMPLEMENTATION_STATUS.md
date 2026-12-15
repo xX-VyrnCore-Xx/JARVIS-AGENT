@@ -156,6 +156,12 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 - App: chat shows an Approva/Rifiuta card while the Core reports WAITING_APPROVAL, then the verified outcome.
 - REQ-INTENT-002 PASS. Not verified on screen; no delete tool yet (delete requests still report unavailable).
 
+## M04 slice 28 — stop, approval invalidation, intents
+- Emergency stop marks in-flight tool runs UNKNOWN_EFFECT (bounded), reports the count in `ControlResponse.unknown_effects`, and the next start settles them by observation.
+- Policy-revision change invalidates an issued approval (test added).
+- `jarvis-domain::parse`: multi-intent parsing with spans, entities, missing fields, manifest-derived risk hints, `next_step`.
+- PASS: REQ-EXS-003, REQ-EXS-004, REQ-INTENT-001.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

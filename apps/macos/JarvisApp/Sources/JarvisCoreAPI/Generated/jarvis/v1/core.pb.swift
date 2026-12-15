@@ -344,6 +344,9 @@ public nonisolated struct Jarvis_V1_ControlResponse: Sendable {
   /// CREATE_PAIRING only; shown once, never logged
   public var pairingCode: String = String()
 
+  /// EMERGENCY_STOP: tool runs that were mid-effect and are now UNKNOWN_EFFECT until reconciled.
+  public var unknownEffects: UInt32 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1455,7 +1458,7 @@ nonisolated extension Jarvis_V1_ControlRequest: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Jarvis_V1_ControlResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ControlResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}phase\0\u{1}connectivity\0\u{3}pairing_code\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}phase\0\u{1}connectivity\0\u{3}pairing_code\0\u{3}unknown_effects\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1466,6 +1469,7 @@ nonisolated extension Jarvis_V1_ControlResponse: SwiftProtobuf.Message, SwiftPro
       case 1: try { try decoder.decodeSingularEnumField(value: &self.phase) }()
       case 2: try { try decoder.decodeSingularEnumField(value: &self.connectivity) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.pairingCode) }()
+      case 4: try { try decoder.decodeSingularUInt32Field(value: &self.unknownEffects) }()
       default: break
       }
     }
@@ -1481,6 +1485,9 @@ nonisolated extension Jarvis_V1_ControlResponse: SwiftProtobuf.Message, SwiftPro
     if !self.pairingCode.isEmpty {
       try visitor.visitSingularStringField(value: self.pairingCode, fieldNumber: 3)
     }
+    if self.unknownEffects != 0 {
+      try visitor.visitSingularUInt32Field(value: self.unknownEffects, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1488,6 +1495,7 @@ nonisolated extension Jarvis_V1_ControlResponse: SwiftProtobuf.Message, SwiftPro
     if lhs.phase != rhs.phase {return false}
     if lhs.connectivity != rhs.connectivity {return false}
     if lhs.pairingCode != rhs.pairingCode {return false}
+    if lhs.unknownEffects != rhs.unknownEffects {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

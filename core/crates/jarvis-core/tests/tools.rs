@@ -457,6 +457,51 @@ async fn authorized_file_workflow_with_diff_approval_and_postcondition() {
         Code::FailedPrecondition
     );
 
+    // A policy revision change after approval invalidates the approval (REQ-EXS-003).
+    let cur2 = sha256_hex(b"edited by someone else\n");
+    let p4 = tools
+        .propose(propose(
+            "owner",
+            "fs.write",
+            &[
+                ("path", "notes/todo.txt"),
+                ("content", "later\n"),
+                ("expected", cur2.as_str()),
+            ],
+        ))
+        .await
+        .unwrap()
+        .into_inner();
+    let a4 = tools
+        .approve(ApproveRequest {
+            principal_id: "owner".into(),
+            run_id: p4.run_id.clone(),
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    store
+        .add_rule(
+            "owner",
+            "tool.unrelated",
+            Effect::Allow,
+            OffsetDateTime::now_utc(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        tools
+            .execute(exec("owner", &p4.run_id, &a4.approval_id, &a4.nonce))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied
+    );
+    assert_eq!(
+        std::fs::read_to_string(ws.join("notes/todo.txt")).unwrap(),
+        "edited by someone else\n"
+    );
+
     // A cancelled run cannot be executed; the pending proposal p2 can be cancelled.
     tools
         .cancel(jarvis_contracts::v1::CancelRunRequest {

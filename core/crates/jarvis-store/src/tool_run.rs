@@ -193,7 +193,7 @@ impl Store {
     pub async fn interrupted_tool_runs(&self) -> Result<Vec<RunRow>, StoreError> {
         let c = self.pool().get().await?;
         Ok(c.query(
-            &format!("select {COLS} from core.tool_run where state in ('RUNNING', 'VERIFYING')"),
+            &format!("select {COLS} from core.tool_run where state in ('RUNNING', 'VERIFYING', 'UNKNOWN_EFFECT')"),
             &[],
         )
         .await?
