@@ -393,3 +393,8 @@ Domain rules in `jarvis_domain::extension`, lifecycle in `jarvis-store/src/exten
 | test_id | requirement | command | status | limitations |
 |---|---|---|---|---|
 | (release) single asset | n/a | `scripts/build_release_dmg.sh 0.3.1` + `scripts/verify_dmg.sh`: SBOM, notices and public key inside the app, gitleaks clean, engine fresh start and restart; the GitHub release carries only the DMG | PASS (scripted) | ad-hoc signed, not notarized; integrity is the SHA-256 in the release notes |
+
+## Release 0.3.2 — microphone crash fix (macOS arm64 only)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| (defect) mic crash | n/a | crash reports `JARVIS-2026-12-15-2034xx.ips`: `EXC_BREAKPOINT` in `closure #1 in MicLevelMonitor.start()` on the audio thread (main-actor isolation check). Fix: tap built in a nonisolated function with a Sendable sink. `JARVIS --mic-selftest` drives the same tap code from a manual-rendering engine with a synthetic tone and passes; `scripts/verify_dmg.sh` runs it | PASS (scripted) | the real microphone path, with the macOS permission prompt, was not exercised here (no screen or microphone access); the owner should confirm |

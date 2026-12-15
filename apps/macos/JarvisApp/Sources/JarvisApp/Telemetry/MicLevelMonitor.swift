@@ -30,15 +30,10 @@ final class MicLevelMonitor {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0 else { return .noInputDevice }
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-            guard let ch = buffer.floatChannelData?[0] else { return }
-            let n = Int(buffer.frameLength)
-            var sum: Float = 0
-            for i in 0..<n { sum += ch[i] * ch[i] }
-            let rms = Double((sum / Float(max(1, n))).squareRoot())
-            let level = min(1, rms * 8)
-            Task { @MainActor in self?.push(level) }
-        }
+        // The tap runs on a realtime audio thread: it must be built outside the main actor, or the Swift 6
+        // runtime traps on the isolation check (this was the microphone crash).
+        let sink = LevelSink { [weak self] level in Task { @MainActor in self?.push(level) } }
+        Self.installLevelTap(on: input, format: format, sink: sink)
         do {
             try engine.start()
             capturing = true
@@ -46,6 +41,17 @@ final class MicLevelMonitor {
         } catch {
             input.removeTap(onBus: 0)
             return .noInputDevice
+        }
+    }
+
+    nonisolated static func installLevelTap(on input: AVAudioNode, format: AVAudioFormat, sink: LevelSink) {
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            guard let ch = buffer.floatChannelData?[0] else { return }
+            let n = Int(buffer.frameLength)
+            var sum: Float = 0
+            for i in 0..<n { sum += ch[i] * ch[i] }
+            let rms = Double((sum / Float(max(1, n))).squareRoot())
+            sink.send(min(1, rms * 8))
         }
     }
 
@@ -62,4 +68,46 @@ final class MicLevelMonitor {
         smoothed = smoothed * 0.6 + level * 0.4
         onLevel?(smoothed)
     }
+}
+
+/// Carries a level from the audio thread to the main actor without any actor isolation of its own.
+final class LevelSink: @unchecked Sendable {
+    private let handler: @Sendable (Double) -> Void
+    init(_ handler: @escaping @Sendable (Double) -> Void) { self.handler = handler }
+    func send(_ level: Double) { handler(level) }
+}
+
+/// `JARVIS --mic-selftest`: drives the very same tap code from a manual-rendering engine with a synthetic tone
+/// (no microphone, no permission), proving the audio-thread callback no longer trips the actor isolation check.
+enum MicSelfTest {
+    static func run() -> Int32 {
+        let engine = AVAudioEngine()
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+        var phase = 0.0
+        let src = AVAudioSourceNode(format: format) { _, _, frames, abl in
+            let buf = UnsafeMutableAudioBufferListPointer(abl)
+            for i in 0..<Int(frames) {
+                phase += 2 * .pi * 440 / 48_000
+                (buf[0].mData!.assumingMemoryBound(to: Float.self))[i] = Float(sin(phase)) * 0.5
+            }
+            return noErr
+        }
+        engine.attach(src); engine.connect(src, to: engine.mainMixerNode, format: format)
+        do { try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096) } catch { print("selftest: FAILED \(error)"); return 1 }
+        let got = LockedDouble()
+        MicLevelMonitor.installLevelTap(on: engine.mainMixerNode, format: format, sink: LevelSink { got.max($0) })
+        do { try engine.start() } catch { print("selftest: FAILED \(error)"); return 1 }
+        let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4096)!
+        for _ in 0..<30 { _ = try? engine.renderOffline(4096, to: out) }
+        Thread.sleep(forTimeInterval: 0.3)
+        engine.stop()
+        print("selftest: tap delivered level \(got.value)")
+        return got.value > 0.01 ? 0 : 1
+    }
+}
+
+final class LockedDouble: @unchecked Sendable {
+    private let lock = NSLock(); private var v = 0.0
+    func max(_ x: Double) { lock.lock(); v = Swift.max(v, x); lock.unlock() }
+    var value: Double { lock.lock(); defer { lock.unlock() }; return v }
 }

@@ -12,6 +12,9 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.3.2 — 2026-12-15 — Microphone crash fix
+- Fixed: the app crashed when the microphone was enabled (the audio-thread tap inherited main-actor isolation and trapped). Regression check: `JARVIS --mic-selftest`, run by `scripts/verify_dmg.sh`.
+
 ## 0.3.1 — 2026-12-15 — First macOS release (single-file)
 - Added: installable `JARVIS-0.3.0-macos-arm64.dmg` (drag-to-Applications), generated app icon, first-run setup assistant, bundled Core and PostgreSQL 17 (`scripts/build_release_dmg.sh`, `scripts/verify_dmg.sh`).
 - Added: slices 36–40 (agents, goals/autonomy, knowledge graph and capabilities, extensions/scheduler/migration, checkpoints/profile); migrations 0023–0027.

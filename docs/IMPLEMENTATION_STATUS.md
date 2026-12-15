@@ -232,6 +232,10 @@ Triggers can carry the task their run starts with (owner-set, atomic with the de
 
 The release now contains only `JARVIS-0.3.1-macos-arm64.dmg`; the Core, PostgreSQL, SBOM, notices and the signing public key are inside the app. Supersedes v0.3.0, which was removed. Includes slices 40–41.
 
+## Release v0.3.2 — microphone crash fix
+
+Enabling the microphone crashed the app: the audio-thread tap inherited main-actor isolation. Fixed and covered by `--mic-selftest` (part of `verify_dmg.sh`).
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.
