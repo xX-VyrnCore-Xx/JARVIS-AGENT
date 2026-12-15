@@ -250,7 +250,7 @@ struct MemoryMonitorPanel: View {
     var body: some View {
         GlassPanel(title: "Memoria", symbol: "externaldrive") {
             VStack(alignment: .leading, spacing: 6) {
-                KeyValueRow(key: "Memory Engine", value: "non implementato (M05)", tone: .unavailable)
+                KeyValueRow(key: "Memory Engine", value: model.overview == nil ? "Core non raggiungibile" : "attivo (ricerca lessicale, nessun embedding)", tone: model.overview == nil ? .unavailable : .ok)
                 KeyValueRow(key: "Persistenza", value: persistence.1, tone: persistence.0)
                 if let bytes = model.overview?.databaseBytes {
                     KeyValueRow(key: "Database", value: String(format: "%.1f MB", Double(bytes) / 1e6))
