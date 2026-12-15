@@ -502,3 +502,65 @@ message MemoryExportResponse {
   string json = 1;                  // records with provenance and revision history
   string disclosure = 2;            // what is NOT covered (backups, earlier exports)
 }
+
+// ---- Connectors (M06) ----
+// Official OAuth only: Desktop client JSON import (structural validation, sealed storage), system
+// browser authorization with PKCE S256 and state on a loopback redirect, explicit lifecycle states.
+// The Core never returns a token or a client secret. Policy actions: `connector.import`,
+// `connector.auth`, `connector.read`, `connector.disconnect`.
+service ConnectorService {
+  rpc ImportClient(ImportClientRequest) returns (ConnectorStatus);
+  rpc BeginAuth(BeginAuthRequest) returns (BeginAuthResponse);
+  rpc Status(ConnectorStatusRequest) returns (ConnectorStatusResponse);
+  rpc Refresh(RefreshRequest) returns (ConnectorStatus);
+  rpc CheckCall(CheckCallRequest) returns (CheckCallResponse);
+  rpc Disconnect(DisconnectRequest) returns (ConnectorStatus);
+}
+
+message ConnectorStatus {
+  string provider = 1;
+  string state = 2;                       // UNCONFIGURED|AUTHORIZING|CONNECTED|DEGRADED|REAUTH_REQUIRED|DISCONNECTED|REVOKED
+  repeated string granted_scopes = 3;
+  repeated string missing_scopes = 4;     // requested, not granted: a partial grant
+  repeated string available_operations = 5; // only operations the granted scopes allow, and only while CONNECTED
+  int64 scope_revision = 6;               // changes whenever the granted scopes change
+  string detail = 7;                      // short, never contains secrets
+  bool has_client = 8;
+  int64 access_expires_at = 9;            // Unix seconds, 0 = none
+}
+message ImportClientRequest {
+  string principal_id = 1;
+  string provider = 2;                    // google
+  string client_json = 3;                 // the downloaded Desktop client file; never logged
+}
+message BeginAuthRequest {
+  string principal_id = 1;
+  string provider = 2;
+  repeated string operations = 3;         // empty = every operation of the manifest
+}
+message BeginAuthResponse {
+  string authorization_url = 1;           // open in the SYSTEM browser
+  int64 expires_at = 2;
+}
+message ConnectorStatusRequest { string principal_id = 1; }
+message ConnectorStatusResponse { repeated ConnectorStatus connectors = 1; }
+message RefreshRequest {
+  string principal_id = 1;
+  string provider = 2;
+}
+message CheckCallRequest {
+  string principal_id = 1;
+  string provider = 2;
+  string operation = 3;
+  string host = 4;
+  string path = 5;
+}
+message CheckCallResponse {
+  bool allowed = 1;
+  string reason = 2;                      // empty when allowed
+}
+message DisconnectRequest {
+  string principal_id = 1;
+  string provider = 2;
+  bool forget_client = 3;                 // also delete the imported client configuration
+}

@@ -69,6 +69,8 @@ final class DashboardViewModel {
     private(set) var runNotes: [String: String] = [:]
     private(set) var chatBusy = false
     private(set) var chatError: String?
+    private(set) var google: ConnectorInfo?
+    private(set) var connectorMessage: String?
     private(set) var memories: [MemoryItem] = []
     private(set) var memoryNote = ""
     private(set) var memoryError: String?
@@ -153,6 +155,7 @@ final class DashboardViewModel {
             push(&latencyHistory, sample.roundTrip * 1000, 60)
             if withMetrics { updateRate(merged.counters["tasks.dispatched"], at: now) }
             overview = try? await connection.overview()
+            google = try? await connection.connectorStatus()
             if selected == .chat, let states = try? await connection.runStates() { runStates = states }
         } catch {
             if ProcessInfo.processInfo.environment["JARVIS_DEBUG"] == "1" { FileHandle.standardError.write(Data("tick failed: \(error) socket=\(socketPath) connection=\(connection == nil ? "nil" : "ok")\n".utf8)) }
@@ -209,6 +212,29 @@ final class DashboardViewModel {
         guard let connection else { return }
         do { try await connection.forget(memory: id); await loadMemories(query: query) }
         catch { memoryError = "Cancellazione non riuscita: \(error)" }
+    }
+
+    func importGoogleClient(json: String) async {
+        await runConnector { try await $0.importGoogleClient(json: json) }
+    }
+    func refreshGoogle() async { await runConnector { try await $0.refreshGoogle() } }
+    func disconnectGoogle(forgetClient: Bool) async { await runConnector { try await $0.disconnectGoogle(forgetClient: forgetClient) } }
+
+    /// Starts the browser sign-in; the page opens in the system browser, never inside the app.
+    func connectGoogle() async {
+        guard let connection else { return }
+        do {
+            let url = try await connection.beginGoogleAuth()
+            connectorMessage = "Completa l'accesso nel browser di sistema: il Core attende il ritorno su questo Mac per 5 minuti."
+            NSWorkspace.shared.open(url)
+            google = try? await connection.connectorStatus()
+        } catch { connectorMessage = "Il Core ha rifiutato: \(error)" }
+    }
+
+    private func runConnector(_ op: (CoreConnection) async throws -> ConnectorInfo) async {
+        guard let connection else { connectorMessage = "Il Core non è raggiungibile."; return }
+        do { google = try await op(connection); connectorMessage = nil }
+        catch { connectorMessage = "Il Core ha rifiutato: \(error)" }
     }
 
     func loadChat() async {

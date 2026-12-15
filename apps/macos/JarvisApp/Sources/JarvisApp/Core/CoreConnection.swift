@@ -32,6 +32,16 @@ struct OverviewSample: Sendable, Equatable {
     var databaseBytes: UInt64?
 }
 
+struct ConnectorInfo: Sendable, Equatable {
+    var provider: String
+    var state: String
+    var granted: [String]
+    var missing: [String]
+    var operations: [String]
+    var detail: String
+    var hasClient: Bool
+}
+
 struct MemoryItem: Sendable, Equatable, Identifiable {
     var id: String
     var type: String
@@ -158,6 +168,46 @@ actor CoreConnection {
         req.principalID = ownerPrincipal; req.conversationID = conversation; req.limit = 200
         var options = CallOptions.defaults; options.timeout = .seconds(5)
         return try await Jarvis_V1_ConversationService.Client(wrapping: client).list(req, options: options).turns.map(Self.turn)
+    }
+
+    private func connectorInfo(_ s: Jarvis_V1_ConnectorStatus) -> ConnectorInfo {
+        ConnectorInfo(provider: s.provider, state: s.state, granted: s.grantedScopes, missing: s.missingScopes,
+                      operations: s.availableOperations, detail: s.detail, hasClient: s.hasClient_p)
+    }
+
+    func connectorStatus() async throws -> ConnectorInfo {
+        var req = Jarvis_V1_ConnectorStatusRequest(); req.principalID = ownerPrincipal
+        var options = CallOptions.defaults; options.timeout = .seconds(3)
+        let r = try await Jarvis_V1_ConnectorService.Client(wrapping: client).status(req, options: options)
+        guard let s = r.connectors.first else { throw CoreConnectionError.rejected("risposta vuota") }
+        return connectorInfo(s)
+    }
+
+    func importGoogleClient(json: String) async throws -> ConnectorInfo {
+        var req = Jarvis_V1_ImportClientRequest(); req.principalID = ownerPrincipal; req.provider = "google"; req.clientJson = json
+        var options = CallOptions.defaults; options.timeout = .seconds(5)
+        return connectorInfo(try await Jarvis_V1_ConnectorService.Client(wrapping: client).importClient(req, options: options))
+    }
+
+    /// Returns the authorization URL, to be opened in the SYSTEM browser.
+    func beginGoogleAuth() async throws -> URL {
+        var req = Jarvis_V1_BeginAuthRequest(); req.principalID = ownerPrincipal; req.provider = "google"
+        var options = CallOptions.defaults; options.timeout = .seconds(5)
+        let r = try await Jarvis_V1_ConnectorService.Client(wrapping: client).beginAuth(req, options: options)
+        guard let url = URL(string: r.authorizationURL), url.host == "accounts.google.com" else { throw CoreConnectionError.rejected("URL di autorizzazione inatteso") }
+        return url
+    }
+
+    func refreshGoogle() async throws -> ConnectorInfo {
+        var req = Jarvis_V1_RefreshRequest(); req.principalID = ownerPrincipal; req.provider = "google"
+        var options = CallOptions.defaults; options.timeout = .seconds(20)
+        return connectorInfo(try await Jarvis_V1_ConnectorService.Client(wrapping: client).refresh(req, options: options))
+    }
+
+    func disconnectGoogle(forgetClient: Bool) async throws -> ConnectorInfo {
+        var req = Jarvis_V1_DisconnectRequest(); req.principalID = ownerPrincipal; req.provider = "google"; req.forgetClient = forgetClient
+        var options = CallOptions.defaults; options.timeout = .seconds(20)
+        return connectorInfo(try await Jarvis_V1_ConnectorService.Client(wrapping: client).disconnect(req, options: options))
     }
 
     /// The owner's global memories (the Core applies policy and classification limits).

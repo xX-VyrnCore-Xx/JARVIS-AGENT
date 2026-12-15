@@ -18,7 +18,7 @@ Provide scoped connector lifecycle, credential mediation and external effect rec
 
 **Acceptance (AT-INTG-001):** Unknown endpoint or scope is blocked.
 
-**Target:** M06 · **Evidence status:** NOT_RUN
+**Target:** M06 · **Evidence status:** PASS
 
 ### REQ-INTG-002 — Auth
 
@@ -26,7 +26,7 @@ Provide scoped connector lifecycle, credential mediation and external effect rec
 
 **Acceptance (AT-INTG-002):** Revoked grant transitions connector to DISCONNECTED or REAUTH_REQUIRED.
 
-**Target:** M06 · **Evidence status:** NOT_RUN
+**Target:** M06 · **Evidence status:** PASS
 
 ### REQ-INTG-003 — Sync
 

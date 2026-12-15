@@ -88,3 +88,7 @@ not exist, or a migration is not mentioned (REQ-SEC-005, AT-SEC-005).
 ### Slice 30 — memory in chat and in model prompts (no migration)
 - Threat delta: chat can now store and recall memories and add matching ones to a remote model prompt. Risks: sensitive or credential-like text entering a prompt or the store through chat, a principal without memory rights using chat to read or write memory, and over-sharing context with the model.
 - Negative test: `core/crates/jarvis-core/tests/memory.rs::chat_remembers_and_recalls_under_the_same_policy`
+
+### Slice 31 — Google connector OAuth lifecycle (migration 0020)
+- Threat delta: the Core now holds an OAuth client secret and refresh/access tokens for the owner's Google account and opens a loopback listener during sign-in. Risks: a malicious or web/service-account client file or a redirected endpoint, a forged, replayed or late callback, authorization-code interception, tokens or secrets in storage, logs, audit or API answers, tools dispatched with an expired, revoked or partial grant, and connector content reaching a remote model.
+- Negative test: `core/crates/jarvis-core/tests/connectors.rs::google_connector_lifecycle_against_a_scripted_token_endpoint`

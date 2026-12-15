@@ -1,0 +1,743 @@
+//! M06 acceptance for the Google connector lifecycle through the real `jarvis-core` binary, real
+//! gRPC and real PostgreSQL (REQ-GOOG-101..104, REQ-INTG-001, REQ-INTG-002, REQ-INTG-005,
+//! REQ-CONN-003).
+//!
+//! TEST ENVIRONMENT: Google is replaced by a scripted loopback token endpoint (`Fake`), reached
+//! through the Core's `--oauth-token-endpoint` test seam. Nothing here talks to Google and nothing here
+//! proves a real sign-in: that needs the owner's Google Cloud project and a test account.
+#![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::VecDeque;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use hyper_util::rt::TokioIo;
+use jarvis_contracts::v1::{
+    BeginAuthRequest, CheckCallRequest, ConnectorStatus, ConnectorStatusRequest, DisconnectRequest,
+    ImportClientRequest, ReadyRequest, RefreshRequest,
+    connector_service_client::ConnectorServiceClient, health_service_client::HealthServiceClient,
+};
+use jarvis_domain::Effect;
+use jarvis_domain::oauth::b64url;
+use jarvis_store::{PrincipalKind, Store};
+use jarvis_testkit::Cluster;
+use sha2::{Digest, Sha256};
+use time::OffsetDateTime;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream, UnixStream};
+use tonic::Code;
+use tonic::transport::{Channel, Endpoint};
+use tower::service_fn;
+
+const SECRET: &str = "TEST-ONLY-CLIENT-SECRET-9f3a";
+const GMAIL: &str = "https://www.googleapis.com/auth/gmail.readonly";
+const CAL_READ: &str = "https://www.googleapis.com/auth/calendar.readonly";
+const CAL_WRITE: &str = "https://www.googleapis.com/auth/calendar.events";
+
+fn client_json() -> String {
+    format!(
+        r#"{{"installed":{{"client_id":"123-test.apps.googleusercontent.com","project_id":"jarvis-test","auth_uri":"https://accounts.google.com/o/oauth2/auth","token_uri":"https://oauth2.googleapis.com/token","client_secret":"{SECRET}","redirect_uris":["http://localhost"]}}}}"#
+    )
+}
+
+/// Scripted stand-in for Google's token endpoint. Marked as a test double on purpose.
+#[derive(Clone, Default)]
+struct Fake {
+    script: Arc<Mutex<VecDeque<(u16, String)>>>,
+    seen: Arc<Mutex<Vec<(String, String)>>>,
+}
+
+impl Fake {
+    async fn start(&self) -> u16 {
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let me = self.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut s, _)) = l.accept().await else {
+                    return;
+                };
+                let me = me.clone();
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    let (head_end, len) = loop {
+                        let n = s.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            return;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                        if let Some(p) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                            let head = String::from_utf8_lossy(&buf[..p]).to_lowercase();
+                            let len = head
+                                .lines()
+                                .find_map(|l| {
+                                    l.strip_prefix("content-length:")
+                                        .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                                })
+                                .unwrap_or(0);
+                            break (p + 4, len);
+                        }
+                    };
+                    while buf.len() < head_end + len {
+                        let n = s.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            break;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                    }
+                    let text = String::from_utf8_lossy(&buf).into_owned();
+                    let path = text
+                        .lines()
+                        .next()
+                        .unwrap_or("")
+                        .split(' ')
+                        .nth(1)
+                        .unwrap_or("")
+                        .to_owned();
+                    me.seen
+                        .lock()
+                        .unwrap()
+                        .push((path.clone(), text[head_end.min(text.len())..].to_owned()));
+                    let (status, body) = if path == "/revoke" {
+                        (200, "{}".to_owned())
+                    } else {
+                        me.script
+                            .lock()
+                            .unwrap()
+                            .pop_front()
+                            .unwrap_or((500, "{}".into()))
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = s.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+        port
+    }
+
+    fn queue(&self, status: u16, body: &str) {
+        self.script
+            .lock()
+            .unwrap()
+            .push_back((status, body.to_owned()));
+    }
+
+    fn token(&self, refresh: bool, scope: &str) {
+        let r = if refresh {
+            r#","refresh_token":"TEST-REFRESH-TOKEN-77""#
+        } else {
+            ""
+        };
+        self.queue(200, &format!(r#"{{"access_token":"TEST-ACCESS-TOKEN-55","expires_in":3599,"scope":"{scope}"{r}}}"#));
+    }
+}
+
+fn spawn_core(
+    cl: &Cluster,
+    sock: &Path,
+    keys: &Path,
+    ws: &Path,
+    token_port: u16,
+    log: &Path,
+) -> Child {
+    Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+        .arg("--socket")
+        .arg(sock)
+        .arg("--pg-socket-dir")
+        .arg(cl.dir())
+        .args(["--pg-user", "jarvis", "--lease-ttl-secs", "3"])
+        .arg("--key-file")
+        .arg(keys)
+        .arg("--workspace-root")
+        .arg(ws)
+        .arg("--oauth-token-endpoint")
+        .arg(format!("http://127.0.0.1:{token_port}/token"))
+        .stdout(Stdio::from(std::fs::File::create(log).unwrap()))
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap()
+}
+
+async fn connect(sock: &Path) -> Channel {
+    let start = Instant::now();
+    loop {
+        let p = sock.to_path_buf();
+        let attempt = Endpoint::try_from("http://[::]:50051")
+            .unwrap()
+            .connect_with_connector(service_fn(move |_| {
+                let p = p.clone();
+                async move { Ok::<_, std::io::Error>(TokioIo::new(UnixStream::connect(p).await?)) }
+            }))
+            .await;
+        if let Ok(ch) = attempt
+            && HealthServiceClient::new(ch.clone())
+                .ready(ReadyRequest {})
+                .await
+                .is_ok_and(|r| r.into_inner().ready)
+        {
+            return ch;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(25),
+            "Core did not become ready"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+async fn state(c: &mut ConnectorServiceClient<Channel>, p: &str) -> ConnectorStatus {
+    c.status(ConnectorStatusRequest {
+        principal_id: p.into(),
+    })
+    .await
+    .unwrap()
+    .into_inner()
+    .connectors
+    .remove(0)
+}
+
+async fn wait_state(c: &mut ConnectorServiceClient<Channel>, want: &str) -> ConnectorStatus {
+    let start = Instant::now();
+    loop {
+        let s = state(c, "owner").await;
+        if s.state == want {
+            return s;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "expected {want}, still {} ({})",
+            s.state,
+            s.detail
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+fn param(url: &str, k: &str) -> String {
+    let q = url.split_once('?').unwrap().1;
+    let v = q
+        .split('&')
+        .find_map(|kv| kv.strip_prefix(&format!("{k}=")))
+        .unwrap();
+    v.replace("%3A", ":").replace("%2F", "/")
+}
+
+/// The system browser's redirect, played by hand.
+async fn redirect(url: &str, query: &str) -> Option<String> {
+    let port: u16 = param(url, "redirect_uri")
+        .rsplit(':')
+        .next()
+        .unwrap()
+        .split('/')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let mut s = TcpStream::connect(("127.0.0.1", port)).await.ok()?;
+    s.write_all(format!("GET /cb?{query} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").as_bytes())
+        .await
+        .ok()?;
+    let mut out = String::new();
+    s.read_to_string(&mut out).await.ok()?;
+    Some(out)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn google_connector_lifecycle_against_a_scripted_token_endpoint() {
+    let cl = Cluster::start();
+    let sock = cl.dir().join("core.sock");
+    let keys = cl.dir().join("keys");
+    let ws = cl.dir().join("ws");
+    let log = cl.dir().join("core.log");
+    std::fs::create_dir_all(&ws).unwrap();
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+            .arg("init-keys")
+            .arg(&keys)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    store.migrate().await.unwrap();
+    let t = OffsetDateTime::now_utc();
+    for p in ["owner", "reader"] {
+        store
+            .register_principal(p, PrincipalKind::OwnerDevice, t)
+            .await
+            .unwrap();
+    }
+    for a in [
+        "connector.import",
+        "connector.auth",
+        "connector.read",
+        "connector.disconnect",
+    ] {
+        store.add_rule("owner", a, Effect::Allow, t).await.unwrap();
+    }
+    store
+        .add_rule("reader", "connector.read", Effect::Allow, t)
+        .await
+        .unwrap();
+    let fake = Fake::default();
+    let port = fake.start().await;
+    let lg = log.clone();
+    std::panic::set_hook(Box::new(move |i| {
+        eprintln!(
+            "PANIC {i}\nCORE LOG:\n{}",
+            std::fs::read_to_string(&lg).unwrap_or_default()
+        )
+    }));
+    let mut core = spawn_core(&cl, &sock, &keys, &ws, port, &log);
+    let mut c = ConnectorServiceClient::new(connect(&sock).await);
+    let import = |p: &str, json: String| ImportClientRequest {
+        principal_id: p.into(),
+        provider: "google".into(),
+        client_json: json,
+    };
+
+    // Nothing configured yet: status says so, authorization is refused.
+    assert_eq!(state(&mut c, "owner").await.state, "UNCONFIGURED");
+    let begin = |ops: &[&str]| BeginAuthRequest {
+        principal_id: "owner".into(),
+        provider: "google".into(),
+        operations: ops.iter().map(|s| (*s).to_owned()).collect(),
+    };
+    assert_eq!(
+        c.begin_auth(begin(&[])).await.unwrap_err().code(),
+        Code::FailedPrecondition
+    );
+
+    // Import refusals: malformed, web, service account, injected host, wrong provider, no right. None echoes the file.
+    for (name, bad) in [
+        ("malformed", "{nope".to_owned()),
+        ("web", client_json().replace("installed", "web")),
+        ("service account", r#"{"type":"service_account","private_key":"-----BEGIN PRIVATE KEY-----","client_email":"x@y"}"#.to_owned()),
+        ("host injection", client_json().replace("oauth2.googleapis.com", "evil.example")),
+    ] {
+        let e = c.import_client(import("owner", bad)).await.unwrap_err();
+        assert_eq!(e.code(), Code::InvalidArgument, "{name}");
+        assert!(!e.message().contains(SECRET) && !e.message().contains("PRIVATE KEY"), "{name}: {}", e.message());
+    }
+    let mut other = import("owner", client_json());
+    other.provider = "dropbox".into();
+    assert_eq!(
+        c.import_client(other).await.unwrap_err().code(),
+        Code::InvalidArgument
+    );
+    assert_eq!(
+        c.import_client(import("reader", client_json()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied
+    );
+    assert_eq!(
+        state(&mut c, "owner").await.state,
+        "UNCONFIGURED",
+        "refusals changed nothing"
+    );
+
+    // Import: sealed at rest, status shows a client and no secret anywhere.
+    let s = c
+        .import_client(import("owner", client_json()))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!((s.state.as_str(), s.has_client), ("DISCONNECTED", true));
+    assert!(s.available_operations.is_empty());
+    let (db, conn) = cl.config().connect(tokio_postgres::NoTls).await.unwrap();
+    tokio::spawn(conn);
+    let hex = |s: &str| s.bytes().map(|b| format!("{b:02x}")).collect::<String>();
+    let raw: String = db
+        .query_one(
+            "select encode(client_sealed, 'hex') from core.connector_account",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        !raw.contains(&hex(SECRET)) && !raw.contains(&hex("123-test")),
+        "the client file is sealed at rest"
+    );
+
+    // Authorization URL: S256, state, loopback redirect; the client secret never goes to the browser.
+    let a1 = c.begin_auth(begin(&[])).await.unwrap().into_inner();
+    assert!(
+        a1.authorization_url
+            .starts_with("https://accounts.google.com/o/oauth2/v2/auth?")
+    );
+    assert_eq!(
+        param(&a1.authorization_url, "code_challenge_method"),
+        "S256"
+    );
+    assert!(param(&a1.authorization_url, "redirect_uri").starts_with("http://127.0.0.1:"));
+    assert!(!a1.authorization_url.contains(SECRET));
+    assert_eq!(state(&mut c, "owner").await.state, "AUTHORIZING");
+
+    // Forged callback, stray path: answered and ignored; the real attempt stays open.
+    let page = redirect(&a1.authorization_url, "code=stolen&state=forged")
+        .await
+        .unwrap();
+    assert!(page.contains("non valida"), "{page}");
+    assert_eq!(state(&mut c, "owner").await.state, "AUTHORIZING");
+    assert!(
+        fake.seen.lock().unwrap().is_empty(),
+        "a forged callback never reaches the token endpoint"
+    );
+
+    // Denied consent ends the attempt; the pending state cannot be completed afterwards.
+    let a2 = c.begin_auth(begin(&[])).await.unwrap().into_inner();
+    redirect(
+        &a2.authorization_url,
+        &format!(
+            "error=access_denied&state={}",
+            param(&a2.authorization_url, "state")
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        wait_state(&mut c, "DISCONNECTED").await.detail,
+        "consent denied"
+    );
+    assert!(
+        redirect(
+            &a2.authorization_url,
+            &format!("code=late&state={}", param(&a2.authorization_url, "state"))
+        )
+        .await
+        .is_none_or(|p| !p.contains("ricevuta"))
+    );
+    assert!(fake.seen.lock().unwrap().is_empty());
+
+    // Gmail read only: code exchanged with the PKCE verifier and the same loopback redirect.
+    let a3 = c
+        .begin_auth(begin(&["gmail.messages.list"]))
+        .await
+        .unwrap()
+        .into_inner();
+    fake.token(true, &format!("openid {GMAIL}"));
+    let st3 = param(&a3.authorization_url, "state");
+    let ok = redirect(&a3.authorization_url, &format!("code=THE-CODE&state={st3}"))
+        .await
+        .unwrap();
+    assert!(ok.contains("ricevuta"));
+    let s = wait_state(&mut c, "CONNECTED").await;
+    assert_eq!(s.available_operations, ["gmail.messages.list"]);
+    assert!(s.missing_scopes.is_empty() && s.scope_revision >= 1);
+    {
+        let seen = fake.seen.lock().unwrap();
+        let (path, form) = &seen[0];
+        assert_eq!(path, "/token");
+        assert!(
+            form.contains("grant_type=authorization_code")
+                && form.contains("code=THE-CODE")
+                && form.contains(&format!("client_secret={SECRET}"))
+        );
+        let verifier = form
+            .split('&')
+            .find_map(|kv| kv.strip_prefix("code_verifier="))
+            .unwrap();
+        assert_eq!(
+            b64url(&Sha256::digest(verifier.as_bytes())),
+            param(&a3.authorization_url, "code_challenge"),
+            "PKCE S256 binds the exchange to the URL"
+        );
+        assert!(form.contains(&format!(
+                "redirect_uri=http%3A%2F%2F127.0.0.1%3A{}",
+                param(&a3.authorization_url, "redirect_uri")
+                    .rsplit(':')
+                    .next()
+                    .unwrap()
+                    .trim_end_matches("/cb")
+            )));
+    }
+    // A completed state cannot be replayed: the listener is gone.
+    assert!(
+        redirect(&a3.authorization_url, &format!("code=THE-CODE&state={st3}"))
+            .await
+            .is_none()
+    );
+
+    // CheckCall: only verified operations, declared endpoints, granted scopes.
+    let call = |op: &str, host: &str, path: &str| CheckCallRequest {
+        principal_id: "owner".into(),
+        provider: "google".into(),
+        operation: op.into(),
+        host: host.into(),
+        path: path.into(),
+    };
+    assert!(
+        c.check_call(call(
+            "gmail.messages.list",
+            "gmail.googleapis.com",
+            "/gmail/v1/users/me/messages"
+        ))
+        .await
+        .unwrap()
+        .into_inner()
+        .allowed
+    );
+    let denied = c
+        .check_call(call(
+            "calendar.events.insert",
+            "www.googleapis.com",
+            "/calendar/v3/calendars/primary/events",
+        ))
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(
+        !denied.allowed && denied.reason.contains("scope"),
+        "{}",
+        denied.reason
+    );
+    assert!(
+        !c.check_call(call(
+            "gmail.messages.list",
+            "evil.example",
+            "/gmail/v1/users/me/messages"
+        ))
+        .await
+        .unwrap()
+        .into_inner()
+        .allowed
+    );
+    assert!(
+        !c.check_call(call("gmail.messages.delete", "gmail.googleapis.com", "/x"))
+            .await
+            .unwrap()
+            .into_inner()
+            .allowed
+    );
+
+    // Reconnect with different scopes: a partial grant (calendar write denied) changes the revision and the tools.
+    let rev1 = s.scope_revision;
+    let a4 = c.begin_auth(begin(&[])).await.unwrap().into_inner();
+    fake.token(true, &format!("openid {GMAIL} {CAL_READ}"));
+    redirect(
+        &a4.authorization_url,
+        &format!("code=C4&state={}", param(&a4.authorization_url, "state")),
+    )
+    .await
+    .unwrap();
+    let s = wait_state(&mut c, "CONNECTED").await;
+    assert_eq!(
+        s.available_operations,
+        ["gmail.messages.list", "calendar.events.list"]
+    );
+    assert_eq!(s.missing_scopes, [CAL_WRITE]);
+    assert!(
+        s.scope_revision > rev1,
+        "the revision moved with the scopes"
+    );
+    assert!(s.detail.contains("partial"));
+
+    // Token lifecycle: quota, disabled API, expired and revoked grants; no tool is offered while unhealthy.
+    let refresh = || RefreshRequest {
+        principal_id: "owner".into(),
+        provider: "google".into(),
+    };
+    fake.queue(429, "{}");
+    let s = c.refresh(refresh()).await.unwrap().into_inner();
+    assert_eq!(s.state, "DEGRADED");
+    assert!(s.available_operations.is_empty() && s.detail.contains("rate"));
+    assert!(
+        !c.check_call(call(
+            "gmail.messages.list",
+            "gmail.googleapis.com",
+            "/gmail/v1/users/me/messages"
+        ))
+        .await
+        .unwrap()
+        .into_inner()
+        .allowed
+    );
+    fake.token(false, "");
+    assert_eq!(
+        c.refresh(refresh()).await.unwrap().into_inner().state,
+        "CONNECTED"
+    );
+    fake.queue(
+        403,
+        r#"{"error":{"errors":[{"reason":"accessNotConfigured"}]}}"#,
+    );
+    let s = c.refresh(refresh()).await.unwrap().into_inner();
+    assert_eq!(s.state, "DEGRADED");
+    assert!(s.detail.contains("not enabled"));
+    fake.queue(503, "{}");
+    assert_eq!(
+        c.refresh(refresh()).await.unwrap().into_inner().state,
+        "DEGRADED",
+        "an outage is never reported as success"
+    );
+    fake.token(false, "");
+    assert_eq!(
+        c.refresh(refresh()).await.unwrap().into_inner().state,
+        "CONNECTED"
+    );
+    fake.queue(
+        400,
+        r#"{"error":"invalid_grant","error_description":"Token has been expired or revoked."}"#,
+    );
+    let s = c.refresh(refresh()).await.unwrap().into_inner();
+    assert_eq!(s.state, "REVOKED");
+    assert!(s.granted_scopes.is_empty() && s.available_operations.is_empty());
+    assert_eq!(
+        c.refresh(refresh()).await.unwrap_err().code(),
+        Code::FailedPrecondition,
+        "no refresh without a grant"
+    );
+    let tokens_left: i64 = db
+        .query_one(
+            "select count(*) from core.connector_account where tokens_sealed is not null",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(tokens_left, 0, "a revoked grant leaves no tokens behind");
+
+    // Reconnect after revocation works through the same flow.
+    let a5 = c
+        .begin_auth(begin(&["gmail.messages.list"]))
+        .await
+        .unwrap()
+        .into_inner();
+    fake.token(true, &format!("openid {GMAIL}"));
+    redirect(
+        &a5.authorization_url,
+        &format!("code=C5&state={}", param(&a5.authorization_url, "state")),
+    )
+    .await
+    .unwrap();
+    wait_state(&mut c, "CONNECTED").await;
+
+    // Disconnect: revoked at the provider, tokens gone; forgetting the client returns to UNCONFIGURED.
+    let s = c
+        .disconnect(DisconnectRequest {
+            principal_id: "owner".into(),
+            provider: "google".into(),
+            forget_client: false,
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(s.state, "DISCONNECTED");
+    assert!(s.has_client && s.detail.contains("revoked at the provider"));
+    assert!(
+        fake.seen
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(p, b)| p == "/revoke" && b.contains("token="))
+    );
+    assert_eq!(
+        c.disconnect(DisconnectRequest {
+            principal_id: "reader".into(),
+            provider: "google".into(),
+            forget_client: true
+        })
+        .await
+        .unwrap_err()
+        .code(),
+        Code::PermissionDenied
+    );
+    let s = c
+        .disconnect(DisconnectRequest {
+            principal_id: "owner".into(),
+            provider: "google".into(),
+            forget_client: true,
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!((s.state.as_str(), s.has_client), ("UNCONFIGURED", false));
+
+    // Nothing secret anywhere: audit chain, Core log, database columns.
+    assert!(store.verify_audit(None).await.is_ok());
+    let audit: String = db.query_one("select coalesce(string_agg(actor || action || subject || outcome, ' '), '') from security.audit_log", &[]).await.unwrap().get(0);
+    core.kill().unwrap();
+    core.wait().unwrap();
+    let logs = std::fs::read_to_string(&log).unwrap();
+    for needle in [
+        SECRET,
+        "TEST-REFRESH-TOKEN-77",
+        "TEST-ACCESS-TOKEN-55",
+        "THE-CODE",
+    ] {
+        assert!(
+            !audit.contains(needle) && !logs.contains(needle),
+            "{needle} leaked"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_duplicate_external_event_is_ingested_once_and_the_cursor_survives() {
+    let cl = Cluster::start();
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    store.migrate().await.unwrap();
+    let t = OffsetDateTime::now_utc();
+    store
+        .register_principal("owner", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    assert!(
+        store
+            .sync_ingest("google", "owner", "gmail", "msg-1", "cursor-1", t)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !store
+            .sync_ingest("google", "owner", "gmail", "msg-1", "cursor-OLD", t)
+            .await
+            .unwrap(),
+        "redelivery is a duplicate"
+    );
+    assert_eq!(
+        store
+            .sync_cursor("google", "owner", "gmail")
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("cursor-1"),
+        "a duplicate does not move the cursor"
+    );
+    assert!(
+        store
+            .sync_ingest("google", "owner", "gmail", "msg-2", "cursor-2", t)
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .sync_ingest("google", "owner", "calendar", "evt-1", "c-1", t)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !store
+            .sync_ingest("google", "owner", "calendar", "msg-1", "c-9", t)
+            .await
+            .unwrap(),
+        "an id is unique per provider and owner"
+    );
+    let (db, conn) = cl.config().connect(tokio_postgres::NoTls).await.unwrap();
+    tokio::spawn(conn);
+    let n: i64 = db
+        .query_one("select count(*) from core.sync_event", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(n, 3);
+}

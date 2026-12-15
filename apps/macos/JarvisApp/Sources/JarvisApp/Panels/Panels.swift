@@ -27,7 +27,7 @@ private struct MetricRow: View {
     }
 }
 
-private struct KeyValueRow: View {
+struct KeyValueRow: View {
     let key: String, value: String
     var tone: DS.Tone?
     var body: some View {
@@ -278,6 +278,9 @@ struct ConnectorsPanel: View {
     var body: some View {
         GlassPanel(title: "Connettori", symbol: "link") {
             VStack(alignment: .leading, spacing: 6) {
+                if let g = model.google {
+                    KeyValueRow(key: "Google", value: g.state.replacingOccurrences(of: "_", with: " ").lowercased(), tone: g.state == "CONNECTED" ? .ok : (g.state == "DEGRADED" || g.state == "REAUTH_REQUIRED") ? .warning : .unavailable)
+                }
                 if let o = model.overview {
                     if o.connectors.isEmpty {
                         KeyValueRow(key: "Registrati", value: "nessuno", tone: .unavailable)

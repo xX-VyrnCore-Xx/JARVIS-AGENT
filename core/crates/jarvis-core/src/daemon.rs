@@ -3,7 +3,8 @@ use std::path::Path;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use jarvis_contracts::v1::{
-    Connectivity, RuntimePhase, control_service_server::ControlServiceServer,
+    Connectivity, RuntimePhase, connector_service_server::ConnectorServiceServer,
+    control_service_server::ControlServiceServer,
     conversation_service_server::ConversationServiceServer, core_service_server::CoreServiceServer,
     event_service_server::EventServiceServer, health_service_server::HealthServiceServer,
     memory_service_server::MemoryServiceServer, pairing_service_server::PairingServiceServer,
@@ -65,6 +66,9 @@ pub struct Daemon {
     /// What the inference gateway is bound to, for the overview.
     pub(crate) inference_info: std::sync::OnceLock<InferenceInfo>,
     pub(crate) workspace: std::sync::OnceLock<std::path::PathBuf>,
+    /// OAuth token endpoint; Google's unless a loopback test endpoint was configured at startup.
+    pub(crate) oauth_token: std::sync::OnceLock<crate::http::Endpoint>,
+    pub(crate) oauth_pending: std::sync::Mutex<jarvis_domain::oauth::Pendings>,
     pub(crate) proposals:
         std::sync::Mutex<std::collections::HashMap<uuid::Uuid, crate::tools::Proposal>>,
     model_in_flight: std::sync::atomic::AtomicU32,
@@ -164,6 +168,8 @@ impl Daemon {
             inference: std::sync::OnceLock::new(),
             inference_info: std::sync::OnceLock::new(),
             workspace: std::sync::OnceLock::new(),
+            oauth_token: std::sync::OnceLock::new(),
+            oauth_pending: std::sync::Mutex::default(),
             proposals: std::sync::Mutex::default(),
             model_in_flight: std::sync::atomic::AtomicU32::new(0),
             model_requests: std::sync::Mutex::default(),
@@ -514,6 +520,7 @@ impl Daemon {
             .add_service(SystemServiceServer::new(svc.clone()))
             .add_service(ToolServiceServer::new(svc.clone()))
             .add_service(MemoryServiceServer::new(svc.clone()))
+            .add_service(ConnectorServiceServer::new(svc.clone()))
             .add_service(HealthServiceServer::new(svc))
             .serve_with_incoming_shutdown(UnixListenerStream::new(listener), async move {
                 tokio::select! {

@@ -86,6 +86,8 @@ struct DashboardView: View {
             sectionFrame { ChatView(model: model) }
         case .memory:
             sectionFrame { MemoryView(model: model) }
+        case .connectors:
+            sectionFrame { ConnectorsView(model: model) }
         default:
             sectionFrame { SectionDetailView(model: model, item: model.selected) }
         }

@@ -63,4 +63,4 @@ References: https://developers.google.com/identity/protocols/oauth2/native-app ;
 
 **Acceptance (AT-GOOG-104):** Simulate expired/revoked token, disabled API and 429; verify no unauthorized tool dispatch and real disconnect/reconnect behavior.
 
-**Target:** M06 · **Evidence status:** NOT_RUN
+**Target:** M06 · **Evidence status:** PASS

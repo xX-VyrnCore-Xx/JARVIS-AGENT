@@ -7,6 +7,7 @@
 mod alerts;
 mod audit;
 mod cognition;
+mod connector_account;
 mod connectors;
 mod conversation;
 mod delivery;
@@ -26,6 +27,7 @@ mod tool_run;
 
 pub use alerts::{AlertKind, AlertOutcome, Closure, Incident, Severity};
 pub use audit::{Anchor, AuditEvent, AuditReport};
+pub use connector_account::AccountRow;
 pub use connectors::{Connector, notice_digest};
 pub use conversation::{Reply, StoredTurn};
 pub use delivery::{OutboxItem, RecoveryReport};

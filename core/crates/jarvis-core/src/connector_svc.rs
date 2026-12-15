@@ -1,0 +1,613 @@
+//! `ConnectorService`: Google OAuth lifecycle (REQ-GOOG-101..104, REQ-INTG-001, REQ-INTG-002,
+//! REQ-INTG-005, REQ-CONN-003).
+//!
+//! The owner imports a Desktop client file, the Core builds the PKCE authorization URL for the system
+//! browser and listens on a loopback port for the single redirect. Tokens are sealed in the store and
+//! never leave it; every provider failure moves the connector to an explicit state and tools are
+//! offered only while it is CONNECTED and only for scopes actually granted.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use jarvis_contracts::v1::{
+    BeginAuthRequest, BeginAuthResponse, CheckCallRequest, CheckCallResponse, ConnectorStatus,
+    ConnectorStatusRequest, ConnectorStatusResponse, DisconnectRequest, ImportClientRequest,
+    RefreshRequest, connector_service_server::ConnectorService,
+};
+use jarvis_domain::oauth::{
+    self, CallbackError, ConnState, Event, Failure, GOOGLE, Pending, TokenSet,
+};
+use jarvis_store::AccountRow;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tonic::{Request, Response, Status};
+use tracing::{error, warn};
+
+use crate::Daemon;
+use crate::http::{Endpoint, post_form};
+use crate::service::Svc;
+
+const PROVIDER: &str = "google";
+
+fn provider(p: &str) -> Result<(), Status> {
+    if p == PROVIDER {
+        Ok(())
+    } else {
+        Err(Status::invalid_argument("unknown provider"))
+    }
+}
+
+fn unavailable(e: &impl std::fmt::Debug) -> Status {
+    error!(error = ?e, "connector store failure");
+    Status::unavailable("connector store unavailable")
+}
+
+fn random<const N: usize>() -> Result<[u8; N], Status> {
+    let mut b = [0u8; N];
+    getrandom::fill(&mut b).map_err(|_| Status::internal("no randomness available"))?;
+    Ok(b)
+}
+
+fn status_of(a: Option<&AccountRow>) -> ConnectorStatus {
+    let Some(a) = a else {
+        return ConnectorStatus {
+            provider: PROVIDER.into(),
+            state: ConnState::Unconfigured.as_str().into(),
+            ..Default::default()
+        };
+    };
+    let granted: Vec<String> = a
+        .granted_scopes
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    let missing: Vec<String> = a
+        .requested_scopes
+        .split_whitespace()
+        .filter(|r| !granted.iter().any(|g| g == r))
+        .map(str::to_owned)
+        .collect();
+    let available = if a.state.dispatchable() {
+        GOOGLE
+            .available(&granted)
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    ConnectorStatus {
+        provider: a.provider.clone(),
+        state: a.state.as_str().into(),
+        granted_scopes: granted,
+        missing_scopes: missing,
+        available_operations: available,
+        scope_revision: a.scope_revision,
+        detail: a.detail.clone(),
+        has_client: a.has_client,
+        access_expires_at: a.access_expires_at.unwrap_or(0),
+    }
+}
+
+fn describe(f: Failure) -> &'static str {
+    match f {
+        Failure::ReauthRequired => "sign-in expired: authorize again",
+        Failure::Revoked => "access was revoked at the provider",
+        Failure::ApiDisabled => "the API is not enabled for the Google Cloud project",
+        Failure::Quota { .. } => "rate limited by the provider",
+        Failure::Unavailable => "the provider could not be reached",
+        Failure::Other => "the provider answered unexpectedly",
+    }
+}
+
+impl Daemon {
+    /// Test seam: replaces Google's token endpoint with a loopback `http://127.0.0.1:port/path`.
+    /// Anything else is refused, so a production Core can only ever talk to Google.
+    pub fn set_oauth_test_endpoint(&self, url: &str) -> Result<(), String> {
+        let rest = url
+            .strip_prefix("http://127.0.0.1:")
+            .ok_or("only http://127.0.0.1:PORT/PATH is accepted")?;
+        let (port, path) = rest.split_once('/').ok_or("missing path")?;
+        let port: u16 = port.parse().map_err(|_| "bad port")?;
+        self.oauth_token
+            .set(Endpoint {
+                host: "127.0.0.1".into(),
+                port,
+                path: format!("/{path}"),
+                tls: false,
+                api_key: None,
+            })
+            .map_err(|_| "already set".to_owned())
+    }
+
+    fn token_endpoint(&self, path: Option<&str>) -> Endpoint {
+        let mut ep = self.oauth_token.get().cloned().unwrap_or(Endpoint {
+            host: "oauth2.googleapis.com".into(),
+            port: 443,
+            path: "/token".into(),
+            tls: true,
+            api_key: None,
+        });
+        if let Some(p) = path {
+            ep.path = p.to_owned();
+        }
+        ep
+    }
+
+    async fn token_call(&self, form: &str) -> Result<TokenSet, Failure> {
+        match post_form(&self.token_endpoint(None), form, 64 * 1024).await {
+            Err(_) => Err(Failure::Unavailable),
+            Ok((200, body, _)) => oauth::parse_token_response(&body).ok_or(Failure::Other),
+            Ok((status, body, retry)) => Err(oauth::classify_failure(status, &body, retry)),
+        }
+    }
+
+    async fn client_of(&self, principal: &str) -> Result<oauth::DesktopClient, Status> {
+        let json = self
+            .store
+            .connector_client(PROVIDER, principal)
+            .await
+            .map_err(|e| unavailable(&e))?
+            .ok_or_else(|| Status::failed_precondition("no client configuration imported"))?;
+        oauth::parse_desktop_client(&json).map_err(|_| {
+            Status::failed_precondition("stored client configuration is invalid; import it again")
+        })
+    }
+
+    async fn apply(&self, principal: &str, ev: Event, detail: &str) -> Result<AccountRow, Status> {
+        self.store
+            .connector_apply(PROVIDER, principal, ev, detail, self.clock.now())
+            .await
+            .map_err(|e| match e {
+                jarvis_store::StoreError::Corrupt("transition not allowed") => {
+                    Status::failed_precondition("not allowed in the connector's current state")
+                }
+                jarvis_store::StoreError::Corrupt("connector is not configured") => {
+                    Status::failed_precondition("connector is not configured")
+                }
+                other => unavailable(&other),
+            })
+    }
+
+    /// Finishes an authorization: exchange the code (PKCE verifier + loopback redirect), reconcile
+    /// the granted scopes, seal the tokens and move the connector to CONNECTED.
+    async fn finish_auth(self: &Arc<Self>, principal: &str, p: &Pending, code: &str) {
+        let client = match self.client_of(principal).await {
+            Ok(c) => c,
+            Err(_) => {
+                let _ = self
+                    .apply(
+                        principal,
+                        Event::AuthAbandoned,
+                        "client configuration missing",
+                    )
+                    .await;
+                return;
+            }
+        };
+        let form = oauth::form(&[
+            ("grant_type", "authorization_code"),
+            ("code", code),
+            ("client_id", &client.client_id),
+            ("client_secret", &client.client_secret),
+            ("redirect_uri", &p.redirect_uri),
+            ("code_verifier", &p.verifier),
+        ]);
+        match self.token_call(&form).await {
+            Ok(t) => {
+                let r = oauth::reconcile(&GOOGLE, &p.scopes, &t.scope);
+                let Some(refresh) = t.refresh_token.clone() else {
+                    let _ = self
+                        .apply(
+                            principal,
+                            Event::AuthAbandoned,
+                            "the provider returned no refresh token",
+                        )
+                        .await;
+                    return;
+                };
+                let expires = self.clock.now() + time::Duration::seconds(t.expires_in);
+                let sealed = serde_json::json!({"access_token": t.access_token, "refresh_token": refresh, "expires_at": expires.unix_timestamp()}).to_string();
+                let saved = self
+                    .store
+                    .connector_save_tokens(
+                        PROVIDER,
+                        principal,
+                        &sealed,
+                        &r.granted.join(" "),
+                        expires,
+                        self.clock.now(),
+                    )
+                    .await;
+                if saved.is_err() {
+                    let _ = self
+                        .apply(
+                            principal,
+                            Event::AuthAbandoned,
+                            "tokens could not be stored",
+                        )
+                        .await;
+                    return;
+                }
+                let detail = if r.partial {
+                    format!("partial grant, missing {} scope(s)", r.missing.len())
+                } else {
+                    String::new()
+                };
+                let _ = self.apply(principal, Event::AuthSucceeded, &detail).await;
+                self.inc("connectors.authorized");
+            }
+            Err(f) => {
+                let _ = self
+                    .apply(principal, Event::AuthAbandoned, describe(f))
+                    .await;
+            }
+        }
+    }
+
+    /// Serves the loopback redirect: forged or stray requests are answered and ignored, a denial or an
+    /// expiry ends the attempt, a valid callback completes it. Gives up after five minutes.
+    async fn serve_redirect(self: Arc<Self>, principal: String, listener: tokio::net::TcpListener) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(300);
+        loop {
+            let Ok(Ok((mut sock, _))) = tokio::time::timeout_at(deadline, listener.accept()).await
+            else {
+                let _ = self
+                    .apply(&principal, Event::AuthAbandoned, "authorization timed out")
+                    .await;
+                return;
+            };
+            let mut buf = vec![0u8; 8192];
+            let n = match tokio::time::timeout(Duration::from_secs(5), sock.read(&mut buf)).await {
+                Ok(Ok(n)) => n,
+                _ => continue,
+            };
+            let head = String::from_utf8_lossy(&buf[..n]).into_owned();
+            let target = head
+                .lines()
+                .next()
+                .and_then(|l| l.strip_prefix("GET "))
+                .and_then(|l| l.split(' ').next())
+                .unwrap_or("");
+            let Some(query) = target.strip_prefix("/cb?") else {
+                let _ = sock
+                    .write_all(
+                        b"HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+                    )
+                    .await;
+                continue;
+            };
+            let cb = oauth::parse_callback(query);
+            let now = self.clock.now().unix_timestamp();
+            let outcome = self
+                .oauth_pending
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .complete(&cb, now);
+            let (msg, done) = match &outcome {
+                Ok(_) => (
+                    "JARVIS: autorizzazione ricevuta. Puoi chiudere questa scheda.",
+                    true,
+                ),
+                Err(CallbackError::Denied) => (
+                    "JARVIS: consenso negato. Puoi chiudere questa scheda.",
+                    true,
+                ),
+                Err(CallbackError::Expired) => {
+                    ("JARVIS: autorizzazione scaduta. Riprova dall'app.", true)
+                }
+                Err(_) => ("JARVIS: richiesta non valida.", false),
+            };
+            let body =
+                format!("<!doctype html><meta charset=utf-8><title>JARVIS</title><p>{msg}</p>");
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            match outcome {
+                Ok((p, code)) => {
+                    self.finish_auth(&principal, &p, &code).await;
+                    return;
+                }
+                Err(CallbackError::Denied) => {
+                    let _ = self
+                        .apply(&principal, Event::AuthAbandoned, "consent denied")
+                        .await;
+                    return;
+                }
+                Err(CallbackError::Expired) => {
+                    let _ = self
+                        .apply(&principal, Event::AuthAbandoned, "authorization expired")
+                        .await;
+                    return;
+                }
+                Err(e) => {
+                    warn!(reason = %e, "ignored an invalid OAuth callback");
+                    if !done {
+                        continue;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Refreshes the access token. Success keeps or restores CONNECTED; each failure moves the
+    /// connector to the state it deserves and no tool is offered afterwards.
+    async fn refresh(&self, principal: &str) -> Result<AccountRow, Status> {
+        let acct = self
+            .store
+            .connector_account(PROVIDER, principal)
+            .await
+            .map_err(|e| unavailable(&e))?;
+        let acct = acct
+            .filter(|a| matches!(a.state, ConnState::Connected | ConnState::Degraded))
+            .ok_or_else(|| Status::failed_precondition("the connector is not connected"))?;
+        let client = self.client_of(principal).await?;
+        let tokens = self
+            .store
+            .connector_tokens(PROVIDER, principal)
+            .await
+            .map_err(|e| unavailable(&e))?
+            .ok_or_else(|| Status::failed_precondition("no tokens stored"))?;
+        let v: serde_json::Value = serde_json::from_str(&tokens)
+            .map_err(|_| Status::data_loss("stored tokens are unreadable"))?;
+        let refresh = v
+            .get("refresh_token")
+            .and_then(|t| t.as_str())
+            .ok_or_else(|| Status::data_loss("stored tokens are unreadable"))?
+            .to_owned();
+        let form = oauth::form(&[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", &refresh),
+            ("client_id", &client.client_id),
+            ("client_secret", &client.client_secret),
+        ]);
+        match self.token_call(&form).await {
+            Ok(t) => {
+                let expires = self.clock.now() + time::Duration::seconds(t.expires_in);
+                let granted = if t.scope.is_empty() {
+                    acct.granted_scopes.clone()
+                } else {
+                    oauth::reconcile(&GOOGLE, &[], &t.scope).granted.join(" ")
+                };
+                let sealed = serde_json::json!({"access_token": t.access_token, "refresh_token": t.refresh_token.unwrap_or(refresh), "expires_at": expires.unix_timestamp()}).to_string();
+                self.store
+                    .connector_save_tokens(
+                        PROVIDER,
+                        principal,
+                        &sealed,
+                        &granted,
+                        expires,
+                        self.clock.now(),
+                    )
+                    .await
+                    .map_err(|e| unavailable(&e))?;
+                if acct.state == ConnState::Degraded {
+                    return self.apply(principal, Event::Recovered, "").await;
+                }
+                Ok(self
+                    .store
+                    .connector_account(PROVIDER, principal)
+                    .await
+                    .map_err(|e| unavailable(&e))?
+                    .unwrap_or(acct))
+            }
+            Err(f) => {
+                self.inc("connectors.failures");
+                self.apply(principal, Event::Failed(f), describe(f)).await
+            }
+        }
+    }
+}
+
+#[tonic::async_trait]
+impl ConnectorService for Svc {
+    async fn import_client(
+        &self,
+        req: Request<ImportClientRequest>,
+    ) -> Result<Response<ConnectorStatus>, Status> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "connector.import")
+            .await?;
+        let r = req.into_inner();
+        provider(&r.provider)?;
+        // The refusal reason is generic: the file is never echoed back or logged.
+        let c = oauth::parse_desktop_client(&r.client_json)
+            .map_err(|e| Status::invalid_argument(e.to_string()))?;
+        let normalized = serde_json::json!({"installed": {
+            "client_id": c.client_id, "client_secret": c.client_secret, "project_id": c.project_id,
+            "auth_uri": oauth::GOOGLE_AUTH_URI, "token_uri": oauth::GOOGLE_TOKEN_URI, "redirect_uris": ["http://localhost"]
+        }}).to_string();
+        let a = self
+            .0
+            .store
+            .connector_set_client(PROVIDER, &principal, &normalized, self.0.clock.now())
+            .await
+            .map_err(|e| match e {
+                jarvis_store::StoreError::Corrupt("client import not allowed in this state") => {
+                    Status::failed_precondition("disconnect before importing a new client")
+                }
+                other => unavailable(&other),
+            })?;
+        self.0.inc("connectors.client_imported");
+        Ok(Response::new(status_of(Some(&a))))
+    }
+
+    async fn begin_auth(
+        &self,
+        req: Request<BeginAuthRequest>,
+    ) -> Result<Response<BeginAuthResponse>, Status> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "connector.auth")
+            .await?;
+        let r = req.into_inner();
+        provider(&r.provider)?;
+        let d = &self.0;
+        let client = d.client_of(&principal).await?;
+        let mut scopes: Vec<String> = vec!["openid".into()];
+        if r.operations.is_empty() {
+            scopes = GOOGLE.scopes.iter().map(|s| (*s).to_owned()).collect();
+        } else {
+            for op in &r.operations {
+                let o = GOOGLE
+                    .operations
+                    .iter()
+                    .find(|o| o.name == op)
+                    .ok_or_else(|| Status::invalid_argument("unknown operation"))?;
+                if !scopes.iter().any(|s| s == o.scope) {
+                    scopes.push(o.scope.to_owned());
+                }
+            }
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .map_err(|_| Status::unavailable("no loopback port available"))?;
+        let port = listener
+            .local_addr()
+            .map_err(|_| Status::internal("loopback address"))?
+            .port();
+        let redirect = format!("http://127.0.0.1:{port}/cb");
+        let pkce = oauth::Pkce::from_random(&random::<32>()?);
+        let state = oauth::b64url(&random::<24>()?);
+        d.apply(&principal, Event::BeginAuth, "waiting for the browser")
+            .await?;
+        d.store
+            .connector_set_requested(PROVIDER, &principal, &scopes.join(" "), d.clock.now())
+            .await
+            .map_err(|e| unavailable(&e))?;
+        let now = d.clock.now().unix_timestamp();
+        d.oauth_pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .start(
+                state.clone(),
+                Pending {
+                    verifier: pkce.verifier.clone(),
+                    redirect_uri: redirect.clone(),
+                    scopes: scopes.clone(),
+                    started: now,
+                },
+                now,
+            );
+        let url = oauth::authorization_url(&client, &scopes, &state, &pkce.challenge, &redirect);
+        tokio::spawn(Arc::clone(d).serve_redirect(principal, listener));
+        Ok(Response::new(BeginAuthResponse {
+            authorization_url: url,
+            expires_at: now + 300,
+        }))
+    }
+
+    async fn status(
+        &self,
+        req: Request<ConnectorStatusRequest>,
+    ) -> Result<Response<ConnectorStatusResponse>, Status> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "connector.read")
+            .await?;
+        let a = self
+            .0
+            .store
+            .connector_account(PROVIDER, &principal)
+            .await
+            .map_err(|e| unavailable(&e))?;
+        Ok(Response::new(ConnectorStatusResponse {
+            connectors: vec![status_of(a.as_ref())],
+        }))
+    }
+
+    async fn refresh(
+        &self,
+        req: Request<RefreshRequest>,
+    ) -> Result<Response<ConnectorStatus>, Status> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "connector.auth")
+            .await?;
+        provider(&req.get_ref().provider)?;
+        let a = self.0.refresh(&principal).await?;
+        Ok(Response::new(status_of(Some(&a))))
+    }
+
+    async fn check_call(
+        &self,
+        req: Request<CheckCallRequest>,
+    ) -> Result<Response<CheckCallResponse>, Status> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "connector.read")
+            .await?;
+        let r = req.into_inner();
+        provider(&r.provider)?;
+        let a = self
+            .0
+            .store
+            .connector_account(PROVIDER, &principal)
+            .await
+            .map_err(|e| unavailable(&e))?;
+        let deny = |reason: String| {
+            Ok(Response::new(CheckCallResponse {
+                allowed: false,
+                reason,
+            }))
+        };
+        let Some(a) = a else {
+            return deny("connector is UNCONFIGURED".into());
+        };
+        if !a.state.dispatchable() {
+            return deny(format!("connector is {}", a.state.as_str()));
+        }
+        let granted: Vec<String> = a
+            .granted_scopes
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        match GOOGLE.check_call(&r.operation, &r.host, &r.path, &granted) {
+            Ok(_) => Ok(Response::new(CheckCallResponse {
+                allowed: true,
+                reason: String::new(),
+            })),
+            Err(b) => deny(b.to_string()),
+        }
+    }
+
+    async fn disconnect(
+        &self,
+        req: Request<DisconnectRequest>,
+    ) -> Result<Response<ConnectorStatus>, Status> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "connector.disconnect")
+            .await?;
+        let r = req.into_inner();
+        provider(&r.provider)?;
+        let d = &self.0;
+        // Best-effort revocation at the provider; the owner is told when it could not be done.
+        let mut note = String::new();
+        if let Ok(Some(tokens)) = d.store.connector_tokens(PROVIDER, &principal).await
+            && let Some(rt) = serde_json::from_str::<serde_json::Value>(&tokens)
+                .ok()
+                .and_then(|v| {
+                    v.get("refresh_token")
+                        .and_then(|t| t.as_str().map(str::to_owned))
+                })
+        {
+            let ep = d.token_endpoint(Some("/revoke"));
+            note = match post_form(&ep, &oauth::form(&[("token", &rt)]), 16 * 1024).await {
+                Ok((200, _, _)) => "revoked at the provider".into(),
+                _ => "could not revoke at the provider: remove access at myaccount.google.com/permissions".into(),
+            };
+        }
+        let a = d.apply(&principal, Event::OwnerDisconnect, &note).await?;
+        let a = if r.forget_client {
+            d.store
+                .connector_forget_client(PROVIDER, &principal, d.clock.now())
+                .await
+                .map_err(|e| unavailable(&e))?;
+            d.store
+                .connector_account(PROVIDER, &principal)
+                .await
+                .map_err(|e| unavailable(&e))?
+                .unwrap_or(a)
+        } else {
+            a
+        };
+        Ok(Response::new(status_of(Some(&a))))
+    }
+}

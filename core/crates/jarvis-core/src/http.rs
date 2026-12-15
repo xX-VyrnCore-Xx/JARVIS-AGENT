@@ -123,9 +123,46 @@ pub struct Response {
 
 /// POSTs `json` and returns as soon as the head has arrived.
 pub async fn post_json(ep: &Endpoint, json: &str) -> Result<Response, HttpError> {
+    post(ep, "application/json", "text/event-stream", json).await
+}
+
+/// POSTs a form (`application/x-www-form-urlencoded`) and reads the whole body, at most `limit`
+/// bytes. Returns status, body text and the `Retry-After` hint. Used for OAuth token calls.
+pub async fn post_form(
+    ep: &Endpoint,
+    form: &str,
+    limit: usize,
+) -> Result<(u16, String, Option<u64>), HttpError> {
+    let mut r = post(
+        ep,
+        "application/x-www-form-urlencoded",
+        "application/json",
+        form,
+    )
+    .await?;
+    let mut body = Vec::new();
+    while let Some(chunk) = r.next_chunk().await? {
+        body.extend_from_slice(&chunk);
+        if body.len() > limit {
+            return Err(HttpError::Protocol);
+        }
+    }
+    Ok((
+        r.head.status,
+        String::from_utf8_lossy(&body).into_owned(),
+        r.head.retry_after_ms,
+    ))
+}
+
+async fn post(
+    ep: &Endpoint,
+    content_type: &str,
+    accept: &str,
+    json: &str,
+) -> Result<Response, HttpError> {
     let mut io = connect(ep).await?;
     let mut req = format!(
-        "POST {} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nConnection: close\r\nContent-Length: {}\r\n",
+        "POST {} HTTP/1.1\r\nHost: {}\r\nContent-Type: {content_type}\r\nAccept: {accept}\r\nConnection: close\r\nContent-Length: {}\r\n",
         ep.path,
         ep.host,
         json.len()

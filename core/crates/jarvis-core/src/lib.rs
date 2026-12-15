@@ -6,6 +6,7 @@
 
 pub mod backup;
 pub mod cognition;
+mod connector_svc;
 mod conversation;
 mod daemon;
 pub mod egress;

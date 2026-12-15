@@ -3882,3 +3882,778 @@ extension Jarvis_V1_MemoryService.ClientProtocol {
         )
     }
 }
+
+// MARK: - jarvis.v1.ConnectorService
+
+/// Namespace containing generated types for the "jarvis.v1.ConnectorService" service.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+public enum Jarvis_V1_ConnectorService: Sendable {
+    /// Service descriptor for the "jarvis.v1.ConnectorService" service.
+    public static let descriptor = GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ConnectorService")
+    /// Namespace for method metadata.
+    public enum Method: Sendable {
+        /// Namespace for "ImportClient" metadata.
+        public enum ImportClient: Sendable {
+            /// Request type for "ImportClient".
+            public typealias Input = Jarvis_V1_ImportClientRequest
+            /// Response type for "ImportClient".
+            public typealias Output = Jarvis_V1_ConnectorStatus
+            /// Descriptor for "ImportClient".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ConnectorService"),
+                method: "ImportClient",
+                type: .unary
+            )
+        }
+        /// Namespace for "BeginAuth" metadata.
+        public enum BeginAuth: Sendable {
+            /// Request type for "BeginAuth".
+            public typealias Input = Jarvis_V1_BeginAuthRequest
+            /// Response type for "BeginAuth".
+            public typealias Output = Jarvis_V1_BeginAuthResponse
+            /// Descriptor for "BeginAuth".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ConnectorService"),
+                method: "BeginAuth",
+                type: .unary
+            )
+        }
+        /// Namespace for "Status" metadata.
+        public enum Status: Sendable {
+            /// Request type for "Status".
+            public typealias Input = Jarvis_V1_ConnectorStatusRequest
+            /// Response type for "Status".
+            public typealias Output = Jarvis_V1_ConnectorStatusResponse
+            /// Descriptor for "Status".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ConnectorService"),
+                method: "Status",
+                type: .unary
+            )
+        }
+        /// Namespace for "Refresh" metadata.
+        public enum Refresh: Sendable {
+            /// Request type for "Refresh".
+            public typealias Input = Jarvis_V1_RefreshRequest
+            /// Response type for "Refresh".
+            public typealias Output = Jarvis_V1_ConnectorStatus
+            /// Descriptor for "Refresh".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ConnectorService"),
+                method: "Refresh",
+                type: .unary
+            )
+        }
+        /// Namespace for "CheckCall" metadata.
+        public enum CheckCall: Sendable {
+            /// Request type for "CheckCall".
+            public typealias Input = Jarvis_V1_CheckCallRequest
+            /// Response type for "CheckCall".
+            public typealias Output = Jarvis_V1_CheckCallResponse
+            /// Descriptor for "CheckCall".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ConnectorService"),
+                method: "CheckCall",
+                type: .unary
+            )
+        }
+        /// Namespace for "Disconnect" metadata.
+        public enum Disconnect: Sendable {
+            /// Request type for "Disconnect".
+            public typealias Input = Jarvis_V1_DisconnectRequest
+            /// Response type for "Disconnect".
+            public typealias Output = Jarvis_V1_ConnectorStatus
+            /// Descriptor for "Disconnect".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ConnectorService"),
+                method: "Disconnect",
+                type: .unary
+            )
+        }
+        /// Descriptors for all methods in the "jarvis.v1.ConnectorService" service.
+        public static let descriptors: [GRPCCore.MethodDescriptor] = [
+            ImportClient.descriptor,
+            BeginAuth.descriptor,
+            Status.descriptor,
+            Refresh.descriptor,
+            CheckCall.descriptor,
+            Disconnect.descriptor
+        ]
+    }
+}
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension GRPCCore.ServiceDescriptor {
+    /// Service descriptor for the "jarvis.v1.ConnectorService" service.
+    public static let jarvis_v1_ConnectorService = GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ConnectorService")
+}
+
+// MARK: jarvis.v1.ConnectorService (client)
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_ConnectorService {
+    /// Generated client protocol for the "jarvis.v1.ConnectorService" service.
+    ///
+    /// You don't need to implement this protocol directly, use the generated
+    /// implementation, ``Client``.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > ---- Connectors (M06) ----
+    /// > Official OAuth only: Desktop client JSON import (structural validation, sealed storage), system
+    /// > browser authorization with PKCE S256 and state on a loopback redirect, explicit lifecycle states.
+    /// > The Core never returns a token or a client secret. Policy actions: `connector.import`,
+    /// > `connector.auth`, `connector.read`, `connector.disconnect`.
+    public protocol ClientProtocol: Sendable {
+        /// Call the "ImportClient" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ImportClientRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ImportClientRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ConnectorStatus` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func importClient<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ImportClientRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ImportClientRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ConnectorStatus>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatus>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "BeginAuth" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_BeginAuthRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_BeginAuthRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_BeginAuthResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func beginAuth<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_BeginAuthRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_BeginAuthRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_BeginAuthResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_BeginAuthResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "Status" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ConnectorStatusRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ConnectorStatusRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ConnectorStatusResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func status<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ConnectorStatusRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ConnectorStatusRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ConnectorStatusResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatusResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "Refresh" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_RefreshRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_RefreshRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ConnectorStatus` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func refresh<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_RefreshRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_RefreshRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ConnectorStatus>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatus>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "CheckCall" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_CheckCallRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_CheckCallRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_CheckCallResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func checkCall<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_CheckCallRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_CheckCallRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_CheckCallResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_CheckCallResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "Disconnect" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_DisconnectRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_DisconnectRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ConnectorStatus` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func disconnect<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_DisconnectRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_DisconnectRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ConnectorStatus>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatus>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+    }
+
+    /// Generated client for the "jarvis.v1.ConnectorService" service.
+    ///
+    /// The ``Client`` provides an implementation of ``ClientProtocol`` which wraps
+    /// a `GRPCCore.GRPCCClient`. The underlying `GRPCClient` provides the long-lived
+    /// means of communication with the remote peer.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > ---- Connectors (M06) ----
+    /// > Official OAuth only: Desktop client JSON import (structural validation, sealed storage), system
+    /// > browser authorization with PKCE S256 and state on a loopback redirect, explicit lifecycle states.
+    /// > The Core never returns a token or a client secret. Policy actions: `connector.import`,
+    /// > `connector.auth`, `connector.read`, `connector.disconnect`.
+    public struct Client<Transport>: ClientProtocol where Transport: GRPCCore.ClientTransport {
+        private let client: GRPCCore.GRPCClient<Transport>
+
+        /// Creates a new client wrapping the provided `GRPCCore.GRPCClient`.
+        ///
+        /// - Parameters:
+        ///   - client: A `GRPCCore.GRPCClient` providing a communication channel to the service.
+        public init(wrapping client: GRPCCore.GRPCClient<Transport>) {
+            self.client = client
+        }
+
+        /// Call the "ImportClient" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ImportClientRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ImportClientRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ConnectorStatus` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func importClient<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ImportClientRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ImportClientRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ConnectorStatus>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatus>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_ConnectorService.Method.ImportClient.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "BeginAuth" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_BeginAuthRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_BeginAuthRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_BeginAuthResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func beginAuth<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_BeginAuthRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_BeginAuthRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_BeginAuthResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_BeginAuthResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_ConnectorService.Method.BeginAuth.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "Status" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ConnectorStatusRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ConnectorStatusRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ConnectorStatusResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func status<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ConnectorStatusRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ConnectorStatusRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ConnectorStatusResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatusResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_ConnectorService.Method.Status.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "Refresh" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_RefreshRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_RefreshRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ConnectorStatus` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func refresh<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_RefreshRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_RefreshRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ConnectorStatus>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatus>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_ConnectorService.Method.Refresh.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "CheckCall" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_CheckCallRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_CheckCallRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_CheckCallResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func checkCall<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_CheckCallRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_CheckCallRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_CheckCallResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_CheckCallResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_ConnectorService.Method.CheckCall.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "Disconnect" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_DisconnectRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_DisconnectRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ConnectorStatus` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func disconnect<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_DisconnectRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_DisconnectRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ConnectorStatus>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatus>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_ConnectorService.Method.Disconnect.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+    }
+}
+
+// Helpers providing default arguments to 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_ConnectorService.ClientProtocol {
+    /// Call the "ImportClient" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_ImportClientRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func importClient<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_ImportClientRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatus>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.importClient(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_ImportClientRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ConnectorStatus>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "BeginAuth" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_BeginAuthRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func beginAuth<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_BeginAuthRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_BeginAuthResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.beginAuth(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_BeginAuthRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_BeginAuthResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Status" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_ConnectorStatusRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func status<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_ConnectorStatusRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatusResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.status(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_ConnectorStatusRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ConnectorStatusResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Refresh" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_RefreshRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func refresh<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_RefreshRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatus>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.refresh(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_RefreshRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ConnectorStatus>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "CheckCall" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_CheckCallRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func checkCall<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_CheckCallRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_CheckCallResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.checkCall(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_CheckCallRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_CheckCallResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Disconnect" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_DisconnectRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func disconnect<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_DisconnectRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatus>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.disconnect(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_DisconnectRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ConnectorStatus>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}
+
+// Helpers providing sugared APIs for 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_ConnectorService.ClientProtocol {
+    /// Call the "ImportClient" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func importClient<Result>(
+        _ message: Jarvis_V1_ImportClientRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatus>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_ImportClientRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.importClient(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "BeginAuth" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func beginAuth<Result>(
+        _ message: Jarvis_V1_BeginAuthRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_BeginAuthResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_BeginAuthRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.beginAuth(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Status" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func status<Result>(
+        _ message: Jarvis_V1_ConnectorStatusRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatusResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_ConnectorStatusRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.status(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Refresh" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func refresh<Result>(
+        _ message: Jarvis_V1_RefreshRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatus>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_RefreshRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.refresh(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "CheckCall" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func checkCall<Result>(
+        _ message: Jarvis_V1_CheckCallRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_CheckCallResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_CheckCallRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.checkCall(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Disconnect" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func disconnect<Result>(
+        _ message: Jarvis_V1_DisconnectRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatus>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_DisconnectRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.disconnect(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}

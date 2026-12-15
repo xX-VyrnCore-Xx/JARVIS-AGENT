@@ -24,6 +24,7 @@ struct Args {
     key_file: PathBuf,
     owner_principal: Option<String>,
     workspace: Option<PathBuf>,
+    oauth_token_endpoint: Option<String>,
     nim: Option<Nim>,
     remote: Option<(std::net::SocketAddr, PathBuf)>,
     worker_socket: Option<PathBuf>,
@@ -47,6 +48,7 @@ fn parse() -> Result<Args, String> {
     let mut worker_socket = None;
     let (mut remote_addr, mut identity_dir) = (None, None);
     let mut workspace = None;
+    let mut oauth_token_endpoint = None;
     let (mut owner_principal, mut nim_key, mut nim_model, mut nim_accept) =
         (None, None, None, false);
     let mut it = std::env::args().skip(1);
@@ -67,6 +69,8 @@ fn parse() -> Result<Args, String> {
                 );
             }
             "--workspace-root" => workspace = Some(PathBuf::from(val()?)),
+            // Test seam: a loopback http endpoint standing in for Google's token endpoint.
+            "--oauth-token-endpoint" => oauth_token_endpoint = Some(val()?),
             "--owner-principal" => owner_principal = Some(val()?),
             "--nim-key-file" => nim_key = Some(PathBuf::from(val()?)),
             "--nim-model" => nim_model = Some(val()?),
@@ -98,6 +102,7 @@ fn parse() -> Result<Args, String> {
         key_file: key_file.ok_or("--key-file is required (encryption at rest is mandatory)")?,
         owner_principal,
         workspace,
+        oauth_token_endpoint,
         nim: match (nim_key, nim_model) {
             (Some(key_file), Some(model)) => Some(Nim {
                 key_file,
@@ -405,6 +410,10 @@ async fn main() -> std::process::ExitCode {
                 )
                 .await?;
             tracing::info!(principal = %owner, "owner principal ready (conversation, memory and file-tool actions)");
+        }
+        if let Some(url) = &args.oauth_token_endpoint {
+            daemon.set_oauth_test_endpoint(url)?;
+            tracing::warn!("OAuth token endpoint overridden with a loopback test endpoint");
         }
         if let Some(ws) = &args.workspace {
             daemon.set_workspace(ws)?;

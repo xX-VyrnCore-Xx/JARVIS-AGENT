@@ -37,7 +37,7 @@ Define initial real integrations and permission boundaries.
 
 **Acceptance (AT-CONN-002):** Sensitive canary blocked by egress policy.
 
-**Target:** M06 · **Evidence status:** NOT_RUN
+**Target:** M06 · **Evidence status:** PASS
 
 ### REQ-CONN-003 — Error
 
