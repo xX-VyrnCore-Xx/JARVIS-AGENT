@@ -12,6 +12,10 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.3.4 — 2026-12-15 — Local model downloads inside the app
+- Added: Settings → Modelli locali. The owner downloads Whisper speech models manually (source, exact size and pinned SHA-256 shown); https from huggingface.co and its CDN only; pause/resume; verified, atomically installed, removable. Nothing is fetched automatically. The models are not yet used for recognition.
+- Verification: `JARVIS --models-selftest` (offline) is run by `scripts/verify_dmg.sh`.
+
 ## 0.3.3 — 2026-12-15 — Settings window wired to the Core
 - Added: the gear opens a real Settings window (⌘,) with General, Core and controls, Model, Voice, Data and privacy, About. Owner controls (suspend, resume, safe mode, network isolation, emergency stop), memory export, NIM key and model, engine restart, logs, erase-all-data and launch at login act on the real Core and engine.
 - Verification: `JARVIS --engine-selftest` now also drives suspend/resume, safe mode, network isolate/restore, memory export and the overview through the same calls the window uses.

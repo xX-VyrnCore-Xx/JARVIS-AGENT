@@ -24,6 +24,7 @@ if command -v gitleaks >/dev/null; then
   gitleaks dir --no-banner --redact "$app" >/dev/null 2>&1 && echo "ok: gitleaks found no secrets in the app bundle" || { echo "FAIL: gitleaks reported findings in the app bundle"; exit 1; }
 else echo "WARN: gitleaks not installed, artifact scan skipped"; fi
 out=$(env -i HOME="$HOME" "$app/Contents/MacOS/JARVIS" --mic-selftest 2>&1) && echo "ok: audio tap runs off the main actor ($out)" || { echo "FAIL: audio tap self-test: $out"; exit 1; }
+out=$(env -i HOME="$HOME" "$app/Contents/MacOS/JARVIS" --models-selftest 2>&1) && echo "ok: model download policy and verification ($(echo "$out" | grep -c "selftest: ok") checks)" || { echo "FAIL: models self-test: $out"; exit 1; }
 for pass in "fresh install" "restart on existing data"; do
   out=$(env -i HOME="$HOME" JARVIS_HOME="$t/h" "$app/Contents/MacOS/JARVIS" --engine-selftest 2>&1)
   echo "$out" | grep -q "core socket answers = true" && echo "$out" | tail -1 | grep -q "answers = false" && echo "ok: engine $pass" || { echo "FAIL: engine $pass"; echo "$out"; exit 1; }

@@ -408,3 +408,8 @@ Domain rules in `jarvis_domain::extension`, lifecycle in `jarvis-store/src/exten
 | test_id | requirement | command | status | limitations |
 |---|---|---|---|---|
 | AT-TEC-003 | REQ-TEC-003 | `just probe` writes `docs/evidence/toolchain-matrix.json` (schema `jarvis.toolchain-matrix/2`): host OS and arch, tool versions, Xcode 27.3, macOS SDK 27.3, Swift 6.4.4, GPU backend Metal (Apple M5, Metal 4) as the OS reports it, and provider compatibility declared or not probed; `just ci` regenerates it; exit 0 | PASS | one host only: exact minimum versions are not established (the requirement says so); Windows toolchain and CUDA are not probeable here; provider compatibility is declared, not verified by live calls |
+
+## Release 0.3.4 — in-app local model downloads (macOS arm64 only)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| (feature) model manager | n/a (enables REQ-VOC-002, REQ-RET-001) | `JARVIS --models-selftest` (offline, 13 checks): catalog entries https, allow-listed, hash pinned; plain http, look-alike and foreign hosts refused; CDN accepted; SHA-256 against the standard test vector; matching file installed atomically; wrong hash and wrong size refused and discarded; run by `scripts/verify_dmg.sh` (VERIFIED) | PASS (scripted) | no real download was performed (none was approved to be run by the assistant): live transfer, pause/resume and disk-space checks are untested; the models are not yet used for recognition; hashes and sizes come from the publisher's Git LFS pointers |

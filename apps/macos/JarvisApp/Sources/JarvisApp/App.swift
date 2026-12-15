@@ -117,6 +117,7 @@ struct JarvisApp: App {
             fflush(stdout)
             exit(code)
         }
+        if CommandLine.arguments.contains("--models-selftest") { exit(ModelSelfTest.run()) }
         if CommandLine.arguments.contains("--mic-selftest") { exit(MicSelfTest.run()) }
         // `JARVIS --render-setup <dir>`: renders each wizard step offscreen to PNG files (no screen capture).
         if let i = CommandLine.arguments.firstIndex(of: "--render-setup"), i + 1 < CommandLine.arguments.count {
@@ -142,7 +143,7 @@ struct JarvisApp: App {
             MainActor.assumeIsolated {
                 OffscreenRender.active = true
                 let m = SetupModel(), d = DashboardViewModel(socketPath: "/nonexistent")
-                for p in ["general", "core", "model", "voice", "data", "about"] {
+                for p in ["general", "core", "model", "voice", "models", "data", "about"] {
                     let r = ImageRenderer(content: SettingsView(setup: m, model: d, initialPane: p))
                     r.scale = 1
                     if let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),

@@ -244,6 +244,10 @@ The gear opens a Settings window wired to the Core and the local engine. Control
 
 The toolchain probe now records SDK, GPU backend and provider compatibility next to tool versions. Single-host: minimums remain unestablished.
 
+## Release v0.3.4 — local model downloads
+
+Settings → Modelli locali lets the owner download Whisper models manually, with pinned size and SHA-256. Offline self-test passes; no live download was run and recognition is not wired yet.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

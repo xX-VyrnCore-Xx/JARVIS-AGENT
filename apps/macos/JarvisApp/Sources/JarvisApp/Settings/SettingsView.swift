@@ -15,7 +15,7 @@ struct Scroller<Content: View>: View {
 }
 
 private enum Pane: String, CaseIterable, Identifiable {
-    case general, core, model, voice, data, about
+    case general, core, model, voice, models, data, about
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -23,6 +23,7 @@ private enum Pane: String, CaseIterable, Identifiable {
         case .core: "Core e controlli"
         case .model: "Modello"
         case .voice: "Voce"
+        case .models: "Modelli locali"
         case .data: "Dati e privacy"
         case .about: "Informazioni"
         }
@@ -33,6 +34,7 @@ private enum Pane: String, CaseIterable, Identifiable {
         case .core: "cpu"
         case .model: "sparkles"
         case .voice: "waveform"
+        case .models: "square.and.arrow.down"
         case .data: "lock.shield"
         case .about: "info.circle"
         }
@@ -45,6 +47,7 @@ struct SettingsView: View {
     @Bindable var setup: SetupModel
     @Bindable var model: DashboardViewModel
     @State private var pane: Pane
+    @State private var models = ModelStore()
 
     init(setup: SetupModel, model: DashboardViewModel, initialPane: String = "general") {
         self.setup = setup; self.model = model
@@ -63,6 +66,7 @@ struct SettingsView: View {
                     case .core: CorePane(setup: setup, model: model)
                     case .model: ModelPane(setup: setup, model: model)
                     case .voice: VoicePane(model: model)
+                    case .models: ModelsPane(store: models)
                     case .data: DataPane(setup: setup, model: model)
                     case .about: AboutPane(model: model)
                     }
@@ -298,6 +302,68 @@ private struct VoicePane: View {
         Card(title: "Risposte vocali", footer: "Sintesi vocale locale di macOS: nessun testo lascia il Mac. Parlare sopra la voce la interrompe e il Core registra quanto è stato ascoltato.") {
             Toggle("Leggi ad alta voce le risposte", isOn: Binding(get: { model.speakReplies }, set: { model.setSpeakReplies($0) }))
             if let n = model.speechNote { Note(text: n) }
+        }
+    }
+}
+
+private struct ModelsPane: View {
+    let store: ModelStore
+
+    var body: some View {
+        Card(title: "Riconoscimento vocale (Whisper)", footer: "Nulla viene scaricato da solo: ogni download parte da un tuo clic, da \(ModelCatalog.sourceLabel). Dimensione e impronta SHA-256 sono fissate in JARVIS: un file diverso viene scartato. I modelli restano sul tuo Mac in \(store.directory.path). Per ora sono solo scaricati: il riconoscimento vocale non è ancora collegato.") {
+            ForEach(ModelCatalog.speech) { spec in
+                ModelRow(store: store, spec: spec)
+                if spec.id != ModelCatalog.speech.last?.id { Divider().overlay(DS.Palette.cyan.opacity(0.1)) }
+            }
+        }
+        Card(title: "Spazio") {
+            Line(label: "Modelli installati", value: ByteCountFormatter.string(fromByteCount: store.installedBytes, countStyle: .file))
+            Button("Mostra nel Finder") {
+                try? FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
+                NSWorkspace.shared.activateFileViewerSelecting([store.directory])
+            }
+        }
+    }
+}
+
+private struct ModelRow: View {
+    let store: ModelStore
+    let spec: ModelSpec
+
+    var body: some View {
+        let st = store.state(spec)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(spec.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(DS.Palette.textPrimary)
+                if spec.recommended { Text("consigliato").font(DS.Typeface.caption).foregroundStyle(DS.Palette.cyan) }
+                Spacer()
+                Text(ByteCountFormatter.string(fromByteCount: spec.bytes, countStyle: .file)).font(DS.Typeface.metric).foregroundStyle(DS.Palette.textSecondary)
+            }
+            Text(spec.note + " · " + spec.file).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+            switch st {
+            case .absent:
+                Button("Scarica") { store.download(spec) }
+            case .downloading(let got, let total):
+                ProgressView(value: Double(got), total: Double(max(total, 1)))
+                HStack {
+                    Text("\(ByteCountFormatter.string(fromByteCount: got, countStyle: .file)) di \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))")
+                        .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+                    Spacer()
+                    Button("Pausa") { store.pause(spec) }
+                    Button("Annulla", role: .destructive) { store.cancel(spec) }
+                }
+            case .verifying:
+                HStack { ProgressView().controlSize(.small); Text("Verifica dell'impronta SHA-256…").font(DS.Typeface.caption) }
+            case .installed:
+                HStack {
+                    Label("Installato e verificato", systemImage: "checkmark.seal").font(DS.Typeface.caption).foregroundStyle(DS.Palette.cyan)
+                    Spacer()
+                    Button("Rimuovi", role: .destructive) { store.remove(spec) }
+                }
+            case .failed(let why):
+                Note(text: why)
+                Button("Riprova") { store.download(spec) }
+            }
         }
     }
 }
