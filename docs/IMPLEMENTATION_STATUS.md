@@ -105,6 +105,13 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 * `raise_alert` deduplicates by key under an advisory lock, with cooldown/renotify; a critical alert opens an incident in a queue with a timeline, deterministically and without any model. `Daemon::contain_incident` suspends dispatch, isolates egress and revokes named principals; `close_incident` needs root cause, residual risk, remediation evidence and an active owner-device sign-off.
 * REQ-OBS-001..004, REQ-INC-001/002/004 PASS (24 of 54 M01 requirements PASS). REQ-INC-003 stays NOT_RUN (no artifact verification drill).
 
+## M01 slice 15 — backups, restore drill, tombstones (on `main`)
+
+* `jarvis-crypto::{seal_stream, open_stream}`: chunked XChaCha20-Poly1305 with per-chunk index/final context (reorder, drop, duplicate, append and truncation are detected).
+* `jarvis_core::backup`: `pg_dump` piped through the stream cipher into a 0600 file with a sealed tombstone sidecar; restore creates a NEW database, loads through `psql --single-transaction`, then checks migration checksums, re-applies tombstones and verifies the audit chain; any failure drops the new database. CLI: `jarvis-core backup|restore`.
+* Migration 0012 `core.tombstone`; `Store::delete_run` (finished runs only), `tombstones`, `apply_tombstones`, `export_principal_data`.
+* REQ-PRV-004 and REQ-DAT-005 PASS (26 of 54 M01 requirements PASS). REQ-ARC-003 stays NOT_RUN (goals/memory do not exist yet), REQ-PRV-005 stays NOT_RUN.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

@@ -15,6 +15,7 @@ mod runs;
 mod security;
 mod snapshot;
 mod stream;
+mod tombstone;
 
 pub use alerts::{AlertKind, AlertOutcome, Closure, Incident, Severity};
 pub use audit::{Anchor, AuditEvent, AuditReport};
@@ -28,6 +29,7 @@ pub use runs::{
 pub use security::PrincipalKind;
 pub use snapshot::{SnapRun, SnapTask, Snapshot};
 pub use stream::{StreamBounds, StreamEvent};
+pub use tombstone::Tombstone;
 
 use deadpool_postgres::{Manager, ManagerConfig, Pool, RecyclingMethod};
 use jarvis_domain::DomainError;

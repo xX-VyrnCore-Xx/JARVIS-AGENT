@@ -11,8 +11,10 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod keyring;
+mod stream;
 
 pub use keyring::{CryptoError, Keyring};
+pub use stream::{CHUNK, open_stream, seal_stream};
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};

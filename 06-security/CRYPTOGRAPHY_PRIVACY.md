@@ -49,7 +49,7 @@ Protect data, secrets, backups and egress using established cryptography.
 
 **Acceptance (AT-PRV-004):** Recovery works without plaintext backup artifacts.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-PRV-005 — Privacy
 

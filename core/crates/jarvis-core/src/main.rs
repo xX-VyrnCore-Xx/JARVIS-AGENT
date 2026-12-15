@@ -95,6 +95,95 @@ fn init_keys(path: &std::path::Path) -> std::process::ExitCode {
     }
 }
 
+/// `backup <out>` / `restore <in> --target-db <name> [--tombstones <newer backup>]`; flags:
+/// `--backup-keys <keyring> --pg-bin <dir> --pg-socket-dir <dir> [--pg-user u] [--pg-db db]`.
+async fn backup_cli(argv: &[String]) -> std::process::ExitCode {
+    use jarvis_core::backup::{PgTools, create_backup, read_tombstones, restore_backup};
+    let usage = || {
+        eprintln!(
+            "usage: jarvis-core backup <out> | restore <in> --target-db <name> [--tombstones <newer backup>]  --backup-keys <keyring> --pg-bin <dir> --pg-socket-dir <dir> [--pg-user u] [--pg-db db]"
+        );
+        std::process::ExitCode::from(2)
+    };
+    let Some(file) = argv.get(1).map(PathBuf::from) else {
+        return usage();
+    };
+    let (mut keys, mut bin, mut dir, mut user, mut db, mut target, mut newer) = (
+        None,
+        None,
+        None,
+        "jarvis".to_owned(),
+        "postgres".to_owned(),
+        None,
+        None,
+    );
+    let mut it = argv.iter().skip(2);
+    while let Some(k) = it.next() {
+        let Some(v) = it.next() else { return usage() };
+        match k.as_str() {
+            "--backup-keys" => keys = Some(PathBuf::from(v)),
+            "--pg-bin" => bin = Some(PathBuf::from(v)),
+            "--pg-socket-dir" => dir = Some(PathBuf::from(v)),
+            "--pg-user" => user.clone_from(v),
+            "--pg-db" => db.clone_from(v),
+            "--target-db" => target = Some(v.clone()),
+            "--tombstones" => newer = Some(PathBuf::from(v)),
+            _ => return usage(),
+        }
+    }
+    let (Some(keys), Some(bin), Some(dir)) = (keys, bin, dir) else {
+        return usage();
+    };
+    let mut cfg = tokio_postgres::Config::new();
+    cfg.host_path(&dir).user(&user).dbname(&db);
+    let tools = PgTools {
+        bin,
+        config: cfg.clone(),
+    };
+    let run = async {
+        let cipher = Arc::new(jarvis_crypto::Cipher::new(jarvis_crypto::Keyring::load(
+            &keys,
+        )?));
+        if argv[0] == "backup" {
+            let store = Store::connect(&cfg, 2)?;
+            let info = create_backup(&tools, &db, &cipher, &store, &file).await?;
+            println!(
+                "backup written: {} plaintext bytes, {} tombstones",
+                info.plaintext_bytes, info.tombstones
+            );
+        } else {
+            let Some(target) = target else {
+                return Err("--target-db is required".into());
+            };
+            let extra = match newer {
+                Some(p) => read_tombstones(&cipher, &p)?,
+                None => Vec::new(),
+            };
+            let r = restore_backup(
+                &tools,
+                &cipher,
+                &file,
+                &target,
+                &extra,
+                time::OffsetDateTime::now_utc(),
+            )
+            .await?;
+            println!(
+                "restored into {target}: {} audit records verified, {} records purged by tombstones",
+                r.audit_records, r.purged
+            );
+        }
+        Ok::<(), Box<dyn std::error::Error>>(())
+    };
+    match run.await {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
     let argv: Vec<String> = std::env::args().skip(1).collect();
@@ -120,6 +209,9 @@ async fn main() -> std::process::ExitCode {
                 std::process::ExitCode::FAILURE
             }
         };
+    }
+    if matches!(argv.first().map(String::as_str), Some("backup" | "restore")) {
+        return backup_cli(&argv).await;
     }
     if argv.first().map(String::as_str) == Some("init-keys") {
         return match argv.get(1) {

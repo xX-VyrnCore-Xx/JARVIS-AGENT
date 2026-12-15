@@ -104,3 +104,10 @@ Raw output of the local gate: `m00-just-ci.log` (exit status 0 on the last line)
 | AT-INC-001 | REQ-INC-001 | `alerts a_critical_alert_opens_an_incident_deterministically...` | PASS | severity is supplied by the detector; no automatic detectors beyond callers yet; no model is involved anywhere in this path |
 | AT-INC-002 | REQ-INC-002 | `jarvis-worker metrics_expose_real_gauges_and_containment...` (suspend + isolate + revoke; BeginEffect and claims refused; audit chain verifies) | PASS | connector isolation/worker quarantine are expressed as principal revocation; no connectors exist yet |
 | AT-INC-004 | REQ-INC-004 | `alerts ...closure_needs_evidence_and_signoff` | PASS | sign-off is an owner-device principal, not a hardware-backed approval |
+
+## M01 slice 15 — encrypted backups, verified restore, deletion tombstones (real PostgreSQL 17.12, macOS arm64 only)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-PRV-004 | REQ-PRV-004 | `cargo test -p jarvis-core --test backup` (no SQL/table/canary text in the file, 0600, no partial/plaintext leftovers; restore from the separate backup keyring only; tamper, truncation and wrong key rejected with no database left; rotation keeps old backups restorable until the old key is retired) | PASS | key files are 0600 files, not Keychain/DPAPI; backup size bounded by a single-process pipe; no scheduled/off-site rotation of backups |
+| AT-DAT-005 | REQ-DAT-005 | same file, `restoring_an_old_backup_reapplies_deletions...` (old backup restored with the newest tombstone ledger purges the deleted run; migrations checksum-verified and audit chain verified on the restored DB) | PASS | tombstones cover runs only; a restore without the newer ledger still resurrects deleted records (shown by the test, mitigated by carrying the ledger in every backup sidecar) |
+| AT-PRV-005 (observed) | REQ-PRV-005 | `backup export_and_deletion_controls...` | NOT_RUN as requirement | export and deletion exist for runs; correction/retention policy and the pre-connector residual-retention notice need the connector registry |

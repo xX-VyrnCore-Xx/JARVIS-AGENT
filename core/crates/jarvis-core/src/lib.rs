@@ -4,6 +4,7 @@
 //! authentication of the local owner, health, and a default-deny `Execute`. Device pairing, tokens,
 //! audit chain, event streams and recovery are NOT implemented yet.
 
+pub mod backup;
 mod daemon;
 pub mod remote;
 mod service;

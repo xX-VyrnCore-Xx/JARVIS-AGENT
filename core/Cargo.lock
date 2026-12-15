@@ -764,6 +764,7 @@ dependencies = [
  "jarvis-domain",
  "jarvis-testkit",
  "prost-types",
+ "serde_json",
  "sha2",
  "thiserror",
  "time",

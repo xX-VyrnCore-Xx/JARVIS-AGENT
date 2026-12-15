@@ -50,7 +50,7 @@ Specify PostgreSQL persistence, graph representation and data boundaries.
 
 **Acceptance (AT-DAT-005):** Restore drill demonstrates integrity and reapplies deletion policy.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 
 Initial DB invariants: `unique(principal_id, command_id)`, `unique(aggregate_id, sequence)`, `unique(consumer_id, event_id)`. External side effects require separate reconciliation metadata; do not hold DB transactions open across remote calls.
