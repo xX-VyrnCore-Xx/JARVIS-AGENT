@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import JarvisContracts
 
 /// macOS-side consumer of the shared contract fixtures (REQ-TEC-002).
@@ -8,7 +9,7 @@ import Testing
 struct FixtureTests {
     static let fixtures: URL = {
         var url = URL(fileURLWithPath: #filePath)
-        for _ in 0..<6 { url.deleteLastPathComponent() }   // file, test dir, Tests, package, macos, apps -> repo root
+        for _ in 0..<6 { url.deleteLastPathComponent() }  // file, test dir, Tests, package, macos, apps -> repo root
         return url.appendingPathComponent("contracts/fixtures")
     }()
 

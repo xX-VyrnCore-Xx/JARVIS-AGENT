@@ -18,7 +18,7 @@ final class ModelStore: NSObject {
     let directory: URL
 
     @ObservationIgnored private var session: URLSession!
-    @ObservationIgnored private var tasks: [Int: String] = [:]          // task id -> spec id
+    @ObservationIgnored private var tasks: [Int: String] = [:]  // task id -> spec id
     @ObservationIgnored private var running: [String: URLSessionDownloadTask] = [:]
     @ObservationIgnored private var resume: [String: Data] = [:]
 
@@ -149,7 +149,9 @@ extension ModelStore: URLSessionDownloadDelegate {
     }
 
     /// Refuses any redirect that leaves the allow-list or drops to plain http.
-    nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+    nonisolated func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+    ) {
         completionHandler(request.url.map(ModelCatalog.allows) == true ? request : nil)
     }
 }

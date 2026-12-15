@@ -4,12 +4,12 @@ import IOKit
 
 /// Real host measurements. Every value is `nil` when the OS cannot provide it: absent is never zero.
 struct HostSample: Sendable, Equatable {
-    var cpu: Double?        // 0...1
-    var ram: Double?        // 0...1 (active + wired + compressed over physical)
+    var cpu: Double?  // 0...1
+    var ram: Double?  // 0...1 (active + wired + compressed over physical)
     var ramUsedBytes: UInt64?
     var ramTotalBytes: UInt64
-    var gpu: Double?        // 0...1, when the GPU driver reports utilisation
-    var disk: Double?       // 0...1 used share of the system volume
+    var gpu: Double?  // 0...1, when the GPU driver reports utilisation
+    var disk: Double?  // 0...1 used share of the system volume
     var uptime: TimeInterval
 }
 
@@ -66,8 +66,8 @@ final class HostSampler: @unchecked Sendable {
     private static func diskUsed() -> Double? {
         let url = URL(fileURLWithPath: "/")
         guard let v = try? url.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]),
-              let total = v.volumeTotalCapacity, total > 0,
-              let free = v.volumeAvailableCapacityForImportantUsage
+            let total = v.volumeTotalCapacity, total > 0,
+            let free = v.volumeAvailableCapacityForImportantUsage
         else { return nil }
         return min(1, max(0, 1 - Double(free) / Double(total)))
     }
@@ -81,7 +81,7 @@ final class HostSampler: @unchecked Sendable {
         while case let svc = IOIteratorNext(it), svc != 0 {
             defer { IOObjectRelease(svc) }
             guard let raw = IORegistryEntryCreateCFProperty(svc, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue(),
-                  let dict = raw as? [String: Any]
+                let dict = raw as? [String: Any]
             else { continue }
             if let n = dict["Device Utilization %"] as? NSNumber {
                 best = max(best ?? 0, n.doubleValue / 100)

@@ -14,7 +14,11 @@ struct MemoryView: View {
                 HStack(spacing: DS.Space.s) {
                     Image(systemName: "magnifyingglass").foregroundStyle(DS.Palette.textSecondary)
                     TextField("Cerca nelle memorie…", text: $query).textFieldStyle(.plain).onSubmit { Task { await model.loadMemories(query: query) } }
-                    if !query.isEmpty { Button("Azzera") { query = ""; Task { await model.loadMemories() } }.buttonStyle(.plain).foregroundStyle(DS.Palette.cyan) }
+                    if !query.isEmpty {
+                        Button("Azzera") {
+                            query = ""; Task { await model.loadMemories() }
+                        }.buttonStyle(.plain).foregroundStyle(DS.Palette.cyan)
+                    }
                 }
                 .padding(10).background(DS.Palette.elevated.opacity(0.7), in: RoundedRectangle(cornerRadius: 8))
                 if !model.memoryNote.isEmpty {
@@ -36,7 +40,9 @@ struct MemoryView: View {
         .task { await model.loadMemories() }
         .confirmationDialog("Eliminare questa memoria?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { m in
             Button("Elimina definitivamente", role: .destructive) { Task { await model.forget(memory: m.id, query: query) } }
-        } message: { m in Text("«\(m.content.prefix(80))» verrà rimossa dal Core. Le copie già esportate o nei backup precedenti non sono sotto il suo controllo.") }
+        } message: { m in
+            Text("«\(m.content.prefix(80))» verrà rimossa dal Core. Le copie già esportate o nei backup precedenti non sono sotto il suo controllo.")
+        }
     }
 
     private func row(_ m: MemoryItem) -> some View {

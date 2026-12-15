@@ -20,14 +20,18 @@ struct ConnectorsView: View {
                         if !g.detail.isEmpty { Text(g.detail).font(DS.Typeface.caption).foregroundStyle(DS.Palette.warning) }
                         KeyValueRow(key: "Client OAuth importato", value: g.hasClient ? "sì" : "no", tone: g.hasClient ? .ok : .unavailable)
                         KeyValueRow(key: "Operazioni disponibili", value: g.operations.isEmpty ? "nessuna" : g.operations.joined(separator: ", "), tone: g.operations.isEmpty ? .unavailable : .ok)
-                        if !g.missing.isEmpty { KeyValueRow(key: "Permessi non concessi", value: g.missing.map { $0.split(separator: "/").last.map(String.init) ?? $0 }.joined(separator: ", "), tone: .warning) }
+                        if !g.missing.isEmpty {
+                            KeyValueRow(key: "Permessi non concessi", value: g.missing.map { $0.split(separator: "/").last.map(String.init) ?? $0 }.joined(separator: ", "), tone: .warning)
+                        }
                         actions(g)
                     } else {
                         Text("Il Core non è raggiungibile.").font(DS.Typeface.body).foregroundStyle(DS.Palette.textSecondary)
                     }
                     if let m = model.connectorMessage { Text(m).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary) }
-                    Text("Prerequisiti a carico tuo: un progetto Google Cloud, il consenso OAuth e un client di tipo «Desktop». JARVIS non crea account e non vede mai password o token: l'accesso avviene nel browser di sistema.")
-                        .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+                    Text(
+                        "Prerequisiti a carico tuo: un progetto Google Cloud, il consenso OAuth e un client di tipo «Desktop». JARVIS non crea account e non vede mai password o token: l'accesso avviene nel browser di sistema."
+                    )
+                    .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -41,7 +45,9 @@ struct ConnectorsView: View {
         .confirmationDialog("Scollegare Google?", isPresented: $confirmDisconnect) {
             Button("Scollega e revoca l'accesso") { Task { await model.disconnectGoogle(forgetClient: false) } }
             Button("Scollega e dimentica anche il client", role: .destructive) { Task { await model.disconnectGoogle(forgetClient: true) } }
-        } message: { Text("I token vengono eliminati dal Core e l'accesso viene revocato presso Google se raggiungibile.") }
+        } message: {
+            Text("I token vengono eliminati dal Core e l'accesso viene revocato presso Google se raggiungibile.")
+        }
     }
 
     @ViewBuilder private func actions(_ g: ConnectorInfo) -> some View {
@@ -60,13 +66,24 @@ struct ConnectorsView: View {
     }
 
     private func tone(_ s: String) -> DS.Tone {
-        switch s { case "CONNECTED": .ok; case "AUTHORIZING": .working; case "DEGRADED", "REAUTH_REQUIRED": .warning; case "REVOKED": .failure; default: .unavailable }
+        switch s {
+        case "CONNECTED": .ok;
+        case "AUTHORIZING": .working;
+        case "DEGRADED", "REAUTH_REQUIRED": .warning;
+        case "REVOKED": .failure;
+        default: .unavailable
+        }
     }
     private func label(_ s: String) -> String {
         switch s {
-        case "UNCONFIGURED": "non configurato"; case "AUTHORIZING": "in attesa del browser"; case "CONNECTED": "connesso"
-        case "DEGRADED": "degradato"; case "REAUTH_REQUIRED": "serve un nuovo accesso"; case "DISCONNECTED": "scollegato"
-        case "REVOKED": "revocato"; default: s
+        case "UNCONFIGURED": "non configurato";
+        case "AUTHORIZING": "in attesa del browser";
+        case "CONNECTED": "connesso"
+        case "DEGRADED": "degradato";
+        case "REAUTH_REQUIRED": "serve un nuovo accesso";
+        case "DISCONNECTED": "scollegato"
+        case "REVOKED": "revocato";
+        default: s
         }
     }
 }

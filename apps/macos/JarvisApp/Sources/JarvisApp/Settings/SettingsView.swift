@@ -92,7 +92,9 @@ struct SettingsView: View {
             }
             .padding(.bottom, DS.Space.l)
             ForEach(Pane.allCases) { p in
-                Button { pane = p } label: {
+                Button {
+                    pane = p
+                } label: {
                     HStack(spacing: 10) {
                         Image(systemName: p.symbol).frame(width: 20)
                         Text(p.title)
@@ -228,11 +230,19 @@ private struct CorePane: View {
         }
         .confirmationDialog("Arrestare subito il Core?", isPresented: $confirmStop) {
             Button("Arresto di emergenza", role: .destructive) { Task { await model.control(.emergencyStop, reason: "settings") } }
-        } message: { Text("Il Core si ferma subito. Gli effetti in corso vengono segnati come incerti e verificati al riavvio.") }
+        } message: {
+            Text("Il Core si ferma subito. Gli effetti in corso vengono segnati come incerti e verificati al riavvio.")
+        }
 
-        Card(title: "Motore locale", footer: setup.runtime.isBundled ? "Il Core e il database girano dentro l'app e si fermano quando la chiudi." : "Build di sviluppo: il Core non è gestito dall'app.") {
+        Card(
+            title: "Motore locale", footer: setup.runtime.isBundled ? "Il Core e il database girano dentro l'app e si fermano quando la chiudi." : "Build di sviluppo: il Core non è gestito dall'app."
+        ) {
             HStack {
-                Button { Task { await setup.restartEngine(); model.reconnect() } } label: {
+                Button {
+                    Task {
+                        await setup.restartEngine(); model.reconnect()
+                    }
+                } label: {
                     if setup.engineBusy { ProgressView().controlSize(.small) } else { Text("Riavvia il motore") }
                 }
                 .disabled(!setup.runtime.isBundled || setup.engineBusy)
@@ -268,13 +278,21 @@ private struct ModelPane: View {
                     .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
             }
             HStack {
-                Button { Task { await setup.applyProvider(); model.reconnect() } } label: {
+                Button {
+                    Task {
+                        await setup.applyProvider(); model.reconnect()
+                    }
+                } label: {
                     if setup.engineBusy { ProgressView().controlSize(.small) } else { Text("Salva e applica") }
                 }
                 .buttonStyle(.borderedProminent).tint(DS.Palette.blue)
                 .disabled(setup.engineBusy || !setup.runtime.isBundled)
-                Button("Rimuovi la chiave", role: .destructive) { Task { await setup.removeProvider(); model.reconnect() } }
-                    .disabled(setup.engineBusy || !setup.hasProviderKey)
+                Button("Rimuovi la chiave", role: .destructive) {
+                    Task {
+                        await setup.removeProvider(); model.reconnect()
+                    }
+                }
+                .disabled(setup.engineBusy || !setup.hasProviderKey)
             }
             Note(text: setup.settingsNote)
         }
@@ -310,7 +328,11 @@ private struct ModelsPane: View {
     let store: ModelStore
 
     var body: some View {
-        Card(title: "Riconoscimento vocale (Whisper)", footer: "Nulla viene scaricato da solo: ogni download parte da un tuo clic, da \(ModelCatalog.sourceLabel). Dimensione e impronta SHA-256 sono fissate in JARVIS: un file diverso viene scartato. I modelli restano sul tuo Mac in \(store.directory.path). Per ora sono solo scaricati: il riconoscimento vocale non è ancora collegato.") {
+        Card(
+            title: "Riconoscimento vocale (Whisper)",
+            footer:
+                "Nulla viene scaricato da solo: ogni download parte da un tuo clic, da \(ModelCatalog.sourceLabel). Dimensione e impronta SHA-256 sono fissate in JARVIS: un file diverso viene scartato. I modelli restano sul tuo Mac in \(store.directory.path). Per ora sono solo scaricati: il riconoscimento vocale non è ancora collegato."
+        ) {
             ForEach(ModelCatalog.speech) { spec in
                 ModelRow(store: store, spec: spec)
                 if spec.id != ModelCatalog.speech.last?.id { Divider().overlay(DS.Palette.cyan.opacity(0.1)) }
@@ -353,7 +375,9 @@ private struct ModelRow: View {
                     Button("Annulla", role: .destructive) { store.cancel(spec) }
                 }
             case .verifying:
-                HStack { ProgressView().controlSize(.small); Text("Verifica dell'impronta SHA-256…").font(DS.Typeface.caption) }
+                HStack {
+                    ProgressView().controlSize(.small); Text("Verifica dell'impronta SHA-256…").font(DS.Typeface.caption)
+                }
             case .installed:
                 HStack {
                     Label("Installato e verificato", systemImage: "checkmark.seal").font(DS.Typeface.caption).foregroundStyle(DS.Palette.cyan)
@@ -384,13 +408,18 @@ private struct DataPane: View {
             }
             Note(text: exportNote)
         }
-        Card(title: "Zona pericolosa", footer: "Cancella database, memorie, chiavi di cifratura, log e la chiave del modello. Non si può annullare: senza le chiavi i backup esistenti non sono più leggibili.") {
+        Card(
+            title: "Zona pericolosa",
+            footer: "Cancella database, memorie, chiavi di cifratura, log e la chiave del modello. Non si può annullare: senza le chiavi i backup esistenti non sono più leggibili."
+        ) {
             Button("Elimina tutti i dati e chiudi JARVIS…", role: .destructive) { confirmErase = true }
                 .disabled(!setup.runtime.isBundled || setup.engineBusy)
         }
         .confirmationDialog("Eliminare definitivamente tutti i dati di JARVIS?", isPresented: $confirmErase) {
             Button("Elimina tutto", role: .destructive) { Task { await setup.eraseEverythingAndQuit() } }
-        } message: { Text("L'operazione è permanente.") }
+        } message: {
+            Text("L'operazione è permanente.")
+        }
     }
 
     private func export() async {

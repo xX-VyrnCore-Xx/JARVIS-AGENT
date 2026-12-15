@@ -53,13 +53,14 @@ struct HolographicCoreView: NSViewRepresentable {
 
         func observe(_ view: MTKView) {
             let nc = NotificationCenter.default
-            tokens.append(nc.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self, weak view] _ in
-                MainActor.assumeIsolated {
-                    guard let self, let view, let w = view.window else { return }
-                    self.visible = w.occlusionState.contains(.visible) && !w.isMiniaturized
-                    self.apply(to: view)
-                }
-            })
+            tokens.append(
+                nc.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self, weak view] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, let view, let w = view.window else { return }
+                        self.visible = w.occlusionState.contains(.visible) && !w.isMiniaturized
+                        self.apply(to: view)
+                    }
+                })
         }
 
         func apply(to view: MTKView) {

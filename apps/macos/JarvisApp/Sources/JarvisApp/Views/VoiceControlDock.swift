@@ -15,7 +15,11 @@ struct VoiceControlDock: View {
     }
 
     private var micButton: some View {
-        Button { Task { await model.toggleMic(); if model.micAccess != .authorized { showMicNote = true } } } label: {
+        Button {
+            Task {
+                await model.toggleMic(); if model.micAccess != .authorized { showMicNote = true }
+            }
+        } label: {
             ZStack {
                 Circle().fill(RadialGradient(colors: [DS.Palette.elevated, DS.Palette.background], center: .center, startRadius: 2, endRadius: 50))
                 Circle().stroke(ringColor, lineWidth: 3).shadow(color: ringColor.opacity(0.8), radius: 10)
@@ -44,8 +48,12 @@ struct VoiceControlDock: View {
             .toggleStyle(.button)
             .help("Legge ad alta voce le risposte con la voce di sistema (locale, nessun invio)")
             if model.speech.speaking {
-                Button { model.stopSpeaking() } label: { Label("Interrompi", systemImage: "stop.fill") }
-                    .keyboardShortcut(.escape, modifiers: [.command])
+                Button {
+                    model.stopSpeaking()
+                } label: {
+                    Label("Interrompi", systemImage: "stop.fill")
+                }
+                .keyboardShortcut(.escape, modifiers: [.command])
             }
         }
         .font(.system(size: 12))

@@ -248,6 +248,10 @@ The toolchain probe now records SDK, GPU backend and provider compatibility next
 
 Settings → Modelli locali lets the owner download Whisper models manually, with pinned size and SHA-256. Offline self-test passes; no live download was run and recognition is not wired yet.
 
+## Style gate (REQ-DEV-002)
+
+`just ci` now also lints Swift formatting (strict) and runs .NET analyzers and the format check, with .NET SDK pinned in `global.json`.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

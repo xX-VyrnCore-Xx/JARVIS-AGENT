@@ -6,7 +6,7 @@ import SwiftUI
 struct FuturisticBackgroundView: View {
     let coreCenter: CGPoint
     let coreSize: CGFloat
-    let glow: Double            // 0...1 reflection strength, follows the core's real brightness
+    let glow: Double  // 0...1 reflection strength, follows the core's real brightness
     let animated: Bool
 
     var body: some View {
@@ -27,19 +27,25 @@ struct FuturisticBackgroundView: View {
         let vp = CGPoint(x: w / 2, y: horizon)
 
         // Night gradient.
-        ctx.fill(Path(rect), with: .linearGradient(
-            Gradient(colors: [DS.Palette.background, Color(hex: 0x050F1C), Color(hex: 0x020609)]),
-            startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
+        ctx.fill(
+            Path(rect),
+            with: .linearGradient(
+                Gradient(colors: [DS.Palette.background, Color(hex: 0x050F1C), Color(hex: 0x020609)]),
+                startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
 
         // Ambient cyan light from the sides and under the header.
         for x in [0.0, w] {
-            ctx.fill(Path(rect), with: .radialGradient(
-                Gradient(colors: [DS.Palette.cyan.opacity(0.16), DS.Palette.blue.opacity(0.06), .clear]),
-                center: CGPoint(x: x, y: h * 0.42), startRadius: 0, endRadius: w * 0.42))
+            ctx.fill(
+                Path(rect),
+                with: .radialGradient(
+                    Gradient(colors: [DS.Palette.cyan.opacity(0.16), DS.Palette.blue.opacity(0.06), .clear]),
+                    center: CGPoint(x: x, y: h * 0.42), startRadius: 0, endRadius: w * 0.42))
         }
-        ctx.fill(Path(rect), with: .radialGradient(
-            Gradient(colors: [DS.Palette.cyan.opacity(0.10), .clear]),
-            center: CGPoint(x: w / 2, y: 0), startRadius: 0, endRadius: w * 0.35))
+        ctx.fill(
+            Path(rect),
+            with: .radialGradient(
+                Gradient(colors: [DS.Palette.cyan.opacity(0.10), .clear]),
+                center: CGPoint(x: w / 2, y: 0), startRadius: 0, endRadius: w * 0.35))
 
         // Large circular frame around the core (the architectural ring seen behind it).
         let frameR = max(coreSize * 0.78, 10)
@@ -66,16 +72,20 @@ struct FuturisticBackgroundView: View {
             // Vertical light strip integrated into the wall.
             let sx = w / 2 + CGFloat(side) * w * 0.455
             let strip = CGRect(x: sx - 1.5, y: h * 0.2, width: 3, height: h * 0.4)
-            ctx.fill(Path(roundedRect: strip, cornerRadius: 1.5), with: .linearGradient(
-                Gradient(colors: [.clear, DS.Palette.cyan.opacity(0.55), .clear]),
-                startPoint: CGPoint(x: sx, y: strip.minY), endPoint: CGPoint(x: sx, y: strip.maxY)))
+            ctx.fill(
+                Path(roundedRect: strip, cornerRadius: 1.5),
+                with: .linearGradient(
+                    Gradient(colors: [.clear, DS.Palette.cyan.opacity(0.55), .clear]),
+                    startPoint: CGPoint(x: sx, y: strip.minY), endPoint: CGPoint(x: sx, y: strip.maxY)))
         }
 
         // Floor: reflective plane below the horizon with perspective grid.
         let floor = CGRect(x: 0, y: horizon, width: w, height: h - horizon)
-        ctx.fill(Path(floor), with: .linearGradient(
-            Gradient(colors: [Color(hex: 0x061424).opacity(0.85), Color(hex: 0x02060C)]),
-            startPoint: CGPoint(x: 0, y: horizon), endPoint: CGPoint(x: 0, y: h)))
+        ctx.fill(
+            Path(floor),
+            with: .linearGradient(
+                Gradient(colors: [Color(hex: 0x061424).opacity(0.85), Color(hex: 0x02060C)]),
+                startPoint: CGPoint(x: 0, y: horizon), endPoint: CGPoint(x: 0, y: h)))
         var grid = Path()
         for i in -12...12 {
             grid.move(to: vp)
@@ -88,18 +98,24 @@ struct FuturisticBackgroundView: View {
             grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: w, y: y))
         }
         ctx.stroke(grid, with: .color(DS.Palette.cyan.opacity(0.05)), lineWidth: 0.8)
-        ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: horizon)); $0.addLine(to: CGPoint(x: w, y: horizon)) },
-                   with: .linearGradient(Gradient(colors: [.clear, DS.Palette.cyan.opacity(0.35), .clear]),
-                                         startPoint: CGPoint(x: 0, y: horizon), endPoint: CGPoint(x: w, y: horizon)), lineWidth: 1)
+        ctx.stroke(
+            Path {
+                $0.move(to: CGPoint(x: 0, y: horizon)); $0.addLine(to: CGPoint(x: w, y: horizon))
+            },
+            with: .linearGradient(
+                Gradient(colors: [.clear, DS.Palette.cyan.opacity(0.35), .clear]),
+                startPoint: CGPoint(x: 0, y: horizon), endPoint: CGPoint(x: w, y: horizon)), lineWidth: 1)
 
         // Platform under the core and the reflection of the core's own light on the floor.
         let px = coreCenter.x
         let py = coreCenter.y + coreSize * 0.5
         let pw = coreSize * 0.62
         let reflection = 0.18 + 0.30 * glow
-        ctx.fill(Path(ellipseIn: CGRect(x: px - pw * 1.7, y: py - pw * 0.28, width: pw * 3.4, height: pw * 0.56)), with: .radialGradient(
-            Gradient(colors: [DS.Palette.orange.opacity(reflection), DS.Palette.orange.opacity(reflection * 0.25), .clear]),
-            center: CGPoint(x: px, y: py), startRadius: 0, endRadius: pw * 1.7))
+        ctx.fill(
+            Path(ellipseIn: CGRect(x: px - pw * 1.7, y: py - pw * 0.28, width: pw * 3.4, height: pw * 0.56)),
+            with: .radialGradient(
+                Gradient(colors: [DS.Palette.orange.opacity(reflection), DS.Palette.orange.opacity(reflection * 0.25), .clear]),
+                center: CGPoint(x: px, y: py), startRadius: 0, endRadius: pw * 1.7))
         let breathe = 0.5 + 0.5 * sin(t * 0.6)
         for (i, (scale, color, lw)) in [(1.35, DS.Palette.cyan, 1.8), (1.05, DS.Palette.cyan, 1.0), (0.78, DS.Palette.orange, 2.2), (0.5, DS.Palette.gold, 1.2)].enumerated() {
             let rw = pw * scale
@@ -110,9 +126,11 @@ struct FuturisticBackgroundView: View {
         }
         // Light shaft rising from the platform into the core.
         let shaft = CGRect(x: px - 2, y: coreCenter.y, width: 4, height: py - coreCenter.y)
-        ctx.fill(Path(shaft), with: .linearGradient(
-            Gradient(colors: [.clear, DS.Palette.orange.opacity(0.35 * (0.4 + glow))]),
-            startPoint: CGPoint(x: px, y: shaft.minY), endPoint: CGPoint(x: px, y: shaft.maxY)))
+        ctx.fill(
+            Path(shaft),
+            with: .linearGradient(
+                Gradient(colors: [.clear, DS.Palette.orange.opacity(0.35 * (0.4 + glow))]),
+                startPoint: CGPoint(x: px, y: shaft.minY), endPoint: CGPoint(x: px, y: shaft.maxY)))
 
         // Slow drifting dust, deterministic positions.
         var rng = SystemSeed(seed: 7)
@@ -126,9 +144,11 @@ struct FuturisticBackgroundView: View {
         }
 
         // Vignette keeps the panels legible.
-        ctx.fill(Path(rect), with: .radialGradient(
-            Gradient(colors: [.clear, Color.black.opacity(0.55)]),
-            center: CGPoint(x: w / 2, y: h * 0.45), startRadius: min(w, h) * 0.45, endRadius: max(w, h) * 0.75))
+        ctx.fill(
+            Path(rect),
+            with: .radialGradient(
+                Gradient(colors: [.clear, Color.black.opacity(0.55)]),
+                center: CGPoint(x: w / 2, y: h * 0.45), startRadius: min(w, h) * 0.45, endRadius: max(w, h) * 0.75))
     }
 }
 

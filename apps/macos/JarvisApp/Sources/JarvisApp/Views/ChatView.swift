@@ -23,8 +23,10 @@ struct ChatView: View {
                                 }.id(t.id)
                             }
                             if model.chatBusy {
-                                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("In attesa del Core…").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary) }
-                                    .id("busy")
+                                HStack(spacing: 6) {
+                                    ProgressView().controlSize(.small); Text("In attesa del Core…").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+                                }
+                                .id("busy")
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -49,14 +51,18 @@ struct ChatView: View {
         }
         .frame(maxWidth: 760, maxHeight: .infinity)
         .frame(maxWidth: .infinity)
-        .task { await model.loadChat(); focused = true }
+        .task {
+            await model.loadChat(); focused = true
+        }
     }
 
     private var canSend: Bool { model.linkState == .online }
     private var placeholder: String { canSend ? "Scrivi a JARVIS…" : "Core non raggiungibile" }
     private var emptyText: String {
         if model.linkState != .online { return "Il Core non è raggiungibile: la chat è disattivata." }
-        if model.overview?.configured != true { return "Nessun modello configurato nel Core: JARVIS risponderà solo alle domande che sa risolvere senza modello (ora, data) e dirà chiaramente quando non può rispondere." }
+        if model.overview?.configured != true {
+            return "Nessun modello configurato nel Core: JARVIS risponderà solo alle domande che sa risolvere senza modello (ora, data) e dirà chiaramente quando non può rispondere."
+        }
         return "Conversazione vuota. Scrivi un messaggio."
     }
 

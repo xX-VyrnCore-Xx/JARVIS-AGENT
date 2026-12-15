@@ -1,6 +1,6 @@
-import JarvisClientKit
 import AppKit
 import Foundation
+import JarvisClientKit
 import JarvisCoreAPI
 import SwiftUI
 
@@ -88,10 +88,10 @@ struct JarvisApp: App {
             await step("exit safe mode", .exitSafeMode) { p, _ in p == .ready }
             await step("isolate network", .isolateNetwork) { _, o in !o }
             await step("restore network", .restoreNetwork) { _, o in o }
-            do { let e = try await c.exportMemories(); print("selftest: export ok (\(e.json.count) bytes, disclosure: \(e.disclosure.isEmpty ? "none" : "given"))") }
-            catch { failed.add("export: \(error)") }
-            do { let o = try await c.overview(); print("selftest: overview ok (pending approvals \(o.pendingApprovals))") }
-            catch { failed.add("overview: \(error)") }
+            do { let e = try await c.exportMemories(); print("selftest: export ok (\(e.json.count) bytes, disclosure: \(e.disclosure.isEmpty ? "none" : "given"))") } catch {
+                failed.add("export: \(error)")
+            }
+            do { let o = try await c.overview(); print("selftest: overview ok (pending approvals \(o.pendingApprovals))") } catch { failed.add("overview: \(error)") }
             await c.stop()
         }
         done.wait()
@@ -130,7 +130,8 @@ struct JarvisApp: App {
                     let r = ImageRenderer(content: SetupView(model: m).frame(width: 900, height: 700).preferredColorScheme(.dark))
                     r.scale = 1
                     if let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
-                       let png = rep.representation(using: .png, properties: [:]) {
+                        let png = rep.representation(using: .png, properties: [:])
+                    {
                         try? png.write(to: URL(fileURLWithPath: "\(dir)/setup-\(step.rawValue).png"))
                     }
                 }
@@ -147,7 +148,8 @@ struct JarvisApp: App {
                     let r = ImageRenderer(content: SettingsView(setup: m, model: d, initialPane: p))
                     r.scale = 1
                     if let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
-                       let png = rep.representation(using: .png, properties: [:]) {
+                        let png = rep.representation(using: .png, properties: [:])
+                    {
                         try? png.write(to: URL(fileURLWithPath: "\(dir)/settings-\(p).png"))
                     }
                 }

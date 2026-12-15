@@ -62,7 +62,9 @@ public enum LocalSpeech {
             for i in 0..<n { sum += Double(f[i]) * Double(f[i]) }
         } else if let s = b.int16ChannelData?[0] {
             for i in 0..<n { let v = Double(s[i]) / 32768; sum += v * v }
-        } else { return 0 }
+        } else {
+            return 0
+        }
         return (sum / Double(n)).squareRoot()
     }
 

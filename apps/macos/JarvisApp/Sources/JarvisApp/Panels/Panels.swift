@@ -64,7 +64,9 @@ struct SystemHealthPanel: View {
         GlassPanel(title: "Stato Sistema", symbol: "heart.text.square") {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) { StatusDot(tone: tone); Text(text).font(.system(size: 14, weight: .semibold)).foregroundStyle(tone.color) }
+                    HStack(spacing: 6) {
+                        StatusDot(tone: tone); Text(text).font(.system(size: 14, weight: .semibold)).foregroundStyle(tone.color)
+                    }
                     Text("Uptime host \(duration(model.host?.uptime ?? ProcessInfo.processInfo.systemUptime))").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
                     Text(model.core.map { "Fase Core: \(phaseName($0.phase))" } ?? "Fase Core: sconosciuta").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
                 }
@@ -175,7 +177,9 @@ struct VoiceMonitorPanel: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         let (tone, text) = mic
-                        HStack(spacing: 6) { StatusDot(tone: tone); Text(text).font(DS.Typeface.body) }
+                        HStack(spacing: 6) {
+                            StatusDot(tone: tone); Text(text).font(DS.Typeface.body)
+                        }
                     }
                     Spacer()
                     WaveformView(level: model.micCapturing ? model.micLevel : nil).frame(width: 110, height: 30)
@@ -250,7 +254,8 @@ struct MemoryMonitorPanel: View {
     var body: some View {
         GlassPanel(title: "Memoria", symbol: "externaldrive") {
             VStack(alignment: .leading, spacing: 6) {
-                KeyValueRow(key: "Memory Engine", value: model.overview == nil ? "Core non raggiungibile" : "attivo (ricerca lessicale, nessun embedding)", tone: model.overview == nil ? .unavailable : .ok)
+                KeyValueRow(
+                    key: "Memory Engine", value: model.overview == nil ? "Core non raggiungibile" : "attivo (ricerca lessicale, nessun embedding)", tone: model.overview == nil ? .unavailable : .ok)
                 KeyValueRow(key: "Persistenza", value: persistence.1, tone: persistence.0)
                 if let bytes = model.overview?.databaseBytes {
                     KeyValueRow(key: "Database", value: String(format: "%.1f MB", Double(bytes) / 1e6))
@@ -279,7 +284,9 @@ struct ConnectorsPanel: View {
         GlassPanel(title: "Connettori", symbol: "link") {
             VStack(alignment: .leading, spacing: 6) {
                 if let g = model.google {
-                    KeyValueRow(key: "Google", value: g.state.replacingOccurrences(of: "_", with: " ").lowercased(), tone: g.state == "CONNECTED" ? .ok : (g.state == "DEGRADED" || g.state == "REAUTH_REQUIRED") ? .warning : .unavailable)
+                    KeyValueRow(
+                        key: "Google", value: g.state.replacingOccurrences(of: "_", with: " ").lowercased(),
+                        tone: g.state == "CONNECTED" ? .ok : (g.state == "DEGRADED" || g.state == "REAUTH_REQUIRED") ? .warning : .unavailable)
                 }
                 if let o = model.overview {
                     if o.connectors.isEmpty {

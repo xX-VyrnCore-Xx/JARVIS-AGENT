@@ -47,7 +47,11 @@ final class SetupModel {
     func prepareEngine() async {
         engine = .working("Creazione del database locale e delle chiavi…")
         let rt = runtime, st = state
-        let r = await Task.detached { Result { try rt.provision(); try rt.start(st) } }.value
+        let r = await Task.detached {
+            Result {
+                try rt.provision(); try rt.start(st)
+            }
+        }.value
         switch r {
         case .success: engine = .done
         case .failure(let e): engine = .failed(e.localizedDescription)
@@ -72,7 +76,11 @@ final class SetupModel {
         state.nimEnabled = true
         nimKey = ""
         let st = state
-        let r = await Task.detached { Result { try rt.storeNIMKey(key); rt.stop(); try rt.start(st) } }.value
+        let r = await Task.detached {
+            Result {
+                try rt.storeNIMKey(key); rt.stop(); try rt.start(st)
+            }
+        }.value
         if case .failure(let e) = r { engine = .failed(e.localizedDescription); state.nimEnabled = false }
     }
 
@@ -97,7 +105,11 @@ final class SetupModel {
         engineBusy = true; defer { engineBusy = false }
         mutate(&state)
         let rt = runtime, st = state
-        let r = await Task.detached { Result { try work(rt, st); rt.stop(); try rt.start(st); try rt.saveState(st) } }.value
+        let r = await Task.detached {
+            Result {
+                try work(rt, st); rt.stop(); try rt.start(st); try rt.saveState(st)
+            }
+        }.value
         switch r {
         case .success: settingsNote = done
         case .failure(let e): settingsNote = "Operazione non riuscita: \(e.localizedDescription)"
@@ -114,9 +126,14 @@ final class SetupModel {
         let model = providerModel.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (key.count >= 20 || runtime.hasNIMKey), !model.isEmpty else { settingsNote = "Inserisci una chiave valida e un modello."; return }
         providerKey = ""
-        await withEngineRestart("Modello collegato: il Core è stato riavviato con la nuova configurazione.", { rt, _ in
-            if key.count >= 20 { try rt.storeNIMKey(key) }
-        }, mutate: { $0.nimEnabled = true; $0.nimModel = model })
+        await withEngineRestart(
+            "Modello collegato: il Core è stato riavviato con la nuova configurazione.",
+            { rt, _ in
+                if key.count >= 20 { try rt.storeNIMKey(key) }
+            },
+            mutate: {
+                $0.nimEnabled = true; $0.nimModel = model
+            })
     }
 
     func removeProvider() async {

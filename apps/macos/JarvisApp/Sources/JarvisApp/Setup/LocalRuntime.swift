@@ -1,10 +1,10 @@
-import Foundation
 import Darwin
+import Foundation
 
 /// Where the installed app keeps everything. Nothing leaves the user's account directory.
 struct RuntimePaths: Sendable {
-    let support: URL      // ~/Library/Application Support/JARVIS
-    let run: URL          // ~/.jarvis/run  (short path: Unix socket limit is 104 bytes)
+    let support: URL  // ~/Library/Application Support/JARVIS
+    let run: URL  // ~/.jarvis/run  (short path: Unix socket limit is 104 bytes)
     var pgdata: URL { support.appendingPathComponent("pgdata") }
     var keys: URL { support.appendingPathComponent("keys") }
     var workspace: URL { support.appendingPathComponent("workspace") }
@@ -49,7 +49,7 @@ enum RuntimeError: Error, LocalizedError {
 /// nothing here is simulated. Methods are blocking and must run off the main thread.
 struct LocalRuntime: Sendable {
     let paths: RuntimePaths
-    let bundle: URL?   // Contents/Resources/runtime, nil for a development build
+    let bundle: URL?  // Contents/Resources/runtime, nil for a development build
 
     init(paths: RuntimePaths = .standard()) {
         self.paths = paths
@@ -112,8 +112,9 @@ struct LocalRuntime: Sendable {
         for d in [paths.support, paths.run, paths.pgSocketDir, paths.workspace, paths.secrets, paths.logs] { try ensure(d) }
         let hadDatabase = FileManager.default.fileExists(atPath: paths.pgdata.appendingPathComponent("PG_VERSION").path)
         if !hadDatabase {
-            try run(pgBin.appendingPathComponent("initdb"),
-                    ["-D", paths.pgdata.path, "-U", "jarvis", "--auth-local=trust", "--locale=C", "-E", "UTF8"], step: "Creazione del database")
+            try run(
+                pgBin.appendingPathComponent("initdb"),
+                ["-D", paths.pgdata.path, "-U", "jarvis", "--auth-local=trust", "--locale=C", "-E", "UTF8"], step: "Creazione del database")
         }
         if !FileManager.default.fileExists(atPath: paths.keys.path) {
             // Never mint new keys next to existing data: it could not be decrypted and would hide the loss.
@@ -130,12 +131,18 @@ struct LocalRuntime: Sendable {
         let pg = pgBin.appendingPathComponent("pg_ctl")
         let running = (try? run(pg, ["-D", paths.pgdata.path, "status"], step: "stato database", allowFailure: true))?.contains("server is running") ?? false
         if !running {
-            try run(pg, ["-D", paths.pgdata.path, "-o", "-c listen_addresses= -c unix_socket_directories=\(paths.pgSocketDir.path)",
-                         "-w", "-l", paths.logs.appendingPathComponent("postgres.log").path, "start"], step: "Avvio del database")
+            try run(
+                pg,
+                [
+                    "-D", paths.pgdata.path, "-o", "-c listen_addresses= -c unix_socket_directories=\(paths.pgSocketDir.path)",
+                    "-w", "-l", paths.logs.appendingPathComponent("postgres.log").path, "start",
+                ], step: "Avvio del database")
         }
         try? FileManager.default.removeItem(at: paths.coreSocket)
-        var args = ["--socket", paths.coreSocket.path, "--pg-socket-dir", paths.pgSocketDir.path, "--pg-user", "jarvis",
-                    "--key-file", paths.keys.path, "--owner-principal", "local-owner", "--workspace-root", paths.workspace.path]
+        var args = [
+            "--socket", paths.coreSocket.path, "--pg-socket-dir", paths.pgSocketDir.path, "--pg-user", "jarvis",
+            "--key-file", paths.keys.path, "--owner-principal", "local-owner", "--workspace-root", paths.workspace.path,
+        ]
         if state.nimEnabled, FileManager.default.fileExists(atPath: paths.nimKey.path) {
             args += ["--nim-key-file", paths.nimKey.path, "--nim-model", state.nimModel, "--nim-accept-notice"]
         }
@@ -160,7 +167,8 @@ struct LocalRuntime: Sendable {
     /// Stops the Core we started and then the database. Used when the app quits.
     func stop() {
         if let s = try? String(contentsOf: paths.corePID, encoding: .utf8), let pid = Int32(s.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1,
-           (try? run(URL(fileURLWithPath: "/bin/ps"), ["-p", "\(pid)", "-o", "comm="], step: "ps", allowFailure: true))?.contains("jarvis-core") == true {
+            (try? run(URL(fileURLWithPath: "/bin/ps"), ["-p", "\(pid)", "-o", "comm="], step: "ps", allowFailure: true))?.contains("jarvis-core") == true
+        {
             kill(pid, SIGTERM)
             for _ in 0..<50 { if kill(pid, 0) != 0 { break }; Thread.sleep(forTimeInterval: 0.1) }
             try? FileManager.default.removeItem(at: paths.corePID)

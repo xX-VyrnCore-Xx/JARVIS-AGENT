@@ -16,7 +16,7 @@ struct DashboardHeaderView: View {
             // Centre layer: independent of whatever sits left and right.
             HeaderWordmark()
             HStack(spacing: DS.Space.m) {
-                Color.clear.frame(width: 70, height: 1) // room for the native window controls
+                Color.clear.frame(width: 70, height: 1)  // room for the native window controls
                 Text("JARVIS").font(.system(size: 13, weight: .semibold)).foregroundStyle(DS.Palette.cyan)
                 Text("v\(Self.version)").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
                 LinkChip(state: model.linkState)
@@ -87,12 +87,13 @@ struct HeaderFrame: Shape {
 struct LinkChip: View {
     let state: LinkState
     var body: some View {
-        let (tone, text): (DS.Tone, String) = switch state {
-        case .connecting: (.working, "Connessione al Core…")
-        case .online: (.ok, "Core connesso")
-        case .stale: (.warning, "Core: dati non aggiornati")
-        case .offline: (.failure, "Core offline")
-        }
+        let (tone, text): (DS.Tone, String) =
+            switch state {
+            case .connecting: (.working, "Connessione al Core…")
+            case .online: (.ok, "Core connesso")
+            case .stale: (.warning, "Core: dati non aggiornati")
+            case .offline: (.failure, "Core offline")
+            }
         HStack(spacing: 5) {
             StatusDot(tone: tone)
             Text(text).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
@@ -139,7 +140,9 @@ struct NotificationsPopover: View {
                 Text("Nessun avviso operativo.").font(DS.Typeface.body).foregroundStyle(DS.Palette.textSecondary)
             }
             ForEach(alerts) { a in
-                HStack(alignment: .top, spacing: 6) { StatusDot(tone: a.tone); Text(a.text).font(DS.Typeface.body) }
+                HStack(alignment: .top, spacing: 6) {
+                    StatusDot(tone: a.tone); Text(a.text).font(DS.Typeface.body)
+                }
             }
         }
         .padding(DS.Space.l).frame(minWidth: 260, alignment: .leading)

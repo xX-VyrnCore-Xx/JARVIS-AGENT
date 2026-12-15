@@ -12,6 +12,12 @@ namespace Jarvis.Contracts.Tests;
 /// </summary>
 public class FixtureTests
 {
+    private static readonly string[] ExpectedErrorClasses =
+    [
+        "Unspecified", "InvalidArgument", "Unauthenticated", "PermissionDenied", "Conflict",
+        "ResourceExhausted", "Unavailable", "DeadlineExceeded", "Internal", "UnknownEffect",
+    ];
+
     private static JsonElement Cases(string file)
     {
         var path = Path.Combine(AppContext.BaseDirectory, "fixtures", file);
@@ -82,11 +88,7 @@ public class FixtureTests
     public void ErrorClassesMatchSpec()
     {
         var names = System.Enum.GetNames<ErrorClass>().Order().ToArray();
-        var expected = new[]
-        {
-            "Unspecified", "InvalidArgument", "Unauthenticated", "PermissionDenied", "Conflict",
-            "ResourceExhausted", "Unavailable", "DeadlineExceeded", "Internal", "UnknownEffect",
-        }.Order().ToArray();
+        var expected = ExpectedErrorClasses.Order().ToArray();
         Assert.Equal(expected, names);
     }
 }

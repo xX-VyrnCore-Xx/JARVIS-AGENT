@@ -6,29 +6,29 @@ struct SetupView: View {
 
     var body: some View {
         GeometryReader { geo in
-        ZStack {
-            FuturisticBackgroundView(coreCenter: CGPoint(x: geo.size.width / 2, y: geo.size.height * 0.3), coreSize: 420, glow: 0.35, animated: false)
-            VStack(spacing: DS.Space.xl) {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable().frame(width: 84, height: 84)
-                    .shadow(color: DS.Palette.cyan.opacity(0.45), radius: 18)
-                progress
-                Group {
-                    switch model.step {
-                    case .welcome: welcome
-                    case .engine: engine
-                    case .voice: voice
-                    case .provider: provider
-                    case .ready: ready
+            ZStack {
+                FuturisticBackgroundView(coreCenter: CGPoint(x: geo.size.width / 2, y: geo.size.height * 0.3), coreSize: 420, glow: 0.35, animated: false)
+                VStack(spacing: DS.Space.xl) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable().frame(width: 84, height: 84)
+                        .shadow(color: DS.Palette.cyan.opacity(0.45), radius: 18)
+                    progress
+                    Group {
+                        switch model.step {
+                        case .welcome: welcome
+                        case .engine: engine
+                        case .voice: voice
+                        case .provider: provider
+                        case .ready: ready
+                        }
                     }
+                    .frame(maxWidth: 460)
+                    .transition(.opacity)
                 }
-                .frame(maxWidth: 460)
-                .transition(.opacity)
+                .padding(DS.Space.xxl)
+                .animation(DS.Motion.smooth, value: model.step)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(DS.Space.xxl)
-            .animation(DS.Motion.smooth, value: model.step)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
         }
         .frame(minWidth: 720, minHeight: 640)
     }
@@ -93,7 +93,9 @@ struct SetupView: View {
                 case .idle:
                     Text("Verrà usata la cartella \(model.runtime.paths.support.path).").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
                 case .working(let m):
-                    HStack { ProgressView().controlSize(.small); Text(m).font(DS.Typeface.body).foregroundStyle(DS.Palette.textPrimary) }
+                    HStack {
+                        ProgressView().controlSize(.small); Text(m).font(DS.Typeface.body).foregroundStyle(DS.Palette.textPrimary)
+                    }
                 case .done:
                     Label("Motore avviato e verificato", systemImage: "checkmark.circle.fill").foregroundStyle(DS.Palette.success)
                 case .failed(let m):
@@ -125,8 +127,12 @@ struct SetupView: View {
                     Button("Apri Impostazioni di Sistema") { model.openMicrophoneSettings() }
                 case .noInputDevice: Label("Nessun microfono rilevato", systemImage: "mic.slash").foregroundStyle(DS.Palette.warning)
                 case .notDetermined:
-                    Button { Task { await model.requestMicrophone() } } label: { Label("Consenti il microfono", systemImage: "mic") }
-                        .buttonStyle(.bordered).controlSize(.large)
+                    Button {
+                        Task { await model.requestMicrophone() }
+                    } label: {
+                        Label("Consenti il microfono", systemImage: "mic")
+                    }
+                    .buttonStyle(.bordered).controlSize(.large)
                 }
                 Text("Puoi saltare questo passo: la chat funziona anche senza voce.").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
             }
@@ -143,8 +149,10 @@ struct SetupView: View {
             VStack(alignment: .leading, spacing: DS.Space.m) {
                 SecureField("Chiave API NVIDIA NIM", text: $model.nimKey).textFieldStyle(.roundedBorder)
                 Toggle(isOn: $model.nimAccepted) {
-                    Text("Capisco che le richieste inviate al modello escono dal mio Mac e sono soggette all'informativa del provider (NVIDIA). Sono ridotte al minimo e non includono dati classificati come sensibili.")
-                        .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+                    Text(
+                        "Capisco che le richieste inviate al modello escono dal mio Mac e sono soggette all'informativa del provider (NVIDIA). Sono ridotte al minimo e non includono dati classificati come sensibili."
+                    )
+                    .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
                 }
                 Text("La chiave viene salvata in un file privato (permessi 0600) sul tuo Mac e non compare mai nei log.")
                     .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
@@ -155,8 +163,12 @@ struct SetupView: View {
                 Button("Indietro") { model.back() }.buttonStyle(.plain).foregroundStyle(DS.Palette.textSecondary)
                 Spacer()
                 Button("Salta") { model.next() }.buttonStyle(.bordered).controlSize(.large)
-                Button("Salva e continua") { Task { await model.saveProvider(); model.next() } }
-                    .buttonStyle(.borderedProminent).tint(DS.Palette.blue).controlSize(.large).disabled(!model.canUseProvider)
+                Button("Salva e continua") {
+                    Task {
+                        await model.saveProvider(); model.next()
+                    }
+                }
+                .buttonStyle(.borderedProminent).tint(DS.Palette.blue).controlSize(.large).disabled(!model.canUseProvider)
             }
         }
     }
@@ -185,21 +197,21 @@ struct EngineStatusView: View {
     @Bindable var model: SetupModel
     var body: some View {
         GeometryReader { geo in
-        ZStack {
-            FuturisticBackgroundView(coreCenter: CGPoint(x: geo.size.width / 2, y: geo.size.height / 2), coreSize: 420, glow: 0.3, animated: false)
-            VStack(spacing: DS.Space.l) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96)
-                if case .failed(let m) = model.mode {
-                    Label("Il motore locale non è partito", systemImage: "exclamationmark.triangle.fill").foregroundStyle(DS.Palette.error)
-                    Text(m).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary).textSelection(.enabled).frame(maxWidth: 480)
-                    Button("Riprova") { Task { await model.startEngine() } }.buttonStyle(.borderedProminent).tint(DS.Palette.blue)
-                } else {
-                    ProgressView()
-                    Text("Avvio del motore locale…").font(DS.Typeface.body).foregroundStyle(DS.Palette.textSecondary)
+            ZStack {
+                FuturisticBackgroundView(coreCenter: CGPoint(x: geo.size.width / 2, y: geo.size.height / 2), coreSize: 420, glow: 0.3, animated: false)
+                VStack(spacing: DS.Space.l) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96)
+                    if case .failed(let m) = model.mode {
+                        Label("Il motore locale non è partito", systemImage: "exclamationmark.triangle.fill").foregroundStyle(DS.Palette.error)
+                        Text(m).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary).textSelection(.enabled).frame(maxWidth: 480)
+                        Button("Riprova") { Task { await model.startEngine() } }.buttonStyle(.borderedProminent).tint(DS.Palette.blue)
+                    } else {
+                        ProgressView()
+                        Text("Avvio del motore locale…").font(DS.Typeface.body).foregroundStyle(DS.Palette.textSecondary)
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
         }
         .frame(minWidth: 720, minHeight: 480)
     }

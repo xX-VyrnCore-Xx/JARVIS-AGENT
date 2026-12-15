@@ -26,7 +26,7 @@ Establish reproducible multi-platform engineering workflow.
 
 **Acceptance (AT-DEV-002):** CI catches formatting and lint regressions.
 
-**Target:** M00 · **Evidence status:** NOT_RUN
+**Target:** M00 · **Evidence status:** PASS
 
 ### REQ-DEV-003 — Ci
 

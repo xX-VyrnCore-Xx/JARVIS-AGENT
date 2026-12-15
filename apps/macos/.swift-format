@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "indentation": { "spaces": 4 },
+  "lineLength": 200,
+  "maximumBlankLines": 1,
+  "respectsExistingLineBreaks": true,
+  "lineBreakBeforeEachArgument": false,
+  "rules": {
+    "DoNotUseSemicolons": false,
+    "NoBlockComments": false,
+    "AlwaysUseLowerCamelCase": false,
+    "AllPublicDeclarationsHaveDocumentation": false,
+    "OrderedImports": true,
+    "UseShorthandTypeNames": true,
+    "NeverForceUnwrap": false,
+    "NeverUseForceTry": false,
+    "NeverUseImplicitlyUnwrappedOptionals": false,
+    "FileScopedDeclarationPrivacy": false,
+    "UseLetInEveryBoundCaseVariable": false,
+    "ReplaceForEachWithForLoop": false,
+    "NoAssignmentInExpressions": false,
+    "BeginDocumentationCommentWithOneLineSummary": false
+  }
+}

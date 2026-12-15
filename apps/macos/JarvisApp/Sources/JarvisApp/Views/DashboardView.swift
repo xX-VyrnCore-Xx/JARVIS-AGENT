@@ -21,10 +21,15 @@ struct DashboardView: View {
                     HolographicCoreView(
                         state: model.visualState, audioLevel: model.micLevel, reduceMotion: model.reduceMotion,
                         lowPower: model.lowPower, thermalPressure: model.thermalPressure,
-                        onRenderer: { r in DispatchQueue.main.async { renderer = r; PerfProbe.attach(r) } })
-                        .frame(width: coreSide, height: coreSide)
-                        .position(coreCenter)
-                        .accessibilityLabel("Nucleo JARVIS, stato \(model.visualState.rawValue)")
+                        onRenderer: { r in
+                            DispatchQueue.main.async {
+                                renderer = r; PerfProbe.attach(r)
+                            }
+                        }
+                    )
+                    .frame(width: coreSide, height: coreSide)
+                    .position(coreCenter)
+                    .accessibilityLabel("Nucleo JARVIS, stato \(model.visualState.rawValue)")
                 }
                 VStack(spacing: 0) {
                     DashboardHeaderView(model: model)
@@ -50,7 +55,9 @@ struct DashboardView: View {
     /// Sections other than the dashboard have no sidebar to return from: a single back button does it.
     private func sectionFrame<V: View>(@ViewBuilder _ body: () -> V) -> some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
-            Button { withAnimation(DS.Motion.select) { model.selected = .dashboard } } label: {
+            Button {
+                withAnimation(DS.Motion.select) { model.selected = .dashboard }
+            } label: {
                 Label("Dashboard", systemImage: "chevron.left").font(DS.Typeface.caption)
             }
             .buttonStyle(.plain).foregroundStyle(DS.Palette.cyan)
@@ -105,11 +112,15 @@ struct SectionDetailView: View {
             switch Capabilities.availability(of: item.section) {
             case .unavailable(let reason):
                 VStack(alignment: .leading, spacing: DS.Space.s) {
-                    HStack(spacing: 6) { StatusDot(tone: .unavailable); Text("Non ancora disponibile").font(DS.Typeface.title) }
+                    HStack(spacing: 6) {
+                        StatusDot(tone: .unavailable); Text("Non ancora disponibile").font(DS.Typeface.title)
+                    }
                     Text(reason).font(DS.Typeface.body).foregroundStyle(DS.Palette.textSecondary)
                 }
             case .available:
-                if item == .system { SystemDetail(model: model) } else {
+                if item == .system {
+                    SystemDetail(model: model)
+                } else {
                     Text("Questa sezione ha il proprio client in arrivo.").font(DS.Typeface.body)
                 }
             }
@@ -141,8 +152,10 @@ private struct SystemDetail: View {
     }
 
     private func row(_ k: String, _ v: String) -> some View {
-        HStack { Text(k).foregroundStyle(DS.Palette.textSecondary); Spacer(); Text(v).font(DS.Typeface.metric) }
-            .font(DS.Typeface.body)
+        HStack {
+            Text(k).foregroundStyle(DS.Palette.textSecondary); Spacer(); Text(v).font(DS.Typeface.metric)
+        }
+        .font(DS.Typeface.body)
     }
 }
 
@@ -176,7 +189,11 @@ struct CommandPalette: View {
                 .onSubmit { if let f = results.first { f.run(); dismiss() } }
             Divider()
             List(results) { cmd in
-                Button { cmd.run(); dismiss() } label: { Label(cmd.title, systemImage: cmd.symbol) }.buttonStyle(.plain)
+                Button {
+                    cmd.run(); dismiss()
+                } label: {
+                    Label(cmd.title, systemImage: cmd.symbol)
+                }.buttonStyle(.plain)
             }
             .scrollContentBackground(.hidden)
             if results.isEmpty { Text("Nessun risultato").font(DS.Typeface.body).foregroundStyle(DS.Palette.textSecondary).padding() }

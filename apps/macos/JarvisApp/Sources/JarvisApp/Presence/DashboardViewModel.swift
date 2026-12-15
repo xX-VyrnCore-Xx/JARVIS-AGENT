@@ -1,8 +1,8 @@
 import AppKit
 import Foundation
 import JarvisClientKit
-import Observation
 import JarvisCoreAPI
+import Observation
 
 enum NavItem: String, CaseIterable, Identifiable {
     case dashboard, chat, agents, tools, memory, connectors, analytics, system
@@ -192,7 +192,9 @@ final class DashboardViewModel {
             google = try? await connection.connectorStatus()
             if selected == .chat, let states = try? await connection.runStates() { runStates = states }
         } catch {
-            if ProcessInfo.processInfo.environment["JARVIS_DEBUG"] == "1" { FileHandle.standardError.write(Data("tick failed: \(error) socket=\(socketPath) connection=\(connection == nil ? "nil" : "ok")\n".utf8)) }
+            if ProcessInfo.processInfo.environment["JARVIS_DEBUG"] == "1" {
+                FileHandle.standardError.write(Data("tick failed: \(error) socket=\(socketPath) connection=\(connection == nil ? "nil" : "ok")\n".utf8))
+            }
             link.failed(at: now)
             core = nil
             overview = nil
@@ -238,16 +240,18 @@ final class DashboardViewModel {
         guard let connection else { memoryError = "Il Core non è raggiungibile."; return }
         let q = query.trimmingCharacters(in: .whitespaces)
         do {
-            if q.isEmpty { memories = try await connection.memories(); memoryNote = ""; memorySearched = false }
-            else { let r = try await connection.searchMemory(q); memories = r.items; memoryNote = r.note; memorySearched = true }
+            if q.isEmpty {
+                memories = try await connection.memories(); memoryNote = ""; memorySearched = false
+            } else {
+                let r = try await connection.searchMemory(q); memories = r.items; memoryNote = r.note; memorySearched = true
+            }
             memoryError = nil
         } catch { memoryError = "Il Core ha rifiutato la richiesta: \(error)" }
     }
 
     func forget(memory id: String, query: String) async {
         guard let connection else { return }
-        do { try await connection.forget(memory: id); await loadMemories(query: query) }
-        catch { memoryError = "Cancellazione non riuscita: \(error)" }
+        do { try await connection.forget(memory: id); await loadMemories(query: query) } catch { memoryError = "Cancellazione non riuscita: \(error)" }
     }
 
     func importGoogleClient(json: String) async {
@@ -269,14 +273,14 @@ final class DashboardViewModel {
 
     private func runConnector(_ op: (CoreConnection) async throws -> ConnectorInfo) async {
         guard let connection else { connectorMessage = "Il Core non è raggiungibile."; return }
-        do { google = try await op(connection); connectorMessage = nil }
-        catch { connectorMessage = "Il Core ha rifiutato: \(error)" }
+        do { google = try await op(connection); connectorMessage = nil } catch { connectorMessage = "Il Core ha rifiutato: \(error)" }
     }
 
     func loadChat() async {
         guard let connection, let id = conversationID else { return }
-        do { chatTurns = try await connection.turns(conversation: id); chatError = nil }
-        catch { conversationID = nil; UserDefaults.standard.removeObject(forKey: "jarvis.conversation.id"); chatTurns = [] }
+        do { chatTurns = try await connection.turns(conversation: id); chatError = nil } catch {
+            conversationID = nil; UserDefaults.standard.removeObject(forKey: "jarvis.conversation.id"); chatTurns = []
+        }
     }
 
     /// Sends one message. The Core answers (or says it cannot); nothing is invented here. The
@@ -316,7 +320,9 @@ final class DashboardViewModel {
         defer { chatBusy = false }
         do {
             let id: String
-            if let existing = conversationID { id = existing } else {
+            if let existing = conversationID {
+                id = existing
+            } else {
                 id = try await connection.createConversation(title: "Conversazione")
                 conversationID = id
                 UserDefaults.standard.set(id, forKey: "jarvis.conversation.id")

@@ -149,7 +149,9 @@ struct GlassPanel<Content: View>: View {
         }
         .overlay {
             PanelShape()
-                .stroke(LinearGradient(colors: [DS.Palette.cyan.opacity(0.65), DS.Palette.blue.opacity(0.18), DS.Palette.cyan.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: DS.Line.hairline)
+                .stroke(
+                    LinearGradient(colors: [DS.Palette.cyan.opacity(0.65), DS.Palette.blue.opacity(0.18), DS.Palette.cyan.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: DS.Line.hairline)
         }
         .shadow(color: DS.Palette.cyan.opacity(0.10), radius: 10)
         .accessibilityElement(children: .contain)

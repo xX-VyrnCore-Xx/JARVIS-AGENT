@@ -14,7 +14,7 @@ struct CoreSample: Sendable, Equatable {
     var dependencies: [Dependency]
     var roundTrip: TimeInterval
     var counters: [String: UInt64]
-    var gauges: [String: Double]      // only gauges the Core marked `known`
+    var gauges: [String: Double]  // only gauges the Core marked `known`
 }
 
 /// What `SystemService.Overview` answered. Absent facts stay absent.
@@ -179,8 +179,9 @@ actor CoreConnection {
     }
 
     private func connectorInfo(_ s: Jarvis_V1_ConnectorStatus) -> ConnectorInfo {
-        ConnectorInfo(provider: s.provider, state: s.state, granted: s.grantedScopes, missing: s.missingScopes,
-                      operations: s.availableOperations, detail: s.detail, hasClient: s.hasClient_p)
+        ConnectorInfo(
+            provider: s.provider, state: s.state, granted: s.grantedScopes, missing: s.missingScopes,
+            operations: s.availableOperations, detail: s.detail, hasClient: s.hasClient_p)
     }
 
     func connectorStatus() async throws -> ConnectorInfo {
@@ -225,9 +226,10 @@ actor CoreConnection {
         var options = CallOptions.defaults; options.timeout = .seconds(5)
         let r = try await Jarvis_V1_MemoryService.Client(wrapping: client).list(req, options: options)
         return r.records.map {
-            MemoryItem(id: $0.memoryID, type: $0.memoryType, scope: $0.scope, classification: $0.classification, content: $0.content,
-                       sourceKind: $0.sourceKind, sourceRef: $0.sourceRef, confirmed: $0.confirmed, revision: $0.revision,
-                       updated: Date(timeIntervalSince1970: TimeInterval($0.updatedAt)), score: nil)
+            MemoryItem(
+                id: $0.memoryID, type: $0.memoryType, scope: $0.scope, classification: $0.classification, content: $0.content,
+                sourceKind: $0.sourceKind, sourceRef: $0.sourceRef, confirmed: $0.confirmed, revision: $0.revision,
+                updated: Date(timeIntervalSince1970: TimeInterval($0.updatedAt)), score: nil)
         }
     }
 
@@ -238,8 +240,9 @@ actor CoreConnection {
         var options = CallOptions.defaults; options.timeout = .seconds(5)
         let r = try await Jarvis_V1_MemoryService.Client(wrapping: client).search(req, options: options)
         let items = r.hits.map {
-            MemoryItem(id: $0.memoryID, type: $0.memoryType, scope: $0.scope, classification: $0.classification, content: $0.excerpt,
-                       sourceKind: $0.sourceKind, sourceRef: $0.sourceRef, confirmed: $0.provenance >= 1, revision: 0, updated: Date(), score: $0.score)
+            MemoryItem(
+                id: $0.memoryID, type: $0.memoryType, scope: $0.scope, classification: $0.classification, content: $0.excerpt,
+                sourceKind: $0.sourceKind, sourceRef: $0.sourceRef, confirmed: $0.provenance >= 1, revision: 0, updated: Date(), score: $0.score)
         }
         return (items, r.semanticIndex)
     }
@@ -295,8 +298,9 @@ actor CoreConnection {
     }
 
     private static func turn(_ t: Jarvis_V1_Turn) -> ChatTurn {
-        ChatTurn(id: t.turnID, seq: t.seq, role: t.role, content: t.content, status: t.status, path: t.path,
-                 provider: t.provider, modelID: t.modelID, date: t.createdAt.date, runID: t.runID)
+        ChatTurn(
+            id: t.turnID, seq: t.seq, role: t.role, content: t.content, status: t.status, path: t.path,
+            provider: t.provider, modelID: t.modelID, date: t.createdAt.date, runID: t.runID)
     }
 
     private static func phase(_ p: Jarvis_V1_RuntimePhase) -> CorePhase {

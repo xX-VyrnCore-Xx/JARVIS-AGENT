@@ -1,5 +1,7 @@
+import AVFoundation
 import Foundation
 import Testing
+
 @testable import JarvisClientKit
 
 private let t0 = Date(timeIntervalSince1970: 1_000_000)
@@ -102,7 +104,9 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
     }
 
     @Test func anUnreachableCoreIsAlwaysOfflineWhateverElseIsClaimed() {
-        var i = inputs { $0.micCapturing = true; $0.workloadActive = true; $0.speechPlaying = true }
+        var i = inputs {
+            $0.micCapturing = true; $0.workloadActive = true; $0.speechPlaying = true
+        }
         i.link = .offline(since: t0)
         #expect(Presence.derive(i) == .offline)
         i.link = .connecting
@@ -123,8 +127,16 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
     }
 
     @Test func failuresOutrankActivityAndApprovalOutranksSpeech() {
-        #expect(Presence.derive(inputs { $0.anyDependencyFailed = true; $0.workloadActive = true }) == .error)
-        #expect(Presence.derive(inputs { $0.awaitingApproval = true; $0.speechPlaying = true }) == .awaitingApproval)
+        #expect(
+            Presence.derive(
+                inputs {
+                    $0.anyDependencyFailed = true; $0.workloadActive = true
+                }) == .error)
+        #expect(
+            Presence.derive(
+                inputs {
+                    $0.awaitingApproval = true; $0.speechPlaying = true
+                }) == .awaitingApproval)
     }
 
     @Test func styleBlendingConvergesWithoutOvershoot() {
@@ -159,9 +171,21 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
     }
 
     @Test func securityAlertAndSuspensionAreDerivedAndOutrankDecoration() {
-        #expect(Presence.derive(inputs { $0.securityAlert = true; $0.speechPlaying = true; $0.awaitingApproval = true }) == .securityAlert)
-        #expect(Presence.derive(inputs { $0.phase = .suspended; $0.workloadActive = true }) == .suspended)
-        #expect(Presence.derive(inputs { $0.anyDependencyFailed = true; $0.phase = .suspended }) == .error)
+        #expect(
+            Presence.derive(
+                inputs {
+                    $0.securityAlert = true; $0.speechPlaying = true; $0.awaitingApproval = true
+                }) == .securityAlert)
+        #expect(
+            Presence.derive(
+                inputs {
+                    $0.phase = .suspended; $0.workloadActive = true
+                }) == .suspended)
+        #expect(
+            Presence.derive(
+                inputs {
+                    $0.anyDependencyFailed = true; $0.phase = .suspended
+                }) == .error)
         var i = inputs { $0.securityAlert = true }
         i.link = .offline(since: t0)
         #expect(Presence.derive(i) == .offline, "a disconnected Core never looks alerted or online")
@@ -170,7 +194,11 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
     @Test func degradedShowsOnlyWhenNothingMoreImportantIsHappening() {
         #expect(Presence.derive(inputs { $0.anyDependencyDegraded = true }) == .degraded)
         #expect(Presence.derive(inputs { $0.phase = .safeMode }) == .degraded)
-        #expect(Presence.derive(inputs { $0.anyDependencyDegraded = true; $0.workloadActive = true }) == .executing)
+        #expect(
+            Presence.derive(
+                inputs {
+                    $0.anyDependencyDegraded = true; $0.workloadActive = true
+                }) == .executing)
     }
 
     @Test func everyStateHasADistinctStyleAndAlertsAreVisiblyLouder() {
@@ -258,7 +286,6 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
     }
 }
 
-import AVFoundation
 @Suite struct LocalSpeechTests {
     @Test func languageIsDetectedFromTheText() {
         #expect(LocalSpeech.language(of: "Ciao, ho trovato tre file nella cartella.") == "it")

@@ -23,10 +23,11 @@ struct FrameStats: Sendable {
             let s = a.sorted(); return s[min(s.count - 1, Int(Double(s.count) * p))]
         }
         let avgInterval = intervals.isEmpty ? 0 : intervals.reduce(0, +) / Double(intervals.count)
-        return String(format: "frames=%d fps=%.1f interval_p95=%.2fms cpu_avg=%.2fms cpu_p95=%.2fms gpu_avg=%.2fms gpu_p95=%.2fms",
-                      frames, avgInterval > 0 ? 1000 / avgInterval : 0, pct(intervals, 0.95),
-                      cpuMs.isEmpty ? 0 : cpuMs.reduce(0, +) / Double(cpuMs.count), pct(cpuMs, 0.95),
-                      gpuMs.isEmpty ? 0 : gpuMs.reduce(0, +) / Double(gpuMs.count), pct(gpuMs, 0.95))
+        return String(
+            format: "frames=%d fps=%.1f interval_p95=%.2fms cpu_avg=%.2fms cpu_p95=%.2fms gpu_avg=%.2fms gpu_p95=%.2fms",
+            frames, avgInterval > 0 ? 1000 / avgInterval : 0, pct(intervals, 0.95),
+            cpuMs.isEmpty ? 0 : cpuMs.reduce(0, +) / Double(cpuMs.count), pct(cpuMs, 0.95),
+            gpuMs.isEmpty ? 0 : gpuMs.reduce(0, +) / Double(gpuMs.count), pct(gpuMs, 0.95))
     }
 }
 
@@ -60,8 +61,8 @@ final class MetalCoreRenderer: NSObject, MTKViewDelegate {
 
     init?(view: MTKView) {
         guard let device = view.device ?? MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
-              let library = try? CoreShaderLibrary.makeLibrary(device: device),
-              let particles = CoreParticleSystem(device: device)
+            let library = try? CoreShaderLibrary.makeLibrary(device: device),
+            let particles = CoreParticleSystem(device: device)
         else { return nil }
         self.device = device
         self.queue = queue
@@ -115,7 +116,7 @@ final class MetalCoreRenderer: NSObject, MTKViewDelegate {
         angles += SIMD3<Float>(0.21, 0.33, 0.12) * spin
 
         guard let drawable = view.currentDrawable, let pass = view.currentRenderPassDescriptor,
-              let cb = queue.makeCommandBuffer(), let enc = cb.makeRenderCommandEncoder(descriptor: pass)
+            let cb = queue.makeCommandBuffer(), let enc = cb.makeRenderCommandEncoder(descriptor: pass)
         else { return }
 
         let size = view.drawableSize

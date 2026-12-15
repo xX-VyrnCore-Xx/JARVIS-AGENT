@@ -53,15 +53,15 @@ public enum Tint: Sendable, Equatable { case gold, amber, red, dim }
 /// Rendering intent for a state. The renderer blends smoothly between two styles, so transitions
 /// never jump.
 public struct VisualStyle: Sendable, Equatable {
-    public var rotation: Double      // multiplier on base angular speed
-    public var pulse: Double         // 0...1 amplitude of the breathing pulse
-    public var pulseRate: Double     // Hz
-    public var flow: Double          // energy flow / particle speed multiplier
-    public var brightness: Double    // 0...1.2
-    public var particles: Double     // 0...1 share of the particle budget in use
-    public var warm: Double          // 0 gold ... 1 deep orange
-    public var alert: Double         // 0...1 shift towards red/amber alarm colour
-    public var amber: Double         // 0...1 shift towards the approval amber
+    public var rotation: Double  // multiplier on base angular speed
+    public var pulse: Double  // 0...1 amplitude of the breathing pulse
+    public var pulseRate: Double  // Hz
+    public var flow: Double  // energy flow / particle speed multiplier
+    public var brightness: Double  // 0...1.2
+    public var particles: Double  // 0...1 share of the particle budget in use
+    public var warm: Double  // 0 gold ... 1 deep orange
+    public var alert: Double  // 0...1 shift towards red/amber alarm colour
+    public var amber: Double  // 0...1 shift towards the approval amber
 
     public static func of(_ s: CoreVisualState) -> VisualStyle {
         switch s {
@@ -102,7 +102,6 @@ public enum ParticleBudget {
         return max(64, Int(Double(base) * f))
     }
 }
-
 
 /// Speech state derived from what the speaker is really doing (REQ-PRE-003, REQ-VOICE-102, REQ-VOC-003).
 ///
@@ -208,9 +207,7 @@ public struct FramePacer: Sendable, Equatable {
         samples.append(frameMs)
         if samples.count > 600 { samples.removeFirst(samples.count - 600) }
         smoothedMs = smoothedMs == 0 ? frameMs : smoothedMs * 0.9 + frameMs * 0.1
-        if frameMs > budgetMs * 1.25 { slowFrames += 1; badStreak += 1; goodStreak = 0 }
-        else if frameMs < budgetMs * 0.8 { goodStreak += 1; badStreak = 0 }
-        else { badStreak = 0 }
+        if frameMs > budgetMs * 1.25 { slowFrames += 1; badStreak += 1; goodStreak = 0 } else if frameMs < budgetMs * 0.8 { goodStreak += 1; badStreak = 0 } else { badStreak = 0 }
         if badStreak >= 8, let lower = QualityTier(rawValue: tier.rawValue - 1) { tier = lower; badStreak = 0 }
         if goodStreak >= 240, let higher = QualityTier(rawValue: tier.rawValue + 1) { tier = higher; goodStreak = 0 }
         if tier > ceiling { tier = ceiling }
