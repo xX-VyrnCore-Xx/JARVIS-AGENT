@@ -5,11 +5,13 @@
 //! encryption at rest, DB roles and outbox delivery are NOT implemented here yet.
 
 mod audit;
+mod delivery;
 mod execute;
 mod migrate;
 mod security;
 
 pub use audit::{Anchor, AuditEvent, AuditReport};
+pub use delivery::{OutboxItem, RecoveryReport};
 pub use execute::{CommandOutcome, Executed};
 pub use security::PrincipalKind;
 

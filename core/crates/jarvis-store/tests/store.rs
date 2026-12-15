@@ -518,3 +518,264 @@ async fn pairing_code_is_single_use_expiring_and_grants_nothing() {
     // Rejections are audited and the chain stays valid.
     store.verify_audit(None).await.unwrap();
 }
+
+fn aid(n: u32) -> String {
+    format!("c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d{n:04x}")
+}
+
+fn cid(n: u32) -> String {
+    format!("0b6f7e0e-2f55-4c40-9d1f-6f1f3a1c{n:04x}")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn outbox_is_at_least_once_redelivers_after_expired_claim_and_inbox_deduplicates() {
+    use time::Duration;
+    let (_cl, store) = setup().await;
+    let t = now();
+    for i in 0..3 {
+        store
+            .execute(&cmd(&cid(i), &aid(i), 0, b"p"), &Fixed(t))
+            .await
+            .unwrap();
+    }
+    let first = store
+        .claim_outbox(10, Duration::seconds(30), t)
+        .await
+        .unwrap();
+    assert_eq!(first.len(), 3);
+    assert!(first.iter().all(|i| i.attempts == 1));
+    // While claimed, nobody else receives them.
+    assert!(
+        store
+            .claim_outbox(10, Duration::seconds(30), t)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    // Consumer handles one and acks; the others' claim expires (consumer crashed).
+    let local_effects = std::sync::atomic::AtomicU32::new(0);
+    for item in &first[..1] {
+        if store
+            .consume_once("projector", item.event_id, t)
+            .await
+            .unwrap()
+        {
+            local_effects.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        store.ack_outbox(item.event_id, t).await.unwrap();
+    }
+    let later = t + Duration::seconds(31);
+    let again = store
+        .claim_outbox(10, Duration::seconds(30), later)
+        .await
+        .unwrap();
+    assert_eq!(
+        again.len(),
+        2,
+        "unacked items are redelivered, acked ones are not"
+    );
+    assert!(again.iter().all(|i| i.attempts == 2));
+    // Duplicate delivery of an already-consumed event must not repeat the local mutation.
+    for _ in 0..3 {
+        if store
+            .consume_once("projector", first[0].event_id, later)
+            .await
+            .unwrap()
+        {
+            local_effects.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+    assert_eq!(local_effects.load(std::sync::atomic::Ordering::SeqCst), 1);
+    // A different consumer is independent.
+    assert!(
+        store
+            .consume_once("indexer", first[0].event_id, later)
+            .await
+            .unwrap()
+    );
+    for item in &again {
+        store.ack_outbox(item.event_id, later).await.unwrap();
+    }
+    assert!(
+        store
+            .claim_outbox(10, Duration::seconds(30), later + Duration::seconds(99))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn concurrent_claimers_never_share_a_live_claim() {
+    use time::Duration;
+    let (_cl, store) = setup().await;
+    let store = Arc::new(store);
+    let t = now();
+    for i in 0..30 {
+        store
+            .execute(&cmd(&cid(i), &aid(i), 0, b"p"), &Fixed(t))
+            .await
+            .unwrap();
+    }
+    let mut tasks = Vec::new();
+    for _ in 0..6 {
+        let s = store.clone();
+        tasks.push(tokio::spawn(async move {
+            s.claim_outbox(10, Duration::seconds(60), t).await.unwrap()
+        }));
+    }
+    let mut seen = std::collections::HashSet::new();
+    for task in tasks {
+        for item in task.await.unwrap() {
+            assert!(
+                seen.insert(item.event_id),
+                "event claimed twice concurrently"
+            );
+        }
+    }
+    assert_eq!(seen.len(), 30);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn core_lease_is_exclusive_fenced_and_expires() {
+    use time::Duration;
+    let (_cl, store) = setup().await;
+    let t = now();
+    let (a, b) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+    let ttl = Duration::seconds(30);
+    let e1 = store.acquire_core_lease(a, ttl, t).await.unwrap();
+    assert_eq!(
+        store.acquire_core_lease(a, ttl, t).await.unwrap(),
+        e1,
+        "same holder keeps its epoch"
+    );
+    match store.acquire_core_lease(b, ttl, t).await {
+        Err(StoreError::Rejected(d)) => assert_eq!(d.code, "runtime.lease_held"),
+        other => panic!("unexpected {other:?}"),
+    }
+    store
+        .renew_core_lease(a, ttl, t + Duration::seconds(10))
+        .await
+        .unwrap();
+    assert!(store.renew_core_lease(b, ttl, t).await.is_err());
+    // After expiry b takes over with a higher epoch, and a can no longer renew.
+    let later = t + Duration::seconds(100);
+    let e2 = store.acquire_core_lease(b, ttl, later).await.unwrap();
+    assert!(e2 > e1);
+    assert!(store.renew_core_lease(a, ttl, later).await.is_err());
+    // Release by a non-holder is a no-op; release by the holder frees it.
+    store.release_core_lease(a).await.unwrap();
+    assert!(store.acquire_core_lease(a, ttl, later).await.is_err());
+    store.release_core_lease(b).await.unwrap();
+    assert!(store.acquire_core_lease(a, ttl, later).await.is_ok());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn recovery_reports_what_the_outbox_still_owes() {
+    use time::Duration;
+    let (_cl, store) = setup().await;
+    let t = now();
+    for i in 0..4 {
+        store
+            .execute(&cmd(&cid(i), &aid(i), 0, b"p"), &Fixed(t))
+            .await
+            .unwrap();
+    }
+    let claimed = store
+        .claim_outbox(2, Duration::seconds(10), t)
+        .await
+        .unwrap();
+    store.ack_outbox(claimed[0].event_id, t).await.unwrap();
+    let rep = store.recover(t + Duration::seconds(60)).await.unwrap();
+    assert_eq!((rep.undelivered, rep.expired_claims), (3, 1));
+}
+
+/// AT-RUN-003: crash injection. The database is killed (immediate shutdown, no checkpoint) while
+/// commands are in flight. After crash recovery every command that was acknowledged as applied must
+/// have its event and outbox row, sequences must be gapless, and no outbox row may be orphaned.
+#[tokio::test(flavor = "multi_thread")]
+async fn crash_mid_flight_loses_no_acknowledged_event() {
+    let cl = Cluster::start();
+    let store = Arc::new(Store::connect(&cl.config(), 12).unwrap());
+    store.migrate().await.unwrap();
+    let acked = Arc::new(std::sync::Mutex::new(Vec::<(String, u64)>::new()));
+    let mut tasks = Vec::new();
+    for i in 0..600u32 {
+        let (s, a) = (store.clone(), acked.clone());
+        tasks.push(tokio::spawn(async move {
+            // 6 aggregates, so sequences interleave.
+            let agg = aid(i % 6);
+            let id = cid(i);
+            if let Ok(r) = s
+                .execute(&cmd(&id, &agg, 0, &i.to_be_bytes()), &Fixed(now()))
+                .await
+                && let CommandOutcome::Applied { revision } = r.outcome
+            {
+                a.lock().unwrap().push((id, revision));
+            }
+        }));
+    }
+    // Crash once ~15% are acknowledged, so many commands are provably still in flight.
+    while acked.lock().unwrap().len() < 90 {
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+    }
+    cl.stop(); // crash: immediate shutdown
+    for t in tasks {
+        let _ = t.await;
+    }
+    cl.restart();
+
+    let (c, conn) = cl.config().connect(NoTls).await.unwrap();
+    tokio::spawn(conn);
+    let acked = acked.lock().unwrap().clone();
+    assert!(acked.len() < 600, "the crash must interrupt in-flight work");
+    for (id, revision) in &acked {
+        let applied: i64 = c
+            .query_one(
+                "select count(*) from core.command_ledger l
+                 join core.event e on e.causation_id = l.command_id
+                 join core.outbox o on o.event_id = e.event_id
+                 where l.command_id = $1 and e.sequence = $2",
+                &[
+                    &uuid::Uuid::parse_str(id).unwrap(),
+                    &i64::try_from(*revision).unwrap(),
+                ],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(
+            applied, 1,
+            "acknowledged command {id} lost its event or outbox row"
+        );
+    }
+    let orphan_events: i64 = c
+        .query_one("select count(*) from core.event e left join core.outbox o using (event_id) where o.event_id is null", &[])
+        .await.unwrap().get(0);
+    assert_eq!(orphan_events, 0, "event committed without outbox row");
+    let gaps: i64 = c
+        .query_one(
+            "select count(*) from (select aggregate_id, max(sequence) m, count(*) n
+                                   from core.event group by aggregate_id) g where m <> n",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(gaps, 0, "sequence gap after crash recovery");
+    let rev_mismatch: i64 = c
+        .query_one(
+            "select count(*) from core.aggregate a
+             where a.revision <> (select coalesce(max(sequence), 0) from core.event e where e.aggregate_id = a.aggregate_id)",
+            &[],
+        )
+        .await.unwrap().get(0);
+    assert_eq!(
+        rev_mismatch, 0,
+        "aggregate revision diverged from its event log"
+    );
+    eprintln!(
+        "crash test: {} commands acknowledged before the crash",
+        acked.len()
+    );
+}

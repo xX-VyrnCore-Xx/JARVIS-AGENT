@@ -106,6 +106,34 @@ impl Cluster {
             .output();
     }
 
+    /// Starts the stopped server again on the same data directory (crash recovery runs).
+    pub fn restart(&self) {
+        let data = self.dir.path().join("data");
+        let opts = format!(
+            "-c listen_addresses= -c unix_socket_directories={} -c fsync=off -c max_connections=50",
+            self.dir.path().display()
+        );
+        let out = Command::new(self.bin.join("pg_ctl"))
+            .args([
+                "-D",
+                data.to_str().unwrap(),
+                "-o",
+                &opts,
+                "-w",
+                "-l",
+                self.dir.path().join("log2").to_str().unwrap(),
+                "start",
+            ])
+            .env("LC_ALL", "en_US.UTF-8")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "restart failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
     #[must_use]
     pub fn dir(&self) -> &Path {
         self.dir.path()

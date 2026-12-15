@@ -349,13 +349,22 @@ async fn peer_with_a_foreign_uid_is_unauthenticated() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn second_core_on_the_same_socket_is_refused() {
+async fn second_core_on_the_same_database_is_refused_until_the_first_releases() {
     let e = boot(None).await;
     let other = Daemon::new(e.store.clone(), Arc::new(Fixed(now())), None);
-    other.start().await.unwrap();
-    let r = other.serve(&e.sock, std::future::pending::<()>()).await;
-    assert!(matches!(r, Err(jarvis_core::ServeError::AlreadyRunning)));
-    shutdown(e).await;
+    match other.start().await {
+        Err(jarvis_core::ServeError::Store(jarvis_store::StoreError::Rejected(d))) => {
+            assert_eq!(d.code, "runtime.lease_held");
+        }
+        r => panic!("expected lease_held, got {r:?}"),
+    }
+    assert_eq!(other.status().phase, RuntimePhase::Initializing);
+    let store = e.store.clone();
+    let _ = e.stop.send(());
+    e.task.await.unwrap();
+    // The graceful shutdown released the lease, so a new instance may start.
+    let next = Daemon::new(store, Arc::new(Fixed(now())), None);
+    next.start().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]

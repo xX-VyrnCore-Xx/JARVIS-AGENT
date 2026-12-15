@@ -39,6 +39,16 @@ Verified on macOS arm64 with real PostgreSQL 17.12 (no mocks):
 
 Not done: custody of the anchoring secret and scheduled anchoring (callers pass it in; nothing manages it yet), pairing over gRPC and mutual device authentication/passkeys (REQ-IAM-001 stays NOT_RUN), short-lived principal grants with rotation, ABAC and capability scopes, audit of sensitive reads and external calls (none exist yet), redaction beyond identifiers, audit export. REQ-SEC-003 stays NOT_RUN until anchoring is operated, not just verifiable.
 
+## M01 slice 4 (on `main`)
+
+Verified on macOS arm64 with real PostgreSQL 17.12 (no mocks):
+* Outbox delivery, at-least-once: `claim_outbox` (FOR UPDATE SKIP LOCKED, claim lease, attempt counter), `ack_outbox`, redelivery after an expired claim, and a durable per-consumer `core.inbox` (`consume_once`) so duplicate delivery does not repeat a local mutation. 6 concurrent claimers never share a live claim. No exactly-once claim for remote effects.
+* Exclusive Core lease with fencing epoch (`acquire/renew/release_core_lease`): second Core on the same database is refused (`runtime.lease_held`) until the first releases or the lease expires; the daemon takes the lease in `start()`, renews every 10 s, drops to SAFE_MODE if renewal fails, and releases on graceful shutdown.
+* Startup `recover()` reports undelivered outbox items and expired claims; nothing is dropped.
+* AT-RUN-003 crash injection at the database level: PostgreSQL is killed with an immediate shutdown while 600 commands are in flight (about 110-130 acknowledged); after crash recovery every acknowledged command has its event and outbox row, no event lacks an outbox row, sequences are gapless and aggregate revisions equal their event logs. Run 3 times; passes.
+
+Not done: no outbox dispatcher or consumers run inside the daemon yet (there is nothing to deliver to), task leases and reconciliation of unknown external effects (no tasks or external effects exist), crash injection of the Core process itself (only the database was crashed) and at other transaction boundaries, event streams with cursors (REQ-COM-004), lease takeover while the old holder is still alive but partitioned is fenced by epoch only at the lease row, not yet on writes. REQ-RUN-003 and REQ-COM-003 stay NOT_RUN.
+
 ## Done — M00 (verified on macOS arm64 only)
 
 | Item | Requirement | Evidence |

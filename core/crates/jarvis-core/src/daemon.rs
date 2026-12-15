@@ -8,9 +8,11 @@ use jarvis_contracts::v1::{
 };
 use jarvis_domain::{Clock, DomainError, RuntimeStatus};
 use jarvis_store::{Store, StoreError};
+use time::Duration;
 use tokio::net::{UnixListener, UnixStream};
 use tokio_stream::wrappers::UnixListenerStream;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
+use uuid::Uuid;
 
 use crate::service::Svc;
 
@@ -34,10 +36,13 @@ pub enum ServeError {
     Lifecycle(#[from] DomainError),
 }
 
+const LEASE_TTL: Duration = Duration::seconds(30);
+
 /// The Core process state shared by all gRPC services.
 pub struct Daemon {
     pub(crate) store: Store,
     pub(crate) clock: Arc<dyn Clock>,
+    holder: Uuid,
     status: RwLock<RuntimeStatus>,
     /// Peer uid accepted by the services; resolved from the socket owner when `None` at construction.
     peer_uid: RwLock<Option<u32>>,
@@ -50,14 +55,27 @@ impl Daemon {
         Arc::new(Self {
             store,
             clock,
+            holder: Uuid::new_v4(),
             status: RwLock::new(RuntimeStatus::default()),
             peer_uid: RwLock::new(peer_uid),
         })
     }
 
-    /// Applies migrations and enters `READY`. A failure leaves the daemon in `INITIALIZING`.
+    /// Applies migrations, takes the exclusive Core lease, runs recovery and enters `READY`.
+    /// A failure (including a lease held by another instance) leaves the daemon in `INITIALIZING`.
     pub async fn start(&self) -> Result<(), ServeError> {
         self.store.migrate().await?;
+        let epoch = self
+            .store
+            .acquire_core_lease(self.holder, LEASE_TTL, self.clock.now())
+            .await?;
+        let rec = self.store.recover(self.clock.now()).await?;
+        info!(
+            epoch,
+            undelivered = rec.undelivered,
+            expired_claims = rec.expired_claims,
+            "recovery complete"
+        );
         self.transition(RuntimePhase::Ready)?;
         info!("core ready");
         Ok(())
@@ -109,6 +127,23 @@ impl Daemon {
             }
         }
         let svc = Svc::new(self.clone());
+        let renewer = self.clone();
+        let renew = tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(10));
+            tick.tick().await;
+            loop {
+                tick.tick().await;
+                let r = renewer
+                    .store
+                    .renew_core_lease(renewer.holder, LEASE_TTL, renewer.clock.now())
+                    .await;
+                if let Err(e) = r {
+                    // Lease lost or store unreachable: stop accepting work (fail safe).
+                    error!(error = %e, "core lease not renewed; entering SAFE_MODE");
+                    let _ = renewer.transition(RuntimePhase::SafeMode);
+                }
+            }
+        });
         let this = self.clone();
         let result = tonic::transport::Server::builder()
             .add_service(CoreServiceServer::new(svc.clone()))
@@ -122,6 +157,10 @@ impl Daemon {
             .await;
         // Best-effort final transitions; STOPPED is reachable only through SHUTTING_DOWN.
         let _ = self.transition(RuntimePhase::ShuttingDown);
+        renew.abort();
+        if let Err(e) = self.store.release_core_lease(self.holder).await {
+            warn!(error = %e, "could not release the core lease");
+        }
         let _ = self.transition(RuntimePhase::Stopped);
         let _ = std::fs::remove_file(socket);
         result.map_err(Into::into)
