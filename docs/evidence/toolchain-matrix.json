@@ -1,6 +1,6 @@
 {
-  "schema": "jarvis.toolchain-matrix/1",
-  "generated_utc": "2026-12-15T20:23:51Z",
+  "schema": "jarvis.toolchain-matrix/2",
+  "generated_utc": "2026-12-15T20:29:58Z",
   "host": {
     "os": "Darwin",
     "os_release": "27.3.0",
@@ -88,9 +88,43 @@
       "required": false
     }
   ],
+  "sdk": {
+    "xcode": "Xcode 27.3",
+    "macos_sdk": "27.3",
+    "swift": "Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)"
+  },
+  "gpu": {
+    "probed": true,
+    "backend": "Metal",
+    "devices": [
+      {
+        "model": "Apple M5",
+        "cores": "8",
+        "metal": "spdisplays_metal4"
+      }
+    ]
+  },
+  "providers": [
+    {
+      "provider": "nvidia-nim",
+      "role": "primary (explicit owner opt-in)",
+      "compatibility": "declared by the inference gateway; verified only by owner-run live calls, never by this probe"
+    },
+    {
+      "provider": "anthropic-claude",
+      "role": "optional, disabled by default, budgeted",
+      "compatibility": "not probed"
+    },
+    {
+      "provider": "local-llama.cpp/onnx",
+      "role": "local simple tasks and embeddings",
+      "compatibility": "no model installed on this host"
+    }
+  ],
   "missing_required": [],
   "limitations": [
-    "Presence and version only; GPU backend, audio hardware and provider quota are not probed in M00.",
+    "Tool versions, SDK and the GPU the OS reports; throughput, audio hardware and provider quota are not probed.",
+    "Exact minimum supported versions are not established: only this host is recorded.",
     "Windows toolchain (WinUI 3 / Windows App SDK) is not probeable from this host."
   ]
 }

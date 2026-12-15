@@ -403,3 +403,8 @@ Domain rules in `jarvis_domain::extension`, lifecycle in `jarvis-store/src/exten
 | test_id | requirement | command | status | limitations |
 |---|---|---|---|---|
 | (feature) settings | n/a | `JARVIS --engine-selftest` on the built app with an isolated `JARVIS_HOME`: real Core + PostgreSQL; suspend→suspended, resume→ready, safe mode→safeMode, exit→ready, isolate network→offline, restore→online, memory export (with disclosure), overview; all through the `CoreConnection` calls the Settings window uses; `verify_dmg.sh` VERIFIED | PASS (scripted) | the window itself was only rendered offscreen (AppKit controls show placeholder glyphs) and never clicked; NIM key save, erase-all, launch-at-login and the file save dialog were not exercised; emergency stop not driven from the app |
+
+## REQ-TEC-003 — versioned compatibility matrix (macOS arm64 host only)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-TEC-003 | REQ-TEC-003 | `just probe` writes `docs/evidence/toolchain-matrix.json` (schema `jarvis.toolchain-matrix/2`): host OS and arch, tool versions, Xcode 27.3, macOS SDK 27.3, Swift 6.4.4, GPU backend Metal (Apple M5, Metal 4) as the OS reports it, and provider compatibility declared or not probed; `just ci` regenerates it; exit 0 | PASS | one host only: exact minimum versions are not established (the requirement says so); Windows toolchain and CUDA are not probeable here; provider compatibility is declared, not verified by live calls |

@@ -46,7 +46,7 @@ Record approved technology families and dependency selection rules.
 
 **Acceptance (AT-TEC-003):** CI matrix and hardware probes support each declared platform.
 
-**Target:** M00 · **Evidence status:** NOT_RUN
+**Target:** M00 · **Evidence status:** PASS
 
 
 ## Design traceability

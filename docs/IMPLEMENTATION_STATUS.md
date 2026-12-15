@@ -240,6 +240,10 @@ Enabling the microphone crashed the app: the audio-thread tap inherited main-act
 
 The gear opens a Settings window wired to the Core and the local engine. Control calls verified by the engine self-test; UI interaction not verified here.
 
+## Compatibility matrix (REQ-TEC-003)
+
+The toolchain probe now records SDK, GPU backend and provider compatibility next to tool versions. Single-host: minimums remain unestablished.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.
