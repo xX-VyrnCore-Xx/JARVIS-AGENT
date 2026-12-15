@@ -18,7 +18,7 @@ Define identity, purpose, boundaries and principles.
 
 **Acceptance (AT-VIS-001):** Switching model or client preserves approved identity and preferences.
 
-**Target:** M00 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** NOT_RUN
 
 ### REQ-VIS-002 — Private
 
@@ -26,7 +26,7 @@ Define identity, purpose, boundaries and principles.
 
 **Acceptance (AT-VIS-002):** No public registration, tenant marketplace or unauthenticated remote access exists.
 
-**Target:** M00 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** NOT_RUN
 
 ### REQ-VIS-003 — Support
 
@@ -34,7 +34,7 @@ Define identity, purpose, boundaries and principles.
 
 **Acceptance (AT-VIS-003):** Demonstrate an authorized task with a verifiable artifact or state change.
 
-**Target:** M00 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** NOT_RUN
 
 ### REQ-VIS-004 — Autonomy
 
@@ -42,7 +42,7 @@ Define identity, purpose, boundaries and principles.
 
 **Acceptance (AT-VIS-004):** Revocation prevents new autonomous side effects.
 
-**Target:** M00 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** NOT_RUN
 
 ### REQ-VIS-005 — Independence
 
@@ -50,7 +50,7 @@ Define identity, purpose, boundaries and principles.
 
 **Acceptance (AT-VIS-005):** Provider outage does not prevent local deterministic workflows.
 
-**Target:** M00 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** NOT_RUN
 
 
 ## Design traceability
