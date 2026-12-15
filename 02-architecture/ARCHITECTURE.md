@@ -50,7 +50,7 @@ Define system decomposition, ownership and architectural invariants.
 
 **Acceptance (AT-ARC-005):** Killing a worker cannot crash the Core or duplicate an external effect.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 
 Core domains: cognition, agents, autonomy, goals, execution, governance, security, events and runtime. Specialized services: inference, memory, knowledge, retrieval, voice, tools and connectors. Logical boundaries do not imply separate deployments.

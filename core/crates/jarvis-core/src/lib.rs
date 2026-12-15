@@ -9,5 +9,6 @@ pub mod remote;
 mod service;
 mod stream;
 pub mod tls;
+mod worker;
 
 pub use daemon::{Daemon, ServeError};

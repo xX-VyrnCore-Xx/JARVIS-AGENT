@@ -20,7 +20,7 @@ use crate::remote::RemoteInfo;
 use crate::stream::subscribe;
 
 #[derive(Clone)]
-pub(crate) struct Svc(Arc<Daemon>);
+pub(crate) struct Svc(pub(crate) Arc<Daemon>);
 
 impl Svc {
     pub(crate) fn new(d: Arc<Daemon>) -> Self {
@@ -49,7 +49,7 @@ impl Svc {
     }
 
     /// Authenticates the local peer by Unix credentials: only the owner's uid may talk to the Core.
-    fn check_peer<T>(&self, req: &Request<T>) -> Result<(), Status> {
+    pub(crate) fn check_peer<T>(&self, req: &Request<T>) -> Result<(), Status> {
         let uid = req
             .extensions()
             .get::<UdsConnectInfo>()

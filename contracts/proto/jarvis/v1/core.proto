@@ -3,6 +3,7 @@ syntax = "proto3";
 
 package jarvis.v1;
 
+import "google/protobuf/timestamp.proto";
 import "jarvis/v1/common.proto";
 import "jarvis/v1/health.proto";
 
@@ -134,3 +135,71 @@ message PairResponse {
 
 message RevokeDeviceRequest {}
 message RevokeDeviceResponse {}
+
+// WorkerService: served on a SEPARATE Unix socket so a worker process can reach nothing else
+// (no Control, no Execute). Principals need `worker.execute`; every mutation is fenced by the
+// attempt's token and refused once the lease expired or the run was cancelled (REQ-ARC-005, SEC-002).
+service WorkerService {
+  rpc ClaimTask(ClaimTaskRequest) returns (ClaimTaskResponse);
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  // Journals the intent BEFORE the external effect; `already_confirmed` means skip it.
+  rpc BeginEffect(EffectRequest) returns (EffectResponse);
+  rpc ConfirmEffect(EffectRequest) returns (EffectResponse);
+  rpc ReportAttempt(ReportAttemptRequest) returns (ReportAttemptResponse);
+}
+
+message ClaimTaskRequest {
+  string principal_id = 1;
+  string worker_id = 2;
+  uint32 lease_seconds = 3;   // 1..=300
+}
+
+message ClaimTaskResponse {
+  bool has_task = 1;
+  string task_id = 2;
+  string attempt_id = 3;
+  int64 fencing_token = 4;
+  string kind = 5;
+  string params = 6;
+  google.protobuf.Timestamp lease_until = 7;
+}
+
+message HeartbeatRequest {
+  string principal_id = 1;
+  string attempt_id = 2;
+  int64 fencing_token = 3;
+  uint32 lease_seconds = 4;
+}
+
+message HeartbeatResponse {
+  google.protobuf.Timestamp lease_until = 1;
+}
+
+message EffectRequest {
+  string principal_id = 1;
+  string attempt_id = 2;
+  int64 fencing_token = 3;
+  string idempotency_key = 4;
+}
+
+message EffectResponse {
+  bool already_confirmed = 1;
+}
+
+enum AttemptOutcomeKind {
+  ATTEMPT_OUTCOME_KIND_UNSPECIFIED = 0;
+  ATTEMPT_OUTCOME_KIND_SUCCEEDED = 1;
+  ATTEMPT_OUTCOME_KIND_PERMANENT_FAILURE = 2;
+  ATTEMPT_OUTCOME_KIND_TRANSIENT_FAILURE = 3;
+}
+
+message ReportAttemptRequest {
+  string principal_id = 1;
+  string attempt_id = 2;
+  int64 fencing_token = 3;
+  AttemptOutcomeKind outcome = 4;
+}
+
+message ReportAttemptResponse {
+  string task_state = 1;
+}

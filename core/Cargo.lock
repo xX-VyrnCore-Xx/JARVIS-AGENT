@@ -708,6 +708,7 @@ dependencies = [
  "jarvis-domain",
  "jarvis-store",
  "jarvis-testkit",
+ "jarvis-worker",
  "prost-types",
  "rcgen",
  "rustls",
@@ -777,6 +778,26 @@ version = "0.0.0"
 dependencies = [
  "tempfile",
  "tokio-postgres",
+]
+
+[[package]]
+name = "jarvis-worker"
+version = "0.0.0"
+dependencies = [
+ "hyper-util",
+ "jarvis-contracts",
+ "jarvis-core",
+ "jarvis-domain",
+ "jarvis-store",
+ "jarvis-testkit",
+ "tempfile",
+ "thiserror",
+ "time",
+ "tokio",
+ "tokio-postgres",
+ "tonic",
+ "tower",
+ "uuid",
 ]
 
 [[package]]

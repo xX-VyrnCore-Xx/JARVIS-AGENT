@@ -2,7 +2,7 @@
 //!
 //! Usage: `jarvis-core --socket <path> --pg-socket-dir <dir> [--pg-user jarvis] [--pg-db postgres]
 //! [--lease-ttl-secs 30]
-//! [--remote-listen ip:port --identity-dir <dir>]   (opt-in; never a wildcard address; `init-identity <dir>` first)
+//! [--worker-socket <path>] [--remote-listen ip:port --identity-dir <dir>]   (opt-in; never a wildcard address; `init-identity <dir>` first)
 //! --key-file <path>   (keyring, mode 0600; create one with `jarvis-core init-keys <path>`)`
 //! No credentials are accepted on the command line; the database is reached over a Unix socket.
 
@@ -23,6 +23,7 @@ struct Args {
     lease_ttl_secs: i64,
     key_file: PathBuf,
     remote: Option<(std::net::SocketAddr, PathBuf)>,
+    worker_socket: Option<PathBuf>,
 }
 
 fn parse() -> Result<Args, String> {
@@ -30,6 +31,7 @@ fn parse() -> Result<Args, String> {
         (None, None, "jarvis".to_owned(), "postgres".to_owned());
     let mut lease_ttl_secs = 30i64;
     let mut key_file = None;
+    let mut worker_socket = None;
     let (mut remote_addr, mut identity_dir) = (None, None);
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
@@ -40,6 +42,7 @@ fn parse() -> Result<Args, String> {
             "--pg-user" => pg_user = val()?,
             "--pg-db" => pg_db = val()?,
             "--key-file" => key_file = Some(PathBuf::from(val()?)),
+            "--worker-socket" => worker_socket = Some(PathBuf::from(val()?)),
             "--remote-listen" => {
                 remote_addr = Some(
                     val()?
@@ -65,6 +68,7 @@ fn parse() -> Result<Args, String> {
         pg_user,
         pg_db,
         lease_ttl_secs,
+        worker_socket,
         remote: match (remote_addr, identity_dir) {
             (Some(a), Some(d)) => Some((a, d)),
             (None, _) => None,
@@ -180,10 +184,17 @@ async fn main() -> std::process::ExitCode {
                 }))
             }
         };
+        let workers = args.worker_socket.as_ref().map(|p| {
+            let (d, p) = (daemon.clone(), p.clone());
+            tokio::spawn(async move { d.serve_workers(&p, std::future::pending::<()>()).await })
+        });
         let served = daemon.serve(&args.socket, stop).await;
         daemon.request_stop();
         if let Some(r) = remote {
             let _ = r.await;
+        }
+        if let Some(w) = workers {
+            let _ = w.await;
         }
         served?;
         Ok::<(), Box<dyn std::error::Error>>(())

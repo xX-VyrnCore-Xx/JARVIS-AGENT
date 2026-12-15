@@ -1,0 +1,33 @@
+[package]
+name = "jarvis-worker"
+description = "Reference worker process: claims tasks over WorkerService on its own socket and executes built-in task kinds."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "jarvis-worker"
+path = "src/main.rs"
+
+[dependencies]
+jarvis-contracts = { path = "../jarvis-contracts" }
+hyper-util.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tonic.workspace = true
+tower.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+jarvis-core = { path = "../jarvis-core" }
+jarvis-domain = { path = "../jarvis-domain" }
+jarvis-store = { path = "../jarvis-store" }
+jarvis-testkit = { path = "../jarvis-testkit" }
+tempfile.workspace = true
+time.workspace = true
+tokio-postgres.workspace = true
+uuid.workspace = true

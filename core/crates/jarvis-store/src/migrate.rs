@@ -24,6 +24,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0008_execution",
         include_str!("../migrations/0008_execution.sql"),
     ),
+    (
+        "0009_task_params",
+        include_str!("../migrations/0009_task_params.sql"),
+    ),
 ];
 
 pub(crate) async fn run(pool: &Pool) -> Result<(), StoreError> {

@@ -81,3 +81,9 @@ Raw output of the local gate: `m00-just-ci.log` (exit status 0 on the last line)
 | AT-CTX-001 | REQ-CTX-001 | foreign uid, unpaired device, forged principal, forged fencing token tests | PASS | |
 | AT-VIS-002 / AT-VIS-004 | REQ-VIS-002, REQ-VIS-004 | `remote`, `runs a_revoked_principal...` | PASS | VIS-004 covers dispatch of runs, not yet autonomous goals |
 | AT-IAM-005 | REQ-IAM-005 | `remote revocation_closes_a_remote_stream...` with `set_enforcement_interval(200ms)`, closes <1.5 s | PASS | OS secure storage of session material still absent |
+
+## M01 slice 12 — WorkerService and real worker processes (real PostgreSQL 17.12, macOS arm64 only)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-ARC-005 | REQ-ARC-005 | `cargo test -p jarvis-worker` (real `jarvis-worker` processes SIGKILLed before and after the external effect; Core stays READY; effect file has exactly one line after reconciliation and retry) | PASS | the external effect is a local file append; bounded queues and degraded states beyond lease/phase gating are not extended to workers |
+| AT-SEC-002 (observed) | REQ-SEC-002 | same crate, `a_worker_can_reach_only_the_worker_service...` | NOT_RUN as requirement | worker socket exposes only WorkerService and requires the `worker.execute` grant, but the worker runs as the same OS user (it can read the key file); the Core still connects to PostgreSQL as schema owner. OS-level isolation and Core under least-privilege DB roles are still missing |

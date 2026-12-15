@@ -35,6 +35,7 @@ tracing-subscriber.workspace = true
 [dev-dependencies]
 hyper-util.workspace = true
 jarvis-testkit = { path = "../jarvis-testkit" }
+jarvis-worker = { path = "../jarvis-worker" }
 tempfile.workspace = true
 tower.workspace = true
 

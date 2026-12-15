@@ -30,6 +30,8 @@ pub struct Claim {
     pub fencing_token: i64,
     /// Task kind.
     pub kind: String,
+    /// Opaque parameters supplied when the task was added.
+    pub params: String,
     /// Lease expiry.
     pub lease_until: OffsetDateTime,
 }
@@ -192,14 +194,27 @@ impl Store {
         max_attempts: i32,
         now: OffsetDateTime,
     ) -> Result<Uuid, StoreError> {
+        self.add_task_with_params(run_id, kind, "", max_attempts, now)
+            .await
+    }
+
+    /// Adds a READY task carrying opaque parameters (at most 4096 bytes).
+    pub async fn add_task_with_params(
+        &self,
+        run_id: Uuid,
+        kind: &str,
+        params: &str,
+        max_attempts: i32,
+        now: OffsetDateTime,
+    ) -> Result<Uuid, StoreError> {
         let id = Uuid::new_v4();
         let c = self.pool().get().await?;
         let n = c
             .execute(
-                "insert into execution.task (task_id, run_id, kind, state, max_attempts, created_at, updated_at)
-                 select $1, run_id, $3, 'READY', $4, $5, $5 from execution.run
+                "insert into execution.task (task_id, run_id, kind, params, state, max_attempts, created_at, updated_at)
+                 select $1, run_id, $3, $6, 'READY', $4, $5, $5 from execution.run
                  where run_id = $2 and state = 'ACTIVE'",
-                &[&id, &run_id, &kind, &max_attempts, &now],
+                &[&id, &run_id, &kind, &max_attempts, &now, &params],
             )
             .await?;
         if n == 0 {
@@ -224,7 +239,7 @@ impl Store {
         let tx = c.transaction().await?;
         let row = tx
             .query_opt(
-                "select t.task_id, t.kind, t.attempts from execution.task t
+                "select t.task_id, t.kind, t.attempts, t.params from execution.task t
                  join execution.run r on r.run_id = t.run_id
                  join security.principal p on p.principal_id = r.principal_id
                  where t.state in ('READY', 'RETRY_WAIT') and r.state = 'ACTIVE' and p.revoked_at is null
@@ -237,7 +252,8 @@ impl Store {
             tx.rollback().await?;
             return Ok(None);
         };
-        let (task_id, kind, attempts): (Uuid, String, i32) = (row.get(0), row.get(1), row.get(2));
+        let (task_id, kind, attempts, params): (Uuid, String, i32, String) =
+            (row.get(0), row.get(1), row.get(2), row.get(3));
         let attempt_id = Uuid::new_v4();
         let token: i64 = tx
             .query_one("select nextval('execution.fence_seq')", &[])
@@ -262,6 +278,7 @@ impl Store {
             attempt_id,
             fencing_token: token,
             kind,
+            params,
             lease_until: until,
         }))
     }

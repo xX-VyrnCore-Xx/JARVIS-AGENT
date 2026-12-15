@@ -6,6 +6,7 @@ use jarvis_contracts::v1::{
     Connectivity, RuntimePhase, control_service_server::ControlServiceServer,
     core_service_server::CoreServiceServer, event_service_server::EventServiceServer,
     health_service_server::HealthServiceServer, pairing_service_server::PairingServiceServer,
+    worker_service_server::WorkerServiceServer,
 };
 use jarvis_domain::{Clock, DomainError, RuntimeStatus};
 use jarvis_store::{Store, StoreError};
@@ -247,6 +248,45 @@ impl Daemon {
             })
             .await
             .map_err(Into::into)
+    }
+
+    /// Serves ONLY `WorkerService` on its own private Unix socket (mode 0600, peer-uid checked).
+    pub async fn serve_workers(
+        self: &Arc<Self>,
+        socket: &Path,
+        shutdown: impl std::future::Future<Output = ()>,
+    ) -> Result<(), ServeError> {
+        if UnixStream::connect(socket).await.is_ok() {
+            return Err(ServeError::AlreadyRunning);
+        }
+        match std::fs::remove_file(socket) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+        let listener = UnixListener::bind(socket)?;
+        std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o600))?;
+        {
+            let mut p = self
+                .peer_uid
+                .write()
+                .unwrap_or_else(PoisonError::into_inner);
+            if p.is_none() {
+                *p = Some(std::fs::metadata(socket)?.uid());
+            }
+        }
+        let this = self.clone();
+        let r = tonic::transport::Server::builder()
+            .add_service(WorkerServiceServer::new(Svc::new(self.clone())))
+            .serve_with_incoming_shutdown(UnixListenerStream::new(listener), async move {
+                tokio::select! {
+                    () = shutdown => {}
+                    () = this.stopped() => {}
+                }
+            })
+            .await;
+        let _ = std::fs::remove_file(socket);
+        r.map_err(Into::into)
     }
 
     /// Resolves once a stop was requested (by any number of waiters).

@@ -6,6 +6,7 @@ members = [
     "crates/jarvis-crypto",
     "crates/jarvis-store",
     "crates/jarvis-core",
+    "crates/jarvis-worker",
     "crates/jarvis-testkit",
 ]
 

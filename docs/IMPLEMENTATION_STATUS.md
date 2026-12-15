@@ -84,6 +84,13 @@ Honest gaps: the daemon itself still connects as the schema owner, so the roles 
 
 Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the data it protects unless the owner places it elsewhere), automatic re-wrap job and key-rotation command, encryption of other columns (event_type, ids, ledger, audit are plaintext metadata), encrypted backups and restore (REQ-PRV-004), scoped connector secret handles, egress classification (PRV-003), export/delete/retention controls (PRV-005), vault. REQ-PRV-002..005 stay NOT_RUN.
 
+## M01 slice 12 — WorkerService and reference worker (on `main`)
+
+* `WorkerService` (ClaimTask, Heartbeat, BeginEffect, ConfirmEffect, ReportAttempt) is served on its own 0600 Unix socket (`--worker-socket`) and exposes nothing else: no Control, no Execute. Calls need the `worker.execute` grant (claims are audited); revoked or ungranted principals are denied; lease length is bounded to 1..=300 s; new effects are refused while the Core is suspended or isolated.
+* New crate `jarvis-worker` (reference worker, built-in kind `fs.append_line` whose stall parameters are documented fault-injection hooks). Migration 0009 adds `execution.task.params`.
+* Verified with real processes: SIGKILL before the effect leaves it absent and the retry performs it once; SIGKILL after the effect (before confirmation) never repeats it. The Core stays READY and reconciles by itself within its lease tick.
+* REQ-ARC-005 PASS. REQ-SEC-002 stays NOT_RUN (same-uid worker, Core connects as schema owner).
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.
