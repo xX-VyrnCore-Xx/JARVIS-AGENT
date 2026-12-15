@@ -398,3 +398,107 @@ message ListRunsRequest {
 message ListRunsResponse {
   repeated RunInfo runs = 1;
 }
+
+// ---- Memory (M05) ----
+// Every call is policy-gated per principal (`memory.write`, `memory.read`, `memory.sensitive`,
+// `memory.correct`, `memory.delete`, `memory.export`). Records carry mandatory provenance and scope;
+// secrets are refused. Search filters by principal, scope, classification, validity and expiry
+// BEFORE ranking; ranking is lexical (no embedding model is configured).
+service MemoryService {
+  rpc Remember(RememberRequest) returns (RememberResponse);
+  rpc Search(MemorySearchRequest) returns (MemorySearchResponse);
+  rpc List(MemoryListRequest) returns (MemoryListResponse);
+  rpc Correct(MemoryCorrectRequest) returns (MemoryRecord);
+  rpc Forget(MemoryForgetRequest) returns (MemoryForgetResponse);
+  rpc Export(MemoryExportRequest) returns (MemoryExportResponse);
+}
+
+message MemoryRecord {
+  string memory_id = 1;
+  string memory_type = 2;      // working|episodic|semantic|procedural|prospective|user|project|operational|reflective
+  string scope = 3;            // global | conversation:<id> | project:<name> | task:<id>
+  string classification = 4;   // public|internal|sensitive
+  string content = 5;
+  string source_kind = 6;      // owner_stated|conversation|tool_run|inferred|imported
+  string source_ref = 7;
+  bool confirmed = 8;
+  float confidence = 9;        // 0 when not stated
+  int64 valid_until = 10;      // Unix seconds, 0 = no end
+  uint32 retention_days = 11;  // 0 = until deleted
+  int64 revision = 12;
+  int64 created_at = 13;
+  int64 updated_at = 14;
+}
+
+message RememberRequest {
+  string principal_id = 1;
+  string memory_type = 2;
+  string scope = 3;
+  string classification = 4;
+  string content = 5;
+  string source_kind = 6;
+  string source_ref = 7;
+  bool confirmed = 8;
+  float confidence = 9;
+  int64 valid_until = 10;
+  uint32 retention_days = 11;
+}
+message RememberResponse {
+  string memory_id = 1;
+  bool duplicate = 2;
+}
+
+message MemorySearchRequest {
+  string principal_id = 1;
+  string query = 2;
+  repeated string scopes = 3;       // empty = global only
+  string max_classification = 4;    // public|internal|sensitive; default internal
+  string purpose = 5;               // prompt (never above internal) | owner_view
+  string memory_type = 6;           // optional filter
+  uint32 limit = 7;                 // default 10, max 50
+  uint32 token_budget = 8;          // default 800
+}
+message MemoryHit {
+  string memory_id = 1;
+  string memory_type = 2;
+  string scope = 3;
+  string classification = 4;
+  string source_kind = 5;
+  string source_ref = 6;
+  string excerpt = 7;
+  double lexical = 8;
+  double recency = 9;
+  double provenance = 10;
+  double score = 11;
+}
+message MemorySearchResponse {
+  repeated MemoryHit hits = 1;
+  bool no_result = 2;               // true: the search ran and found nothing (not a failure)
+  uint32 candidates = 3;            // records that passed every filter, before ranking
+  string semantic_index = 4;        // "unavailable: no embedding model configured"
+}
+
+message MemoryListRequest {
+  string principal_id = 1;
+  string scope = 2;                 // optional
+  uint32 limit = 3;
+}
+message MemoryListResponse { repeated MemoryRecord records = 1; }
+
+message MemoryCorrectRequest {
+  string principal_id = 1;
+  string memory_id = 2;
+  string content = 3;
+  string reason = 4;
+}
+message MemoryForgetRequest {
+  string principal_id = 1;
+  string memory_id = 2;
+}
+message MemoryForgetResponse { bool deleted = 1; }
+
+message MemoryExportRequest { string principal_id = 1; }
+message MemoryExportResponse {
+  string json = 1;                  // records with provenance and revision history
+  string disclosure = 2;            // what is NOT covered (backups, earlier exports)
+}

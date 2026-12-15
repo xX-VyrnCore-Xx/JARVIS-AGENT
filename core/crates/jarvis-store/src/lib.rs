@@ -13,6 +13,7 @@ mod delivery;
 mod execute;
 mod grants;
 mod inference;
+mod memory;
 mod migrate;
 mod observe;
 mod overview;
@@ -31,6 +32,7 @@ pub use delivery::{OutboxItem, RecoveryReport};
 pub use execute::{CommandOutcome, Executed};
 pub use grants::{ApprovalToken, CapDecision, Origin, OriginRule, action_digest};
 pub use inference::{Equivalent, Reserve, Slot, UsageInput, UsageSummary};
+pub use memory::{MemoryFilter, MemoryRow, NewMemory, Remembered};
 pub use observe::{QueueMetrics, TraceEvent};
 pub use overview::ConnectorRow;
 pub use runs::{

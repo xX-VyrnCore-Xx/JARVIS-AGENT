@@ -30,7 +30,7 @@ Provide nine memory types with provenance, access control and durable storage.
 
 **Acceptance (AT-MEM-001):** Records missing provenance or scope fail validation.
 
-**Target:** M05 · **Evidence status:** NOT_RUN
+**Target:** M05 · **Evidence status:** PASS
 
 ### REQ-MEM-002 — Access
 
@@ -38,7 +38,7 @@ Provide nine memory types with provenance, access control and durable storage.
 
 **Acceptance (AT-MEM-002):** Restricted memory is filtered before retrieval and prompt construction.
 
-**Target:** M05 · **Evidence status:** NOT_RUN
+**Target:** M05 · **Evidence status:** PASS
 
 ### REQ-MEM-003 — Durable
 
@@ -46,7 +46,7 @@ Provide nine memory types with provenance, access control and durable storage.
 
 **Acceptance (AT-MEM-003):** Restart preserves approved preferences and tasks.
 
-**Target:** M05 · **Evidence status:** NOT_RUN
+**Target:** M05 · **Evidence status:** PASS
 
 ### REQ-MEM-004 — Control
 
@@ -54,7 +54,7 @@ Provide nine memory types with provenance, access control and durable storage.
 
 **Acceptance (AT-MEM-004):** Deleted record is absent from subsequent retrieval.
 
-**Target:** M05 · **Evidence status:** NOT_RUN
+**Target:** M05 · **Evidence status:** PASS
 
 
 ## Design traceability

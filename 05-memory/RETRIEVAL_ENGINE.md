@@ -26,7 +26,7 @@ Retrieve relevant classified information using hybrid search and ranking.
 
 **Acceptance (AT-RET-002):** Forbidden records never appear in candidate set or explanations.
 
-**Target:** M05 · **Evidence status:** NOT_RUN
+**Target:** M05 · **Evidence status:** PASS
 
 ### REQ-RET-003 — Rank
 

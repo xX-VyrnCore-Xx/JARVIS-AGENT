@@ -125,14 +125,19 @@ impl Store {
         }
         let mut purged = 0;
         for r in tx
-            .query(
-                "select subject_id from core.tombstone where kind = 'run'",
-                &[],
-            )
+            .query("select kind, subject_id from core.tombstone", &[])
             .await?
         {
-            if let Ok(id) = Uuid::parse_str(&r.get::<_, String>(0)) {
-                purged += purge_run(&tx, id).await?;
+            if let Ok(id) = Uuid::parse_str(&r.get::<_, String>(1)) {
+                match r.get::<_, String>(0).as_str() {
+                    "run" => purged += purge_run(&tx, id).await?,
+                    "memory" => {
+                        purged += tx
+                            .execute("delete from core.memory where memory_id = $1", &[&id])
+                            .await?;
+                    }
+                    _ => {}
+                }
             }
         }
         if purged > 0 {

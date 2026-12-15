@@ -3107,3 +3107,778 @@ extension Jarvis_V1_ToolService.ClientProtocol {
         )
     }
 }
+
+// MARK: - jarvis.v1.MemoryService
+
+/// Namespace containing generated types for the "jarvis.v1.MemoryService" service.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+public enum Jarvis_V1_MemoryService: Sendable {
+    /// Service descriptor for the "jarvis.v1.MemoryService" service.
+    public static let descriptor = GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.MemoryService")
+    /// Namespace for method metadata.
+    public enum Method: Sendable {
+        /// Namespace for "Remember" metadata.
+        public enum Remember: Sendable {
+            /// Request type for "Remember".
+            public typealias Input = Jarvis_V1_RememberRequest
+            /// Response type for "Remember".
+            public typealias Output = Jarvis_V1_RememberResponse
+            /// Descriptor for "Remember".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.MemoryService"),
+                method: "Remember",
+                type: .unary
+            )
+        }
+        /// Namespace for "Search" metadata.
+        public enum Search: Sendable {
+            /// Request type for "Search".
+            public typealias Input = Jarvis_V1_MemorySearchRequest
+            /// Response type for "Search".
+            public typealias Output = Jarvis_V1_MemorySearchResponse
+            /// Descriptor for "Search".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.MemoryService"),
+                method: "Search",
+                type: .unary
+            )
+        }
+        /// Namespace for "List" metadata.
+        public enum List: Sendable {
+            /// Request type for "List".
+            public typealias Input = Jarvis_V1_MemoryListRequest
+            /// Response type for "List".
+            public typealias Output = Jarvis_V1_MemoryListResponse
+            /// Descriptor for "List".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.MemoryService"),
+                method: "List",
+                type: .unary
+            )
+        }
+        /// Namespace for "Correct" metadata.
+        public enum Correct: Sendable {
+            /// Request type for "Correct".
+            public typealias Input = Jarvis_V1_MemoryCorrectRequest
+            /// Response type for "Correct".
+            public typealias Output = Jarvis_V1_MemoryRecord
+            /// Descriptor for "Correct".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.MemoryService"),
+                method: "Correct",
+                type: .unary
+            )
+        }
+        /// Namespace for "Forget" metadata.
+        public enum Forget: Sendable {
+            /// Request type for "Forget".
+            public typealias Input = Jarvis_V1_MemoryForgetRequest
+            /// Response type for "Forget".
+            public typealias Output = Jarvis_V1_MemoryForgetResponse
+            /// Descriptor for "Forget".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.MemoryService"),
+                method: "Forget",
+                type: .unary
+            )
+        }
+        /// Namespace for "Export" metadata.
+        public enum Export: Sendable {
+            /// Request type for "Export".
+            public typealias Input = Jarvis_V1_MemoryExportRequest
+            /// Response type for "Export".
+            public typealias Output = Jarvis_V1_MemoryExportResponse
+            /// Descriptor for "Export".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.MemoryService"),
+                method: "Export",
+                type: .unary
+            )
+        }
+        /// Descriptors for all methods in the "jarvis.v1.MemoryService" service.
+        public static let descriptors: [GRPCCore.MethodDescriptor] = [
+            Remember.descriptor,
+            Search.descriptor,
+            List.descriptor,
+            Correct.descriptor,
+            Forget.descriptor,
+            Export.descriptor
+        ]
+    }
+}
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension GRPCCore.ServiceDescriptor {
+    /// Service descriptor for the "jarvis.v1.MemoryService" service.
+    public static let jarvis_v1_MemoryService = GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.MemoryService")
+}
+
+// MARK: jarvis.v1.MemoryService (client)
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_MemoryService {
+    /// Generated client protocol for the "jarvis.v1.MemoryService" service.
+    ///
+    /// You don't need to implement this protocol directly, use the generated
+    /// implementation, ``Client``.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > ---- Memory (M05) ----
+    /// > Every call is policy-gated per principal (`memory.write`, `memory.read`, `memory.sensitive`,
+    /// > `memory.correct`, `memory.delete`, `memory.export`). Records carry mandatory provenance and scope;
+    /// > secrets are refused. Search filters by principal, scope, classification, validity and expiry
+    /// > BEFORE ranking; ranking is lexical (no embedding model is configured).
+    public protocol ClientProtocol: Sendable {
+        /// Call the "Remember" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_RememberRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_RememberRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_RememberResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func remember<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_RememberRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_RememberRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_RememberResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_RememberResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "Search" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_MemorySearchRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_MemorySearchRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_MemorySearchResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func search<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_MemorySearchRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_MemorySearchRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_MemorySearchResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemorySearchResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "List" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_MemoryListRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_MemoryListRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_MemoryListResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func list<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_MemoryListRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_MemoryListRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_MemoryListResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemoryListResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "Correct" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_MemoryCorrectRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_MemoryCorrectRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_MemoryRecord` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func correct<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_MemoryCorrectRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_MemoryCorrectRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_MemoryRecord>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemoryRecord>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "Forget" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_MemoryForgetRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_MemoryForgetRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_MemoryForgetResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func forget<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_MemoryForgetRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_MemoryForgetRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_MemoryForgetResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemoryForgetResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "Export" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_MemoryExportRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_MemoryExportRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_MemoryExportResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func export<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_MemoryExportRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_MemoryExportRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_MemoryExportResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemoryExportResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+    }
+
+    /// Generated client for the "jarvis.v1.MemoryService" service.
+    ///
+    /// The ``Client`` provides an implementation of ``ClientProtocol`` which wraps
+    /// a `GRPCCore.GRPCCClient`. The underlying `GRPCClient` provides the long-lived
+    /// means of communication with the remote peer.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > ---- Memory (M05) ----
+    /// > Every call is policy-gated per principal (`memory.write`, `memory.read`, `memory.sensitive`,
+    /// > `memory.correct`, `memory.delete`, `memory.export`). Records carry mandatory provenance and scope;
+    /// > secrets are refused. Search filters by principal, scope, classification, validity and expiry
+    /// > BEFORE ranking; ranking is lexical (no embedding model is configured).
+    public struct Client<Transport>: ClientProtocol where Transport: GRPCCore.ClientTransport {
+        private let client: GRPCCore.GRPCClient<Transport>
+
+        /// Creates a new client wrapping the provided `GRPCCore.GRPCClient`.
+        ///
+        /// - Parameters:
+        ///   - client: A `GRPCCore.GRPCClient` providing a communication channel to the service.
+        public init(wrapping client: GRPCCore.GRPCClient<Transport>) {
+            self.client = client
+        }
+
+        /// Call the "Remember" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_RememberRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_RememberRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_RememberResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func remember<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_RememberRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_RememberRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_RememberResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_RememberResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_MemoryService.Method.Remember.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "Search" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_MemorySearchRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_MemorySearchRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_MemorySearchResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func search<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_MemorySearchRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_MemorySearchRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_MemorySearchResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemorySearchResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_MemoryService.Method.Search.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "List" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_MemoryListRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_MemoryListRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_MemoryListResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func list<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_MemoryListRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_MemoryListRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_MemoryListResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemoryListResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_MemoryService.Method.List.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "Correct" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_MemoryCorrectRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_MemoryCorrectRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_MemoryRecord` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func correct<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_MemoryCorrectRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_MemoryCorrectRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_MemoryRecord>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemoryRecord>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_MemoryService.Method.Correct.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "Forget" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_MemoryForgetRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_MemoryForgetRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_MemoryForgetResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func forget<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_MemoryForgetRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_MemoryForgetRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_MemoryForgetResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemoryForgetResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_MemoryService.Method.Forget.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "Export" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_MemoryExportRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_MemoryExportRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_MemoryExportResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func export<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_MemoryExportRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_MemoryExportRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_MemoryExportResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemoryExportResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_MemoryService.Method.Export.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+    }
+}
+
+// Helpers providing default arguments to 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_MemoryService.ClientProtocol {
+    /// Call the "Remember" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_RememberRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func remember<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_RememberRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_RememberResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.remember(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_RememberRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_RememberResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Search" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_MemorySearchRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func search<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_MemorySearchRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemorySearchResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.search(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_MemorySearchRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_MemorySearchResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "List" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_MemoryListRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func list<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_MemoryListRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemoryListResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.list(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_MemoryListRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_MemoryListResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Correct" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_MemoryCorrectRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func correct<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_MemoryCorrectRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemoryRecord>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.correct(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_MemoryCorrectRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_MemoryRecord>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Forget" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_MemoryForgetRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func forget<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_MemoryForgetRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemoryForgetResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.forget(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_MemoryForgetRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_MemoryForgetResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Export" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_MemoryExportRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func export<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_MemoryExportRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemoryExportResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.export(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_MemoryExportRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_MemoryExportResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}
+
+// Helpers providing sugared APIs for 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_MemoryService.ClientProtocol {
+    /// Call the "Remember" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func remember<Result>(
+        _ message: Jarvis_V1_RememberRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_RememberResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_RememberRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.remember(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Search" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func search<Result>(
+        _ message: Jarvis_V1_MemorySearchRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemorySearchResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_MemorySearchRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.search(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "List" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func list<Result>(
+        _ message: Jarvis_V1_MemoryListRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemoryListResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_MemoryListRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.list(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Correct" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func correct<Result>(
+        _ message: Jarvis_V1_MemoryCorrectRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemoryRecord>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_MemoryCorrectRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.correct(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Forget" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func forget<Result>(
+        _ message: Jarvis_V1_MemoryForgetRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemoryForgetResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_MemoryForgetRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.forget(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Export" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func export<Result>(
+        _ message: Jarvis_V1_MemoryExportRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_MemoryExportResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_MemoryExportRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.export(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}

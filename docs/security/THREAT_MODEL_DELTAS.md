@@ -80,3 +80,7 @@ not exist, or a migration is not mentioned (REQ-SEC-005, AT-SEC-005).
 ### Slice 27 — chat proposes tool runs (migration 0018)
 - Threat delta: free text from the owner (or text quoted from a file or page) can now lead to a tool run. Risks: a file or web page whose content reads like a command, a retried client turn creating a second proposal, a principal with chat rights but no tool rights obtaining file content through chat, and a write applied without the owner's approval.
 - Negative test: `core/crates/jarvis-core/tests/chat_tools.rs::chat_reads_at_once_and_proposes_writes_that_wait_for_approval`
+
+### Slice 29 — durable memory (migration 0019)
+- Threat delta: the Core now stores facts about the owner. Risks: a record without provenance or scope that cannot be audited or scoped, credentials stored as memory, sensitive inferences saved without approval, one principal reading another's memory or a prompt receiving sensitive records, plaintext content at rest or in the audit chain, and a deleted record surviving in search, export or a restored backup.
+- Negative test: `core/crates/jarvis-core/tests/memory.rs::memory_is_gated_filtered_durable_correctable_and_deletable`

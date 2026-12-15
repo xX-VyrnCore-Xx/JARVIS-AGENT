@@ -6,8 +6,9 @@ use jarvis_contracts::v1::{
     Connectivity, RuntimePhase, control_service_server::ControlServiceServer,
     conversation_service_server::ConversationServiceServer, core_service_server::CoreServiceServer,
     event_service_server::EventServiceServer, health_service_server::HealthServiceServer,
-    pairing_service_server::PairingServiceServer, system_service_server::SystemServiceServer,
-    tool_service_server::ToolServiceServer, worker_service_server::WorkerServiceServer,
+    memory_service_server::MemoryServiceServer, pairing_service_server::PairingServiceServer,
+    system_service_server::SystemServiceServer, tool_service_server::ToolServiceServer,
+    worker_service_server::WorkerServiceServer,
 };
 use jarvis_domain::{Clock, DomainError, RuntimeStatus};
 use jarvis_store::{Store, StoreError};
@@ -512,6 +513,7 @@ impl Daemon {
             .add_service(ConversationServiceServer::new(svc.clone()))
             .add_service(SystemServiceServer::new(svc.clone()))
             .add_service(ToolServiceServer::new(svc.clone()))
+            .add_service(MemoryServiceServer::new(svc.clone()))
             .add_service(HealthServiceServer::new(svc))
             .serve_with_incoming_shutdown(UnixListenerStream::new(listener), async move {
                 tokio::select! {

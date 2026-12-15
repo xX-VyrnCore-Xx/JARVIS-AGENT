@@ -12,6 +12,7 @@ pub mod egress;
 pub mod gate;
 pub mod http;
 pub mod inference;
+mod memory;
 pub mod remote;
 mod service;
 mod stream;

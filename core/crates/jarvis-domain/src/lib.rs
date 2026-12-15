@@ -11,6 +11,7 @@ mod error;
 pub mod identity;
 pub mod inference;
 pub mod intent;
+pub mod memory;
 pub mod parse;
 pub mod plan;
 mod policy;

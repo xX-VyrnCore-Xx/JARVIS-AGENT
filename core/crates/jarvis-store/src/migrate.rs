@@ -64,6 +64,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0018_turn_run",
         include_str!("../migrations/0018_turn_run.sql"),
     ),
+    ("0019_memory", include_str!("../migrations/0019_memory.sql")),
 ];
 
 pub(crate) async fn run(pool: &Pool) -> Result<(), StoreError> {
