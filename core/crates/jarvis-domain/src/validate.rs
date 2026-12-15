@@ -1,5 +1,5 @@
-use chrono::DateTime;
 use jarvis_contracts::v1::{CommandEnvelope, DataClassification, ErrorClass, EventEnvelope};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{Clock, DomainError};
@@ -63,7 +63,12 @@ pub fn validate_command(cmd: &CommandEnvelope, clock: &dyn Clock) -> Result<(), 
     };
     let deadline = u32::try_from(deadline.nanos)
         .ok()
-        .and_then(|n| DateTime::from_timestamp(deadline.seconds, n))
+        .filter(|n| *n < 1_000_000_000)
+        .and_then(|n| {
+            OffsetDateTime::from_unix_timestamp(deadline.seconds)
+                .ok()
+                .and_then(|t| t.checked_add(time::Duration::nanoseconds(i64::from(n))))
+        })
         .ok_or_else(|| {
             DomainError::invalid(
                 "command.invalid_deadline",

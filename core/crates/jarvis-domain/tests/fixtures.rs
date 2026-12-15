@@ -4,15 +4,15 @@
 
 use std::path::PathBuf;
 
-use chrono::{DateTime, Utc};
 use jarvis_contracts::v1::{CommandEnvelope, DataClassification, EventEnvelope};
 use jarvis_domain::{Clock, validate_command, validate_event};
 use prost_types::Timestamp;
 use serde_json::Value;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-struct FixedClock(DateTime<Utc>);
+struct FixedClock(OffsetDateTime);
 impl Clock for FixedClock {
-    fn now(&self) -> DateTime<Utc> {
+    fn now(&self) -> OffsetDateTime {
         self.0
     }
 }
@@ -27,12 +27,10 @@ fn fixture(name: &str) -> Value {
 
 fn ts(v: &Value) -> Option<Timestamp> {
     v.as_str().map(|s| {
-        let t = DateTime::parse_from_rfc3339(s)
-            .expect("rfc3339")
-            .with_timezone(&Utc);
+        let t = OffsetDateTime::parse(s, &Rfc3339).expect("rfc3339");
         Timestamp {
-            seconds: t.timestamp(),
-            nanos: i32::try_from(t.timestamp_subsec_nanos()).unwrap(),
+            seconds: t.unix_timestamp(),
+            nanos: i32::try_from(t.nanosecond()).unwrap(),
         }
     })
 }
@@ -44,9 +42,7 @@ fn s(v: &Value, k: &str) -> String {
 #[test]
 fn command_cases() {
     let f = fixture("command_envelope.cases.json");
-    let now = DateTime::parse_from_rfc3339(f["now"].as_str().unwrap())
-        .unwrap()
-        .with_timezone(&Utc);
+    let now = OffsetDateTime::parse(f["now"].as_str().unwrap(), &Rfc3339).unwrap();
     let clock = FixedClock(now);
     let cases = f["cases"].as_array().unwrap();
     assert!(!cases.is_empty());
