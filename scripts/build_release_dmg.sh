@@ -1,0 +1,58 @@
+#!/bin/bash
+# Builds the distributable macOS app and a drag-to-Applications DMG.
+#   scripts/build_release_dmg.sh <version>      output: dist/JARVIS-<version>-macos-arm64.dmg (+ .sha256)
+# The app bundles the Core and a relocated PostgreSQL 17, so it runs on a Mac with nothing else installed.
+# Signing: ad-hoc. A Developer ID certificate and Apple notarization are NOT used (none is configured),
+# so macOS asks for a one-time "Open" confirmation on first launch.
+set -euo pipefail
+ver="${1:?usage: build_release_dmg.sh <version>}"
+root=$(cd "$(dirname "$0")/.." && pwd)
+export PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH"
+pkg="$root/apps/macos/Packaging"; appdir="$root/apps/macos/JarvisApp"
+# Build outside iCloud-synced folders: File Provider attributes on the bundle make codesign fail.
+work="/private/tmp/jarvis-build-$ver"; out="$root/dist"; chmod -R u+w "$work" 2>/dev/null || true; rm -rf "$work"; mkdir -p "$work" "$out"
+app="$work/JARVIS.app"
+
+echo "== core (release)"; (cd "$root/core" && cargo build --release -p jarvis-core)
+echo "== app (release)"; (cd "$appdir" && swift build -c release)
+bin=$(cd "$appdir" && swift build -c release --show-bin-path)
+
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/runtime"
+cp "$bin/JarvisApp" "$app/Contents/MacOS/JARVIS"
+cp "$root/core/target/release/jarvis-core" "$app/Contents/Resources/runtime/jarvis-core"
+echo "== postgres (relocatable)"
+python3 "$pkg/bundle_postgres.py" "$(brew --prefix postgresql@17)" "$app/Contents/Resources/runtime/pg"
+echo "== icon"; "$pkg/make_icns.sh" "$app/Contents/Resources/AppIcon.icns"
+cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>JARVIS</string>
+<key>CFBundleDisplayName</key><string>JARVIS</string>
+<key>CFBundleIdentifier</key><string>invalid.jarvis.dashboard</string>
+<key>CFBundleExecutable</key><string>JARVIS</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>$ver</string>
+<key>CFBundleVersion</key><string>$ver</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+<key>NSHumanReadableCopyright</key><string>JARVIS is a private, local-first assistant.</string>
+<key>NSMicrophoneUsageDescription</key><string>JARVIS measures the microphone level to show that it is listening. Audio is not recorded or sent anywhere.</string>
+</dict></plist>
+PLIST
+xattr -cr "$app"
+echo "== sign (ad-hoc)"
+codesign --force --sign - "$app/Contents/Resources/runtime/jarvis-core"
+codesign --force --sign - "$app"
+codesign --verify --deep --strict "$app"
+
+echo "== dmg"
+swift "$pkg/make_dmg_background.swift" "$work/bg"
+tiffutil -cathidpicheck "$work/bg.png" "$work/bg@2x.png" -out "$work/background.tiff" >/dev/null
+JARVIS_APP="$app" JARVIS_DMG_BG="$work/background.tiff" JARVIS_ICNS="$app/Contents/Resources/AppIcon.icns" \
+  uvx --from "dmgbuild==2.0.0" dmgbuild -s "$pkg/dmg_settings.py" "JARVIS" "$out/JARVIS-$ver-macos-arm64.dmg"
+(cd "$out" && shasum -a 256 "JARVIS-$ver-macos-arm64.dmg" > "JARVIS-$ver-macos-arm64.dmg.sha256")
+echo "built $out/JARVIS-$ver-macos-arm64.dmg"

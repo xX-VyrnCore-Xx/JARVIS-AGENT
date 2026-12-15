@@ -12,6 +12,12 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.3.0 — 2026-12-15 — First macOS release
+- Added: installable `JARVIS-0.3.0-macos-arm64.dmg` (drag-to-Applications), generated app icon, first-run setup assistant, bundled Core and PostgreSQL 17 (`scripts/build_release_dmg.sh`, `scripts/verify_dmg.sh`).
+- Added: slices 36–40 (agents, goals/autonomy, knowledge graph and capabilities, extensions/scheduler/migration, checkpoints/profile); migrations 0023–0027.
+- Security: release risk register (`docs/security/RELEASE_RISK_REGISTER_0.3.0.md`). The app is ad-hoc signed and not notarized.
+- Not done: Windows client, hardware voice, remaining NOT_RUN requirements listed in `docs/IMPLEMENTATION_STATUS.md`.
+
 ## 0.2.0 — 2026-12-15 — Voice-first and Google OAuth
 - Added shared speech pipeline, background wake runtime, speech model registry, native dashboard specification and Google OAuth lifecycle.
 - Advanced initial voice capability to M03; M07 focuses on full-duplex and rendering maturity.

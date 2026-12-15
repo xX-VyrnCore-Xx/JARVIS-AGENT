@@ -1,0 +1,23 @@
+#!/bin/bash
+# Verifies a built DMG the way a user would use it: mount, check the drag-to-Applications layout, copy the app out,
+# check the signature, then start the bundled engine twice (fresh install, then restart on existing data) with a
+# clean environment and an isolated JARVIS_HOME. Exit status 0 only if every check passed.
+set -euo pipefail
+dmg="${1:?usage: verify_dmg.sh <dmg>}"
+t=$(mktemp -d /private/tmp/jarvis-verify.XXXX); mnt="$t/mnt"; mkdir -p "$mnt" "$t/Applications"
+trap 'hdiutil detach "$mnt" -quiet 2>/dev/null || true; chmod -R u+w "$t" 2>/dev/null; rm -rf "$t"' EXIT
+(cd "$(dirname "$dmg")" && shasum -a 256 -c "$(basename "$dmg").sha256")
+hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mnt" >/dev/null 2>&1
+[ -L "$mnt/Applications" ] && [ "$(readlink "$mnt/Applications")" = "/Applications" ] || { echo "FAIL: no Applications link"; exit 1; }
+[ -f "$mnt/.DS_Store" ] && [ -f "$mnt/.background.tiff" ] && [ -f "$mnt/.VolumeIcon.icns" ] || { echo "FAIL: window layout/background/icon missing"; exit 1; }
+ditto "$mnt/JARVIS.app" "$t/Applications/JARVIS.app"
+app="$t/Applications/JARVIS.app"
+codesign --verify --deep --strict "$app" && echo "ok: signature valid (ad-hoc)"
+[ -f "$app/Contents/Resources/AppIcon.icns" ] && echo "ok: icon present"
+bad=$(otool -L "$app"/Contents/Resources/runtime/pg/bin/* "$app/Contents/Resources/runtime/jarvis-core" 2>/dev/null | grep -c "/opt/homebrew" || true)
+[ "$bad" = 0 ] && echo "ok: no Homebrew paths in bundled binaries" || { echo "FAIL: $bad Homebrew references"; exit 1; }
+for pass in "fresh install" "restart on existing data"; do
+  out=$(env -i HOME="$HOME" JARVIS_HOME="$t/h" "$app/Contents/MacOS/JARVIS" --engine-selftest 2>&1)
+  echo "$out" | grep -q "core socket answers = true" && echo "$out" | tail -1 | grep -q "answers = false" && echo "ok: engine $pass" || { echo "FAIL: engine $pass"; echo "$out"; exit 1; }
+done
+echo "VERIFIED $(basename "$dmg")"

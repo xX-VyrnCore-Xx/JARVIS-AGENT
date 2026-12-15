@@ -18,6 +18,9 @@ Likelihood/impact are initial qualitative estimates (Low/Med/High), to be calibr
 | T-010 | Lost device | Session tokens | Thief | client | L | H | owner | OS secure storage, revocation (M01, M03) | Unlocked device |
 | T-011 | Duplicate remote effect | External systems | Crash/retry | Core↔connector | M | M | owner | Idempotency, reconciliation, UNKNOWN_EFFECT class (M01+) | Non-idempotent providers |
 | T-012 | Paid-service cost leakage | Money | Misconfig/bug | Core↔provider | L | H | owner | FREE_ONLY deny-by-default, budget reservation (M02) | Provider billing outside local control |
+| T-013 | Tampered or counterfeit macOS installer | Owner's Mac, data | Attacker re-hosts or modifies the DMG | distribution | M | H | owner | SHA-256 sums signed with minisign (`release/minisign.pub`), `scripts/verify_release.sh`; app is ad-hoc signed only (no Developer ID, not notarized) | Gatekeeper cannot vouch for the app; the owner must verify the signature/checksum |
+| T-014 | Local engine data readable by another process of the same user | Database, keys, NIM key | Malware running as the owner | Core host | M | H | owner | Data under the user's Application Support (0700), keys and provider key files 0600, database on a Unix socket only (no TCP), content sealed at rest | Same-user malware can read the key file next to the data; Keychain-backed key storage is not implemented |
+| T-015 | Bundled third-party runtime (PostgreSQL 17, ICU, OpenSSL, zstd, lz4, krb5, gettext) goes stale | Local database | Known CVE in a bundled library | build/runtime | M | M | owner | Versions recorded by the SBOM and the build log; rebuild picks up current Homebrew formulae | No automatic update channel; the owner must install a newer release |
 
 ## Residual limitations acknowledged (REQ-THR-002)
 

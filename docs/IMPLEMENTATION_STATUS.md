@@ -216,6 +216,10 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 
 Tasks store a checkpoint reference and output hash under the fenced lease and can declare an expected output hash: success with another hash becomes a failure. A resolved user profile (explicit beats inferred, sensitive needs owner statement, per-principal personalization switch), memory import preserving ids and history, and an `Unavailable` result when the store is down. Promoted: REQ-EXE-004, REQ-EXE-006, REQ-RET-004, REQ-USR-001..003, REQ-LIFE-004, REQ-LIFE-005. Still NOT_RUN: EXE-001 (no WAITING_APPROVAL/VERIFYING task states), RET-001/003 (no embedding model), LIFE-002, USR-004, TOOL-003, PLAN/RSN items without a Core path.
 
+## Release 0.3.0 — installable macOS app
+
+`JARVIS-0.3.0-macos-arm64.dmg` (drag-to-Applications window with background and volume icon), generated app icon, first-run setup assistant (database and keys, microphone, optional NVIDIA NIM key), the Core and a relocated PostgreSQL 17 inside the bundle, engine stop on quit. Ad-hoc signed, not notarized. Promoted: REQ-THR-001, REQ-THR-002. See `docs/release/INSTALL_macOS.md` and `docs/security/RELEASE_RISK_REGISTER_0.3.0.md`.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

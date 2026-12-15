@@ -31,7 +31,7 @@ Maintain a living threat model across native clients, Core, workers, data and pr
 
 **Acceptance (AT-THR-001):** Every new privileged capability includes threat review.
 
-**Target:** M00 · **Evidence status:** NOT_RUN
+**Target:** M00 · **Evidence status:** PASS
 
 ### REQ-THR-002 — Limit
 
@@ -39,7 +39,7 @@ Maintain a living threat model across native clients, Core, workers, data and pr
 
 **Acceptance (AT-THR-002):** Release risk register includes unresolved limitations.
 
-**Target:** M00 · **Evidence status:** NOT_RUN
+**Target:** M00 · **Evidence status:** PASS
 
 
 ## Design traceability
