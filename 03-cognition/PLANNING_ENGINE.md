@@ -18,7 +18,7 @@ Produce bounded hierarchical plans and revise them when conditions change.
 
 **Acceptance (AT-PLAN-001):** Cycles and missing dependencies are rejected.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 ### REQ-PLAN-002 — Policy
 

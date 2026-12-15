@@ -145,6 +145,12 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 - `ToolService` (Propose / Approve / Execute / Cancel / ListRuns) with `--workspace-root`; owner-only approval over the local socket; startup reconciliation of runs left RUNNING.
 - REQ-TOOL-001 PASS. The other M04 requirements stay NOT_RUN; the remaining gaps are named in the evidence table.
 
+## M04 slice 26 — plans, reasoning, risk
+- `jarvis-domain::plan`: validated DAG, deterministic order, per-node consent digest bound to plan id and revision, replan that keeps completed work.
+- `jarvis-domain::reason`: fixed-rule arithmetic (wired into chat, no model), claims with contradiction flags, action verification, bounded loops.
+- `tool::assess`: deterministic risk that a model label cannot lower.
+- PASS: REQ-PLAN-001, REQ-RSN-001, REQ-EXS-001. Others of the three groups stay NOT_RUN with the gaps named in the evidence table.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

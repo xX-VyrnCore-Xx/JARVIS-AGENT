@@ -27,7 +27,7 @@ Evaluate operational risk and constrain side effects at the enforcement boundary
 
 **Acceptance (AT-EXS-001):** Misleading model risk label does not bypass approval.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 ### REQ-EXS-002 — Sandbox
 

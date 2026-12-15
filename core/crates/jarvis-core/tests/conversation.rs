@@ -288,6 +288,20 @@ async fn two_clients_share_one_ordered_ledger_across_a_core_restart_without_dupl
         .into_inner();
     assert_eq!(next.user_turn.unwrap().seq, 13);
     assert_eq!(next.assistant_turn.unwrap().seq, 14);
+    // Arithmetic is a fixed rule: exact, repeatable, and no model is involved (REQ-RSN-001).
+    for id in ["mac-6", "mac-7"] {
+        let sum = mac
+            .ask(ask("dev1", &conv, id, "quanto fa 12*(3+4)?"))
+            .await
+            .unwrap()
+            .into_inner()
+            .assistant_turn
+            .unwrap();
+        assert_eq!(
+            (sum.path.as_str(), sum.content.as_str()),
+            ("deterministic", "12*(3+4) = 84")
+        );
+    }
     core.kill().unwrap();
     core.wait().unwrap();
 }

@@ -135,6 +135,23 @@ impl Daemon {
                 let m = report(&Status::Unavailable { capability: cap });
                 Ok((m, "unavailable", "deterministic", None))
             }
+            Resolution::Resolved { .. }
+                if jarvis_domain::reason::extract_expression(&user.content)
+                    .and_then(|e| jarvis_domain::reason::evaluate(&e).ok().map(|v| (e, v)))
+                    .is_some() =>
+            {
+                // Arithmetic is a fixed rule: same answer every time, zero model calls (REQ-RSN-001).
+                let (expr, v) = jarvis_domain::reason::extract_expression(&user.content)
+                    .and_then(|e| jarvis_domain::reason::evaluate(&e).ok().map(|v| (e, v)))
+                    .unwrap_or_default();
+                let n = jarvis_domain::reason::format_number(v);
+                Ok((
+                    say(it, format!("{expr} = {n}"), format!("{expr} = {n}")),
+                    "final",
+                    "deterministic",
+                    None,
+                ))
+            }
             Resolution::Resolved { .. } => {
                 let Some(gw) = self.inference.get().cloned() else {
                     return Ok((

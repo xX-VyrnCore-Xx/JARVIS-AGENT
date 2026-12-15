@@ -18,7 +18,7 @@ Combine structured reasoning, symbolic rules, probabilistic estimates and model 
 
 **Acceptance (AT-RSN-001):** Arithmetic and fixed rules produce reproducible answers without inference.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 ### REQ-RSN-002 — Evidence
 

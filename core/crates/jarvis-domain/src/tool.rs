@@ -189,6 +189,14 @@ pub fn confine(root: &Path, rel: &str) -> Result<PathBuf, ToolError> {
     }
 }
 
+/// Deterministic risk of using `name`. A model's own label can only raise it, never lower it
+/// (REQ-EXS-001); an unknown tool is the highest risk.
+#[must_use]
+pub fn assess(name: &str, model_hint: Option<Risk>) -> Risk {
+    let base = manifest(name).map_or(Risk::High, |m| m.risk);
+    model_hint.map_or(base, |h| h.max(base))
+}
+
 /// Lower-case hex sha256.
 #[must_use]
 pub fn sha256_hex(data: &[u8]) -> String {
@@ -422,6 +430,14 @@ mod tests {
         );
         assert!(ch && !o.contains("AAAA") && o.contains("after"));
         assert!(!redact("nothing here\n").1);
+    }
+
+    #[test]
+    fn a_misleading_model_risk_label_cannot_lower_risk() {
+        assert_eq!(assess("fs.write", Some(Risk::Low)), Risk::Medium);
+        assert_eq!(assess("fs.read", Some(Risk::High)), Risk::High);
+        assert_eq!(assess("fs.read", None), Risk::Low);
+        assert_eq!(assess("unknown.tool", Some(Risk::Low)), Risk::High);
     }
 
     #[test]
