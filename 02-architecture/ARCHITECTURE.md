@@ -34,7 +34,7 @@ Define system decomposition, ownership and architectural invariants.
 
 **Acceptance (AT-ARC-003):** Migration restores goals and memory without duplicate execution.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-ARC-004 — Boundaries
 

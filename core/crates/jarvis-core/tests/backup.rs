@@ -287,3 +287,109 @@ async fn export_and_deletion_controls_work_and_active_runs_cannot_be_deleted() {
     assert!(e.store.verify_audit(None).await.is_ok());
     let _ = Path::new("/");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_migration_restores_goals_and_memory_without_repeating_executed_work() {
+    use jarvis_domain::Scope;
+    use jarvis_domain::autonomy::{GoalDraft, GoalState, Schedule, Trigger};
+    use jarvis_store::{FireOutcome, NewMemory};
+
+    let e = boot().await;
+    let ring = Keyring::generate(1).unwrap();
+    let c = cipher(&ring);
+    let s = Store::connect(&e.cl.config(), 4)
+        .unwrap()
+        .with_cipher(c.clone());
+    let t = now();
+    s.register_principal("dev1", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    s.add_rule("dev1", "goal.activate", Effect::Allow, t)
+        .await
+        .unwrap();
+    let goal = s
+        .create_goal(
+            "dev1",
+            &GoalDraft {
+                description: "keep notes tidy".into(),
+                criteria: vec![("index".into(), "an index exists".into())],
+                scope: Scope::new(["fs.read"], "notes"),
+                budget_runs: 5,
+            },
+            3,
+            None,
+            None,
+            t,
+        )
+        .await
+        .unwrap();
+    s.transition_goal(goal, GoalState::Approved, "dev1", "", t)
+        .await
+        .unwrap();
+    s.transition_goal(goal, GoalState::Active, "dev1", "", t)
+        .await
+        .unwrap();
+    let trig = Trigger {
+        source: "file.changed".into(),
+        predicate: String::new(),
+        tz_offset_min: 0,
+        schedule: Schedule::Event,
+        cooldown_secs: 0,
+        expires_at: (t + time::Duration::days(30)).unix_timestamp(),
+    };
+    s.create_trigger(goal, &trig, "dev1", t).await.unwrap();
+    s.remember(
+        &NewMemory {
+            principal: "dev1",
+            mtype: "user",
+            scope: "global",
+            classification: "internal",
+            content: "prefers green tea",
+            source_kind: "owner_stated",
+            source_ref: "chat:turn-1",
+            confirmed: true,
+            confidence: None,
+            retention_days: None,
+            valid_until: None,
+        },
+        t,
+    )
+    .await
+    .unwrap();
+    let first = s.fire_event("file.changed", &[], "evt-1", t).await.unwrap();
+    assert!(matches!(first[0].1, FireOutcome::Started(_)));
+
+    // Quiesce is the caller stopping writers; then an encrypted backup and a restore into a new database.
+    let out = path(&e, "migrate.jvbk");
+    create_backup(&e.tools, "postgres", &c, &s, &out)
+        .await
+        .unwrap();
+    restore_backup(&e.tools, &c, &out, "migrated", &[], now())
+        .await
+        .unwrap();
+    let mut cfg = e.cl.config();
+    cfg.dbname("migrated");
+    let r = Store::connect(&cfg, 4).unwrap().with_cipher(c);
+
+    let g = r.goal_row(goal).await.unwrap().unwrap();
+    assert_eq!((g.state, g.runs_started), (GoalState::Active, 1));
+    let mem = r.export_memories("dev1").await.unwrap();
+    assert_eq!(mem.len(), 1);
+    assert_eq!(
+        mem[0].0.content, "prefers green tea",
+        "memory is restored and opens with the same key"
+    );
+    // The event that already ran is recognised and does not run again; a new one does.
+    let again = r
+        .fire_event("file.changed", &[], "evt-1", now())
+        .await
+        .unwrap();
+    assert_eq!(again[0].1, FireOutcome::Duplicate);
+    assert_eq!(r.goal_row(goal).await.unwrap().unwrap().runs_started, 1);
+    let next = r
+        .fire_event("file.changed", &[], "evt-2", now())
+        .await
+        .unwrap();
+    assert!(matches!(next[0].1, FireOutcome::Started(_)));
+    assert_eq!(r.goal_row(goal).await.unwrap().unwrap().runs_started, 2);
+}

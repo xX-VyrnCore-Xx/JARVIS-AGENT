@@ -206,6 +206,9 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 ## M10 slice 38 — knowledge graph and capabilities
 - Temporal graph with provenance, contradiction handling and scoped bounded expansion; versioned capabilities with scan, tests, baseline comparison, dependencies, rollback and owner approval. Store and domain only; no executor, no UI, no vector retrieval.
 
+## Review pass 3
+- REQ-DAT-002 and REQ-ARC-003 promoted (integrity constraints test; migration drill with goals, trigger dedup and memory).
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

@@ -26,7 +26,7 @@ Specify PostgreSQL persistence, graph representation and data boundaries.
 
 **Acceptance (AT-DAT-002):** Foreign keys and unique idempotency constraints prevent orphaned or duplicate records.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-DAT-003 — Search
 
