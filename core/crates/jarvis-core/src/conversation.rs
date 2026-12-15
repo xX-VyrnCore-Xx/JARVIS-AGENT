@@ -73,6 +73,154 @@ fn say(it: bool, italian_text: String, english_text: String) -> String {
 }
 
 impl Daemon {
+    /// Explicit memory requests ("ricorda che ...", "cosa ricordi di ...") go through the same policy
+    /// and validation as `MemoryService`. Returns `None` when the text is not one.
+    async fn memory_answer(
+        self: &Arc<Self>,
+        principal: &str,
+        conv: Uuid,
+        text: &str,
+    ) -> Result<Option<String>, GrpcStatus> {
+        use jarvis_domain::intent::{MemoryRequest, memory_request};
+        use jarvis_domain::memory::{self, Candidate};
+        let Some(req) = memory_request(text) else {
+            return Ok(None);
+        };
+        let it = italian(text);
+        match req {
+            MemoryRequest::Remember(content) => {
+                if crate::stream::authorize(self, principal, "memory.write")
+                    .await
+                    .is_err()
+                {
+                    return Ok(Some(say(
+                        it,
+                        "Non ho il permesso di salvare memorie.".into(),
+                        "I am not allowed to store memories.".into(),
+                    )));
+                }
+                let source = format!("conversation:{conv}");
+                let cand = Candidate {
+                    mtype: "user",
+                    scope: "global",
+                    classification: "internal",
+                    content: &content,
+                    source_kind: "owner_stated",
+                    source_ref: &source,
+                    confirmed: true,
+                    confidence: None,
+                    retention_days: None,
+                };
+                if let Err(e) = memory::validate(&cand) {
+                    return Ok(Some(say(
+                        it,
+                        format!("Non l'ho salvato: {e}."),
+                        format!("I did not store it: {e}."),
+                    )));
+                }
+                let new = jarvis_store::NewMemory {
+                    principal,
+                    mtype: "user",
+                    scope: "global",
+                    classification: "internal",
+                    content: &content,
+                    source_kind: "owner_stated",
+                    source_ref: &source,
+                    confirmed: true,
+                    confidence: None,
+                    retention_days: None,
+                    valid_until: None,
+                };
+                let out = self
+                    .store
+                    .remember(&new, self.clock.now())
+                    .await
+                    .map_err(|_| GrpcStatus::unavailable("memory store unavailable"))?;
+                self.inc("memory.remembered");
+                Ok(Some(if out.duplicate {
+                    say(
+                        it,
+                        "Lo ricordavo già.".into(),
+                        "I already remembered that.".into(),
+                    )
+                } else {
+                    say(
+                        it,
+                        format!("Ricordato: {content}."),
+                        format!("Remembered: {content}."),
+                    )
+                }))
+            }
+            MemoryRequest::Recall(query) => {
+                if crate::stream::authorize(self, principal, "memory.read")
+                    .await
+                    .is_err()
+                {
+                    return Ok(Some(say(
+                        it,
+                        "Non ho il permesso di leggere le memorie.".into(),
+                        "I am not allowed to read memories.".into(),
+                    )));
+                }
+                let (hits, _) = self
+                    .memory_search(
+                        principal,
+                        &query,
+                        &["global".to_owned(), format!("conversation:{conv}")],
+                        1,
+                        None,
+                        5,
+                        600,
+                    )
+                    .await?;
+                if hits.is_empty() {
+                    return Ok(Some(say(
+                        it,
+                        format!("Non ricordo nulla su «{query}»."),
+                        format!("I do not remember anything about \"{query}\"."),
+                    )));
+                }
+                let lines: Vec<String> = hits
+                    .iter()
+                    .map(|h| format!("- {} ({})", h.excerpt, h.source_kind))
+                    .collect();
+                Ok(Some(say(
+                    it,
+                    format!("Ricordo:\n{}", lines.join("\n")),
+                    format!("I remember:\n{}", lines.join("\n")),
+                )))
+            }
+        }
+    }
+
+    /// Memories relevant to a model prompt: only matching, at most `internal`, a handful and a small
+    /// budget (REQ-USR-004: minimize context sent to a model). Nothing when policy denies reading.
+    async fn memory_context(
+        self: &Arc<Self>,
+        principal: &str,
+        conv: Uuid,
+        query: &str,
+    ) -> Vec<String> {
+        if crate::stream::authorize(self, principal, "memory.read")
+            .await
+            .is_err()
+        {
+            return Vec::new();
+        }
+        self.memory_search(
+            principal,
+            query,
+            &["global".to_owned(), format!("conversation:{conv}")],
+            1,
+            None,
+            3,
+            300,
+        )
+        .await
+        .map(|(h, _)| h.into_iter().map(|x| x.excerpt).collect())
+        .unwrap_or_default()
+    }
+
     /// File requests found in the text go to the tool gate (REQ-TOOL-002): reads run at once under
     /// policy, writes become a proposal with a diff that waits for the owner's approval. Without a
     /// configured workspace nothing is attempted and the normal path reports the capability as
@@ -284,20 +432,25 @@ impl Daemon {
                     ));
                 };
                 let label = DataClass::parse(class);
-                let mut messages: Vec<Message> = before
-                    .iter()
-                    .rev()
-                    .take(6)
-                    .rev()
-                    .map(|t| Message {
-                        role: if t.role == "user" {
-                            "user"
-                        } else {
-                            "assistant"
-                        },
-                        content: t.text.clone(),
-                    })
-                    .collect();
+                let known = self.memory_context(principal, conv, &user.content).await;
+                let mut messages: Vec<Message> = Vec::new();
+                if !known.is_empty() {
+                    messages.push(Message {
+                        role: "system",
+                        content: format!(
+                            "Facts the owner asked you to remember (use only if relevant):\n- {}",
+                            known.join("\n- ")
+                        ),
+                    });
+                }
+                messages.extend(before.iter().rev().take(6).rev().map(|t| Message {
+                    role: if t.role == "user" {
+                        "user"
+                    } else {
+                        "assistant"
+                    },
+                    content: t.text.clone(),
+                }));
                 messages.push(Message {
                     role: "user",
                     content: user.content.clone(),
@@ -407,13 +560,18 @@ impl ConversationService for Svc {
                 duplicate: !created,
             }));
         }
-        let (text, status, path, who, run) = match d.file_answer(&principal, &user.content).await? {
-            Some((text, status, path, run)) => (text, status, path, None, run),
-            None => {
-                let a = d.answer(&principal, conv, &class, &user).await?;
-                (a.0, a.1, a.2, a.3, None)
-            }
-        };
+        let (text, status, path, who, run) =
+            if let Some(text) = d.memory_answer(&principal, conv, &user.content).await? {
+                (text, "final", "deterministic", None, None)
+            } else {
+                match d.file_answer(&principal, &user.content).await? {
+                    Some((text, status, path, run)) => (text, status, path, None, run),
+                    None => {
+                        let a = d.answer(&principal, conv, &class, &user).await?;
+                        (a.0, a.1, a.2, a.3, None)
+                    }
+                }
+            };
         let reply = d
             .store
             .append_reply(

@@ -70,6 +70,10 @@ final class DashboardViewModel {
     private(set) var runNotes: [String: String] = [:]
     private(set) var chatBusy = false
     private(set) var chatError: String?
+    private(set) var memories: [MemoryItem] = []
+    private(set) var memoryNote = ""
+    private(set) var memoryError: String?
+    private(set) var memorySearched = false
     private var conversationID: String? = UserDefaults.standard.string(forKey: "jarvis.conversation.id")
     private(set) var link = ConnectionModel()
     private(set) var tasksPerMinute: Double?
@@ -191,6 +195,23 @@ final class DashboardViewModel {
     }
 
     /// Loads the persisted conversation, or leaves the list empty when there is none yet.
+    /// Lists memories, or searches when `query` has words. Errors are shown, never hidden.
+    func loadMemories(query: String = "") async {
+        guard let connection else { memoryError = "Il Core non è raggiungibile."; return }
+        let q = query.trimmingCharacters(in: .whitespaces)
+        do {
+            if q.isEmpty { memories = try await connection.memories(); memoryNote = ""; memorySearched = false }
+            else { let r = try await connection.searchMemory(q); memories = r.items; memoryNote = r.note; memorySearched = true }
+            memoryError = nil
+        } catch { memoryError = "Il Core ha rifiutato la richiesta: \(error)" }
+    }
+
+    func forget(memory id: String, query: String) async {
+        guard let connection else { return }
+        do { try await connection.forget(memory: id); await loadMemories(query: query) }
+        catch { memoryError = "Cancellazione non riuscita: \(error)" }
+    }
+
     func loadChat() async {
         guard let connection, let id = conversationID else { return }
         do { chatTurns = try await connection.turns(conversation: id); chatError = nil }

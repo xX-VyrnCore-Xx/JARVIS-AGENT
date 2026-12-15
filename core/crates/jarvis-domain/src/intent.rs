@@ -163,6 +163,63 @@ fn path_token(text: &str, after_word: &[&str]) -> Option<String> {
     })
 }
 
+/// A request about the owner's memory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MemoryRequest {
+    /// "Ricorda che ..." / "Remember that ...": store this text.
+    Remember(String),
+    /// "Cosa ricordi di ..." / "What do you remember about ...": search with this query.
+    Recall(String),
+}
+
+/// Recognises explicit memory requests in Italian or English. Anything else is `None`.
+#[must_use]
+pub fn memory_request(text: &str) -> Option<MemoryRequest> {
+    let t = text.trim();
+    let l = t.to_lowercase();
+    if l.len() != t.len() {
+        return None;
+    }
+    for lead in [
+        "ricordati che ",
+        "ricorda che ",
+        "ricorda: ",
+        "remember that ",
+        "remember: ",
+    ] {
+        if let Some(rest) = l.strip_prefix(lead) {
+            let rest = t[t.len() - rest.len()..]
+                .trim()
+                .trim_end_matches('.')
+                .trim();
+            return (!rest.is_empty()).then(|| MemoryRequest::Remember(rest.to_owned()));
+        }
+    }
+    for lead in [
+        "cosa ricordi di ",
+        "cosa ricordi su ",
+        "cosa ricordi del ",
+        "cosa ricordi della ",
+        "cosa ricordi sul ",
+        "cosa ricordi sulla ",
+        "cosa sai del ",
+        "cosa sai della ",
+        "cosa sai di ",
+        "cosa sai su ",
+        "what do you remember about ",
+        "what do you know about ",
+    ] {
+        if let Some(rest) = l.strip_prefix(lead) {
+            let rest = t[t.len() - rest.len()..]
+                .trim()
+                .trim_end_matches(['?', '.'])
+                .trim();
+            return (!rest.is_empty()).then(|| MemoryRequest::Recall(rest.to_owned()));
+        }
+    }
+    None
+}
+
 /// Recognises list / read / write requests in Italian or English. Returns `None` for anything else,
 /// which then follows the normal path. Never guesses a target: no path token, no request.
 #[must_use]
@@ -264,6 +321,28 @@ pub fn decide_execution(i: &Intent) -> Execution {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn memory_requests_are_recognised_in_both_languages() {
+        assert_eq!(
+            memory_request("Ricorda che amo il tè verde."),
+            Some(MemoryRequest::Remember("amo il tè verde".into()))
+        );
+        assert_eq!(
+            memory_request("remember that my dog is Rex"),
+            Some(MemoryRequest::Remember("my dog is Rex".into()))
+        );
+        assert_eq!(
+            memory_request("Cosa ricordi di Aurora?"),
+            Some(MemoryRequest::Recall("Aurora".into()))
+        );
+        assert_eq!(
+            memory_request("what do you know about tea"),
+            Some(MemoryRequest::Recall("tea".into()))
+        );
+        assert_eq!(memory_request("ricorda che"), None);
+        assert_eq!(memory_request("che ore sono"), None);
+    }
 
     #[test]
     fn file_requests_are_recognised_in_both_languages_and_never_guessed() {

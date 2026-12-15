@@ -74,6 +74,8 @@ struct DashboardView: View {
             .padding(.bottom, 100)
         case .chat:
             ChatView(model: model)
+        case .memory:
+            MemoryView(model: model)
         default:
             SectionDetailView(model: model, item: model.selected)
         }

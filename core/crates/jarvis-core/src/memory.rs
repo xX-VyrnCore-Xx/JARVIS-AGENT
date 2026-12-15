@@ -64,6 +64,70 @@ fn at(unix: i64) -> Result<Option<OffsetDateTime>, Status> {
         .map_err(|_| Status::invalid_argument("valid_until is out of range"))
 }
 
+impl crate::Daemon {
+    /// Filter-then-rank search shared by the gRPC service and chat. Policy for the caller is checked by
+    /// the caller; this applies scope, classification, validity and expiry in the query, then ranks.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn memory_search(
+        &self,
+        principal: &str,
+        query: &str,
+        scopes: &[String],
+        max_class: u8,
+        mtype: Option<&str>,
+        limit: usize,
+        budget: usize,
+    ) -> Result<(Vec<MemoryHit>, usize), Status> {
+        let now = self.clock.now();
+        let _ = self.store.purge_expired_memories(now).await;
+        let rows = self
+            .store
+            .memory_candidates(&MemoryFilter {
+                principal,
+                scopes,
+                max_class,
+                mtype,
+                now,
+                limit: CANDIDATE_CAP,
+            })
+            .await
+            .map_err(|e| unavailable(&e))?;
+        let docs: Vec<Doc> = rows
+            .iter()
+            .map(|m| Doc {
+                id: m.memory_id.to_string(),
+                content: m.content.clone(),
+                #[allow(clippy::cast_precision_loss)]
+                age_days: (now.unix_timestamp() - m.updated_at).max(0) as f64 / 86_400.0,
+                confirmed: m.confirmed,
+                confidence: m.confidence,
+            })
+            .collect();
+        let mut ranked = memory::fit_budget(memory::rank(query, &docs, 240), budget);
+        ranked.truncate(limit);
+        let hits = ranked
+            .into_iter()
+            .filter_map(|s| {
+                let m = rows.iter().find(|m| m.memory_id.to_string() == s.id)?;
+                Some(MemoryHit {
+                    memory_id: s.id,
+                    memory_type: m.mtype.clone(),
+                    scope: m.scope.clone(),
+                    classification: m.classification.clone(),
+                    source_kind: m.source_kind.clone(),
+                    source_ref: m.source_ref.clone(),
+                    excerpt: s.excerpt,
+                    lexical: s.lexical,
+                    recency: s.recency,
+                    provenance: s.provenance,
+                    score: s.total,
+                })
+            })
+            .collect();
+        Ok((hits, rows.len()))
+    }
+}
+
 #[tonic::async_trait]
 impl MemoryService for Svc {
     async fn remember(
@@ -173,58 +237,17 @@ impl MemoryService for Svc {
         } else {
             r.token_budget.min(4000)
         } as usize;
-        let now = self.0.clock.now();
-        let _ = self.0.store.purge_expired_memories(now).await;
-        let rows = self
+        let (hits, candidates) = self
             .0
-            .store
-            .memory_candidates(&MemoryFilter {
-                principal: &principal,
-                scopes: &scopes,
-                max_class,
-                mtype,
-                now,
-                limit: CANDIDATE_CAP,
-            })
-            .await
-            .map_err(|e| unavailable(&e))?;
-        let docs: Vec<Doc> = rows
-            .iter()
-            .map(|m| Doc {
-                id: m.memory_id.to_string(),
-                content: m.content.clone(),
-                #[allow(clippy::cast_precision_loss)]
-                age_days: (now.unix_timestamp() - m.updated_at).max(0) as f64 / 86_400.0,
-                confirmed: m.confirmed,
-                confidence: m.confidence,
-            })
-            .collect();
-        let mut ranked = memory::fit_budget(memory::rank(&r.query, &docs, 240), budget);
-        ranked.truncate(limit);
-        let hits: Vec<MemoryHit> = ranked
-            .into_iter()
-            .filter_map(|s| {
-                let m = rows.iter().find(|m| m.memory_id.to_string() == s.id)?;
-                Some(MemoryHit {
-                    memory_id: s.id,
-                    memory_type: m.mtype.clone(),
-                    scope: m.scope.clone(),
-                    classification: m.classification.clone(),
-                    source_kind: m.source_kind.clone(),
-                    source_ref: m.source_ref.clone(),
-                    excerpt: s.excerpt,
-                    lexical: s.lexical,
-                    recency: s.recency,
-                    provenance: s.provenance,
-                    score: s.total,
-                })
-            })
-            .collect();
+            .memory_search(
+                &principal, &r.query, &scopes, max_class, mtype, limit, budget,
+            )
+            .await?;
         self.0.inc("memory.searches");
         Ok(Response::new(MemorySearchResponse {
             no_result: hits.is_empty(),
             hits,
-            candidates: u32::try_from(rows.len()).unwrap_or(u32::MAX),
+            candidates: u32::try_from(candidates).unwrap_or(u32::MAX),
             semantic_index: SEMANTIC.into(),
         }))
     }

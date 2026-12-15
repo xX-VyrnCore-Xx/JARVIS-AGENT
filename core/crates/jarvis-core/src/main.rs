@@ -388,11 +388,23 @@ async fn main() -> std::process::ExitCode {
                         "conversation.create",
                         "conversation.ask",
                         "conversation.read",
+                        "memory.write",
+                        "memory.read",
+                        "memory.correct",
+                        "memory.delete",
+                        "memory.export",
+                        "memory.sensitive",
+                        "tool.fs.list",
+                        "tool.fs.read",
+                        "tool.fs.write",
+                        "tool.approve",
+                        "tool.cancel",
+                        "tool.runs.read",
                     ],
                     time::OffsetDateTime::now_utc(),
                 )
                 .await?;
-            tracing::info!(principal = %owner, "owner principal ready (conversation actions only)");
+            tracing::info!(principal = %owner, "owner principal ready (conversation, memory and file-tool actions)");
         }
         if let Some(ws) = &args.workspace {
             daemon.set_workspace(ws)?;

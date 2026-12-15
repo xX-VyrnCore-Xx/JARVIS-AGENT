@@ -48,7 +48,7 @@ async fn owner_chat_goes_through_the_real_gateway() {
             principal_id: "local-owner".into(),
             conversation_id: conv,
             client_turn_id: uuid::Uuid::new_v4().to_string(),
-            text: "Rispondi con una sola parola: quanto fa 2+2?".into(),
+            text: "Rispondi con una sola parola: qual è la capitale della Francia?".into(),
         })
         .await
         .unwrap()
@@ -69,4 +69,56 @@ async fn owner_chat_goes_through_the_real_gateway() {
         .unwrap();
     assert_eq!(after.requests_total, inf.requests_total + 1);
     assert_eq!(after.in_flight, 0);
+}
+
+#[tokio::test]
+#[ignore = "needs a running dev Core with a NIM binding"]
+async fn a_remembered_fact_reaches_the_real_model_as_context() {
+    let sock = std::env::var("JARVIS_CORE_SOCKET").expect("JARVIS_CORE_SOCKET");
+    let ch = Endpoint::try_from("http://[::]:50051")
+        .unwrap()
+        .connect_with_connector(service_fn(move |_| {
+            let p = sock.clone();
+            async move { Ok::<_, std::io::Error>(TokioIo::new(UnixStream::connect(p).await?)) }
+        }))
+        .await
+        .unwrap();
+    let mut chat = ConversationServiceClient::new(ch);
+    let conv = chat
+        .create(CreateConversationRequest {
+            principal_id: "local-owner".into(),
+            title: "live-memory".into(),
+            classification: "internal".into(),
+        })
+        .await
+        .unwrap()
+        .into_inner()
+        .conversation_id;
+    let say = |text: &str| {
+        let mut c = chat.clone();
+        let (conv, text) = (conv.clone(), text.to_owned());
+        async move {
+            c.ask(AskRequest {
+                principal_id: "local-owner".into(),
+                conversation_id: conv,
+                client_turn_id: uuid::Uuid::new_v4().to_string(),
+                text,
+            })
+            .await
+            .unwrap()
+            .into_inner()
+            .assistant_turn
+            .unwrap()
+        }
+    };
+    let stored = say("Ricorda che il mio gatto si chiama Zefiro").await;
+    println!("remember: {:?}", stored.content);
+    let a = say("Come si chiama il mio gatto? Rispondi con una parola.").await;
+    println!("path={} status={} text={:?}", a.path, a.status, a.content);
+    assert_eq!(a.path, "model");
+    assert!(
+        a.content.to_lowercase().contains("zefiro"),
+        "the model must have seen the fact: {}",
+        a.content
+    );
 }

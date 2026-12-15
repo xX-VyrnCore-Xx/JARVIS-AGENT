@@ -32,6 +32,21 @@ struct OverviewSample: Sendable, Equatable {
     var databaseBytes: UInt64?
 }
 
+struct MemoryItem: Sendable, Equatable, Identifiable {
+    var id: String
+    var type: String
+    var scope: String
+    var classification: String
+    var content: String
+    var sourceKind: String
+    var sourceRef: String
+    var confirmed: Bool
+    var revision: Int64
+    var updated: Date
+    /// Set for search results: the lexical score components the Core reported.
+    var score: Double?
+}
+
 struct ChatTurn: Sendable, Equatable, Identifiable {
     var id: String
     var seq: UInt64
@@ -143,6 +158,39 @@ actor CoreConnection {
         req.principalID = ownerPrincipal; req.conversationID = conversation; req.limit = 200
         var options = CallOptions.defaults; options.timeout = .seconds(5)
         return try await Jarvis_V1_ConversationService.Client(wrapping: client).list(req, options: options).turns.map(Self.turn)
+    }
+
+    /// The owner's global memories (the Core applies policy and classification limits).
+    func memories() async throws -> [MemoryItem] {
+        var req = Jarvis_V1_MemoryListRequest()
+        req.principalID = ownerPrincipal; req.scope = "global"; req.limit = 200
+        var options = CallOptions.defaults; options.timeout = .seconds(5)
+        let r = try await Jarvis_V1_MemoryService.Client(wrapping: client).list(req, options: options)
+        return r.records.map {
+            MemoryItem(id: $0.memoryID, type: $0.memoryType, scope: $0.scope, classification: $0.classification, content: $0.content,
+                       sourceKind: $0.sourceKind, sourceRef: $0.sourceRef, confirmed: $0.confirmed, revision: $0.revision,
+                       updated: Date(timeIntervalSince1970: TimeInterval($0.updatedAt)), score: nil)
+        }
+    }
+
+    /// Lexical search as the owner sees it; the Core states when no semantic index exists.
+    func searchMemory(_ query: String) async throws -> (items: [MemoryItem], note: String) {
+        var req = Jarvis_V1_MemorySearchRequest()
+        req.principalID = ownerPrincipal; req.query = query; req.purpose = "owner_view"; req.limit = 20
+        var options = CallOptions.defaults; options.timeout = .seconds(5)
+        let r = try await Jarvis_V1_MemoryService.Client(wrapping: client).search(req, options: options)
+        let items = r.hits.map {
+            MemoryItem(id: $0.memoryID, type: $0.memoryType, scope: $0.scope, classification: $0.classification, content: $0.excerpt,
+                       sourceKind: $0.sourceKind, sourceRef: $0.sourceRef, confirmed: $0.provenance >= 1, revision: 0, updated: Date(), score: $0.score)
+        }
+        return (items, r.semanticIndex)
+    }
+
+    func forget(memory id: String) async throws {
+        var req = Jarvis_V1_MemoryForgetRequest()
+        req.principalID = ownerPrincipal; req.memoryID = id
+        var options = CallOptions.defaults; options.timeout = .seconds(5)
+        _ = try await Jarvis_V1_MemoryService.Client(wrapping: client).forget(req, options: options)
     }
 
     /// States of the principal's recent tool runs, by run id.

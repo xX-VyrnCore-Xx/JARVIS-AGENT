@@ -84,3 +84,7 @@ not exist, or a migration is not mentioned (REQ-SEC-005, AT-SEC-005).
 ### Slice 29 — durable memory (migration 0019)
 - Threat delta: the Core now stores facts about the owner. Risks: a record without provenance or scope that cannot be audited or scoped, credentials stored as memory, sensitive inferences saved without approval, one principal reading another's memory or a prompt receiving sensitive records, plaintext content at rest or in the audit chain, and a deleted record surviving in search, export or a restored backup.
 - Negative test: `core/crates/jarvis-core/tests/memory.rs::memory_is_gated_filtered_durable_correctable_and_deletable`
+
+### Slice 30 — memory in chat and in model prompts (no migration)
+- Threat delta: chat can now store and recall memories and add matching ones to a remote model prompt. Risks: sensitive or credential-like text entering a prompt or the store through chat, a principal without memory rights using chat to read or write memory, and over-sharing context with the model.
+- Negative test: `core/crates/jarvis-core/tests/memory.rs::chat_remembers_and_recalls_under_the_same_policy`

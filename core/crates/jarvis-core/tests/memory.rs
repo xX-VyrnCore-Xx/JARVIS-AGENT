@@ -8,9 +8,10 @@ use std::time::{Duration, Instant};
 
 use hyper_util::rt::TokioIo;
 use jarvis_contracts::v1::{
-    MemoryCorrectRequest, MemoryExportRequest, MemoryForgetRequest, MemoryListRequest,
-    MemorySearchRequest, ReadyRequest, RememberRequest, health_service_client::HealthServiceClient,
-    memory_service_client::MemoryServiceClient,
+    AskRequest, CreateConversationRequest, MemoryCorrectRequest, MemoryExportRequest,
+    MemoryForgetRequest, MemoryListRequest, MemorySearchRequest, ReadyRequest, RememberRequest,
+    conversation_service_client::ConversationServiceClient,
+    health_service_client::HealthServiceClient, memory_service_client::MemoryServiceClient,
 };
 use jarvis_domain::Effect;
 use jarvis_store::{PrincipalKind, Store};
@@ -551,6 +552,175 @@ async fn memory_is_gated_filtered_durable_correctable_and_deletable() {
         .unwrap()
         .get(0);
     assert_eq!(leaked, 0, "audit holds ids, never content");
+    core.kill().unwrap();
+    core.wait().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn chat_remembers_and_recalls_under_the_same_policy() {
+    let cl = Cluster::start();
+    let sock = cl.dir().join("core.sock");
+    let keys = cl.dir().join("keys");
+    let ws = cl.dir().join("ws");
+    std::fs::create_dir_all(&ws).unwrap();
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+            .arg("init-keys")
+            .arg(&keys)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    store.migrate().await.unwrap();
+    let t = OffsetDateTime::now_utc();
+    for p in ["owner", "chatonly"] {
+        store
+            .register_principal(p, PrincipalKind::OwnerDevice, t)
+            .await
+            .unwrap();
+        for a in [
+            "conversation.create",
+            "conversation.ask",
+            "conversation.read",
+        ] {
+            store.add_rule(p, a, Effect::Allow, t).await.unwrap();
+        }
+    }
+    for a in ["memory.write", "memory.read"] {
+        store.add_rule("owner", a, Effect::Allow, t).await.unwrap();
+    }
+    let mut core = spawn_core(&cl, &sock, &keys, &ws);
+    let ch = connect(&sock).await;
+    let mut chat = ConversationServiceClient::new(ch.clone());
+    let mut m = MemoryServiceClient::new(ch);
+    let chat0 = chat.clone();
+    let ask = |p: &'static str, conv: String, id: &'static str, text: &'static str| {
+        let mut c = chat0.clone();
+        async move {
+            c.ask(AskRequest {
+                principal_id: p.into(),
+                conversation_id: conv,
+                client_turn_id: id.into(),
+                text: text.into(),
+            })
+            .await
+            .unwrap()
+            .into_inner()
+            .assistant_turn
+            .unwrap()
+        }
+    };
+    let conv = chat
+        .create(CreateConversationRequest {
+            principal_id: "owner".into(),
+            title: "m".into(),
+            classification: String::new(),
+        })
+        .await
+        .unwrap()
+        .into_inner()
+        .conversation_id;
+    let a = ask(
+        "owner",
+        conv.clone(),
+        "1",
+        "Ricorda che il mio gatto si chiama Briciola",
+    )
+    .await;
+    assert!(
+        a.content.contains("Ricordato") && a.path == "deterministic",
+        "{}",
+        a.content
+    );
+    assert!(
+        ask(
+            "owner",
+            conv.clone(),
+            "2",
+            "Ricorda che il mio gatto si chiama Briciola"
+        )
+        .await
+        .content
+        .contains("già")
+    );
+    let r = ask("owner", conv.clone(), "3", "Cosa ricordi del mio gatto?").await;
+    assert!(
+        r.content.contains("Briciola") && r.content.contains("owner_stated"),
+        "{}",
+        r.content
+    );
+    let none = ask("owner", conv.clone(), "4", "cosa ricordi di astronavi").await;
+    assert!(
+        none.content.contains("astronavi") && !none.content.contains("Briciola"),
+        "{}",
+        none.content
+    );
+    // The same record is visible through the service, with provenance pointing at the conversation.
+    let found = m
+        .search(MemorySearchRequest {
+            principal_id: "owner".into(),
+            query: "gatto Briciola".into(),
+            scopes: vec![],
+            max_classification: String::new(),
+            purpose: String::new(),
+            memory_type: String::new(),
+            limit: 0,
+            token_budget: 0,
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(found.hits.len(), 1);
+    assert_eq!(found.hits[0].source_ref, format!("conversation:{conv}"));
+    // A credential-like fact is refused in chat and never stored.
+    let bad = ask(
+        "owner",
+        conv.clone(),
+        "5",
+        "Ricorda che la password = hunter2",
+    )
+    .await;
+    assert!(bad.content.contains("Non l'ho salvato"), "{}", bad.content);
+    assert!(
+        m.search(MemorySearchRequest {
+            principal_id: "owner".into(),
+            query: "hunter2 password".into(),
+            scopes: vec![],
+            max_classification: String::new(),
+            purpose: String::new(),
+            memory_type: String::new(),
+            limit: 0,
+            token_budget: 0
+        })
+        .await
+        .unwrap()
+        .into_inner()
+        .no_result
+    );
+    // Without memory rights chat says so and stores nothing.
+    let conv2 = chat
+        .create(CreateConversationRequest {
+            principal_id: "chatonly".into(),
+            title: "c".into(),
+            classification: String::new(),
+        })
+        .await
+        .unwrap()
+        .into_inner()
+        .conversation_id;
+    assert!(
+        ask("chatonly", conv2.clone(), "6", "Ricorda che amo il jazz")
+            .await
+            .content
+            .contains("permesso")
+    );
+    let denied = ask("chatonly", conv2, "7", "cosa ricordi di jazz").await;
+    assert!(
+        denied.content.contains("permesso") || denied.content.contains("not allowed"),
+        "{}",
+        denied.content
+    );
     core.kill().unwrap();
     core.wait().unwrap();
 }
