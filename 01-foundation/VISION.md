@@ -18,7 +18,7 @@ Define identity, purpose, boundaries and principles.
 
 **Acceptance (AT-VIS-001):** Switching model or client preserves approved identity and preferences.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-VIS-002 — Private
 

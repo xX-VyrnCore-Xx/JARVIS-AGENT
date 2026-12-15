@@ -34,7 +34,7 @@ Specify the authoritative Core lifecycle, command handling and service ports.
 
 **Acceptance (AT-CORE-003):** Unit tests run without network or native UI dependencies.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-CORE-004 — Cancel
 

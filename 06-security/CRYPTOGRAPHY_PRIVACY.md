@@ -41,7 +41,7 @@ Protect data, secrets, backups and egress using established cryptography.
 
 **Acceptance (AT-PRV-003):** Network capture and gateway fixtures prove disallowed data never dispatched.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-PRV-004 — Backup
 
@@ -57,7 +57,7 @@ Protect data, secrets, backups and egress using established cryptography.
 
 **Acceptance (AT-PRV-005):** Owner sees residual retention limitations before enabling external connector.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 
 ## Design traceability

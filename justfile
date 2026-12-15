@@ -38,6 +38,7 @@ swift:
 arch:
     python3 scripts/check_architecture.py
     bash scripts/test_policies.sh
+    python3 scripts/check_threat_model.py
 
 reqs:
     python3 scripts/check_requirements.py

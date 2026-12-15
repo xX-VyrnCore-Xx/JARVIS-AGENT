@@ -46,7 +46,7 @@ flowchart LR
 
 **Acceptance (AT-CTX-003):** Unknown destinations fail closed.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 
 ## Design traceability

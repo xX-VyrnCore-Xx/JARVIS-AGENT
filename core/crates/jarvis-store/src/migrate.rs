@@ -40,6 +40,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0012_tombstone",
         include_str!("../migrations/0012_tombstone.sql"),
     ),
+    (
+        "0013_connectors_identity",
+        include_str!("../migrations/0013_connectors_identity.sql"),
+    ),
 ];
 
 pub(crate) async fn run(pool: &Pool) -> Result<(), StoreError> {

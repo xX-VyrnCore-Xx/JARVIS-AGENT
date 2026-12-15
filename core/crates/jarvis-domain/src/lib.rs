@@ -5,14 +5,21 @@
 
 mod capability;
 mod clock;
+mod egress;
 mod error;
+pub mod identity;
 mod policy;
+mod ports;
 mod runtime;
 mod validate;
 
 pub use capability::Scope;
 pub use clock::{Clock, SystemClock};
+pub use egress::{ConnectorPolicy, DataClass, DenyReason, Verdict, decide, redact, scan_secrets};
 pub use error::DomainError;
 pub use policy::{Decision, Effect, evaluate};
+pub use ports::{
+    Authorizer, BoxFut, EventPublisher, InferencePort, MemoryPort, PortError, Ports, ToolPort,
+};
 pub use runtime::RuntimeStatus;
 pub use validate::{MAX_PAYLOAD_BYTES, SUPPORTED_SCHEMA_VERSION, validate_command, validate_event};

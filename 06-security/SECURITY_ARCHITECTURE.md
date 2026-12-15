@@ -50,7 +50,7 @@ Define independently enforced trust boundaries and security invariants.
 
 **Acceptance (AT-SEC-005):** New connector PR includes threat model delta and negative tests.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 
 ## Design traceability

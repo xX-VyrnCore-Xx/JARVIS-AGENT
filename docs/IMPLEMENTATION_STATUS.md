@@ -112,6 +112,14 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 * Migration 0012 `core.tombstone`; `Store::delete_run` (finished runs only), `tombstones`, `apply_tombstones`, `export_principal_data`.
 * REQ-PRV-004 and REQ-DAT-005 PASS (26 of 54 M01 requirements PASS). REQ-ARC-003 stays NOT_RUN (goals/memory do not exist yet), REQ-PRV-005 stays NOT_RUN.
 
+## M01 slice 16 — egress, registry, ports, identity (on `main`)
+
+* `jarvis-domain`: `egress` (DataClass, pure `decide`, secret scan/redaction), `ports` (Inference/Memory/Authorizer/Tool/EventPublisher + Clock), `identity` (deterministic block + honesty clause).
+* Migration 0013: `integration.connector` (host:port, purposes, max class, retention notice + digest, enable only with matching digest by an owner), `core.identity`.
+* `jarvis_core::egress::Gateway`: decision audited before send, payload never audited, redirects never followed, non-loopback needs TLS (arrives with M02 provider).
+* `scripts/check_threat_model.py` + `docs/security/THREAT_MODEL_DELTAS.md` wired into `just arch`.
+* REQ-CORE-003, CTX-003, PRV-003, PRV-005, VIS-001, SEC-005 PASS.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

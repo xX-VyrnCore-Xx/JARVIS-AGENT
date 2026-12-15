@@ -1,0 +1,50 @@
+# Threat model deltas
+
+Every slice that adds an attack surface records here what changed in the threat picture and which
+**negative tests** (tests that must fail closed) prove the control. `scripts/check_threat_model.py`
+(run by `just arch`) fails the gate when a slice has no delta, no negative test, the named test does
+not exist, or a migration is not mentioned (REQ-SEC-005, AT-SEC-005).
+
+### Slice 9 — remote pairing over mutual TLS (migration 0007)
+- Threat delta: a network listener now exists (opt-in, never wildcard). Spoofed or unpaired clients, pairing-code guessing/replay, forged principals, stale device sessions.
+- Negative test: `core/crates/jarvis-core/tests/remote.rs::unpaired_device_can_do_nothing_and_a_wrong_pin_cannot_even_connect`
+- Negative test: `core/crates/jarvis-core/tests/remote.rs::a_pairing_code_cannot_be_replayed_by_another_device_or_reused`
+- Negative test: `core/crates/jarvis-core/tests/remote.rs::pairing_attempts_are_throttled_per_certificate`
+- Negative test: `core/crates/jarvis-core/tests/remote.rs::the_remote_listener_refuses_wildcards_and_survives_garbage`
+
+### Slice 10 — tasks, runs, fencing (migration 0008)
+- Threat delta: workers/attempts can be stale, duplicated or killed; effects can be repeated blindly.
+- Negative test: `core/crates/jarvis-store/tests/runs.rs::a_stale_worker_cannot_commit_after_its_lease_expired_and_the_task_was_reassigned`
+- Negative test: `core/crates/jarvis-store/tests/runs.rs::a_crash_after_the_effect_was_sent_is_never_blindly_repeated`
+- Negative test: `core/crates/jarvis-store/tests/runs.rs::a_revoked_principal_cannot_obtain_new_execution_leases`
+
+### Slice 12 — worker service (migration 0009)
+- Threat delta: a separate worker process talks to the Core; a compromised worker may try to reach control, policy or other principals' data.
+- Negative test: `core/crates/jarvis-worker/tests/process.rs::a_worker_can_reach_only_the_worker_service_and_only_with_a_grant`
+- Negative test: `core/crates/jarvis-worker/tests/process.rs::killing_a_worker_after_the_effect_never_repeats_it`
+
+### Slice 13 — capabilities and approvals (migration 0010)
+- Threat delta: delegated authority can widen, outlive its parent or be replayed; approvals can be substituted or reused.
+- Negative test: `core/crates/jarvis-store/tests/grants.rs::delegation_is_intersection_only_and_revocation_cascades`
+- Negative test: `core/crates/jarvis-store/tests/grants.rs::an_approval_is_bound_to_exact_parameters_and_consumed_once`
+- Negative test: `core/crates/jarvis-store/tests/grants.rs::concurrent_consumption_has_exactly_one_winner`
+
+### Slice 14 — telemetry, alerts, incidents (migration 0011)
+- Threat delta: telemetry and alerts can leak content; alert floods; incomplete incident closure.
+- Negative test: `core/crates/jarvis-worker/tests/process.rs::a_run_is_traceable_across_core_and_worker_and_the_export_leaks_nothing`
+- Negative test: `core/crates/jarvis-store/tests/alerts.rs::concurrent_identical_alerts_collapse_to_one`
+- Negative test: `core/crates/jarvis-store/tests/alerts.rs::a_critical_alert_opens_an_incident_deterministically_and_closure_needs_evidence_and_signoff`
+
+### Slice 15 — backups, restore, tombstones (migration 0012)
+- Threat delta: backup files can be read, tampered, truncated or replayed; deleted data can resurface after a restore.
+- Negative test: `core/crates/jarvis-core/tests/backup.rs::tampered_truncated_and_wrong_key_backups_fail_and_leave_no_database`
+- Negative test: `core/crates/jarvis-core/tests/backup.rs::encrypted_backup_restores_without_any_plaintext_artifact_and_data_is_intact`
+- Negative test: `core/crates/jarvis-core/tests/backup.rs::restoring_an_old_backup_reapplies_deletions_so_obsolete_records_do_not_resurface`
+
+### Slice 16 — connector registry, egress gateway, identity (migration 0013)
+- Threat delta: the Core can now send data to external destinations; a prompt-injected or buggy caller may try to exfiltrate secrets, use an unregistered host, follow a redirect or override the identity.
+- Negative test: `core/crates/jarvis-core/tests/egress.rs::unknown_disabled_and_unacknowledged_destinations_never_see_a_byte`
+- Negative test: `core/crates/jarvis-core/tests/egress.rs::disallowed_data_never_reaches_the_wire_and_secrets_are_redacted_in_allowed_data`
+- Negative test: `core/crates/jarvis-core/tests/egress.rs::redirects_are_reported_and_never_followed`
+- Negative test: `core/crates/jarvis-core/tests/egress.rs::isolation_suspension_registry_outage_and_non_loopback_all_fail_closed`
+- Negative test: `core/crates/jarvis-store/tests/identity.rs::identity_is_owner_approved_versioned_and_identical_for_every_provider_and_client`

@@ -6,6 +6,7 @@
 
 mod alerts;
 mod audit;
+mod connectors;
 mod delivery;
 mod execute;
 mod grants;
@@ -19,6 +20,7 @@ mod tombstone;
 
 pub use alerts::{AlertKind, AlertOutcome, Closure, Incident, Severity};
 pub use audit::{Anchor, AuditEvent, AuditReport};
+pub use connectors::{Connector, notice_digest};
 pub use delivery::{OutboxItem, RecoveryReport};
 pub use execute::{CommandOutcome, Executed};
 pub use grants::{ApprovalToken, CapDecision, Origin, OriginRule, action_digest};
