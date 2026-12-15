@@ -18,7 +18,7 @@ Maintain a relational knowledge graph, ontologies and grounded retrieval.
 
 **Acceptance (AT-KNW-001):** Invalid endpoint or ontology relation is rejected.
 
-**Target:** M10 · **Evidence status:** NOT_RUN
+**Target:** M10 · **Evidence status:** PASS
 
 ### REQ-KNW-002 — Provenance
 
@@ -26,7 +26,7 @@ Maintain a relational knowledge graph, ontologies and grounded retrieval.
 
 **Acceptance (AT-KNW-002):** Every promoted fact has traceable provenance.
 
-**Target:** M10 · **Evidence status:** NOT_RUN
+**Target:** M10 · **Evidence status:** PASS
 
 ### REQ-KNW-003 — Temporal
 
@@ -34,7 +34,7 @@ Maintain a relational knowledge graph, ontologies and grounded retrieval.
 
 **Acceptance (AT-KNW-003):** Historical query returns appropriate version.
 
-**Target:** M10 · **Evidence status:** NOT_RUN
+**Target:** M10 · **Evidence status:** PASS
 
 ### REQ-KNW-004 — Rag
 
@@ -42,7 +42,7 @@ Maintain a relational knowledge graph, ontologies and grounded retrieval.
 
 **Acceptance (AT-KNW-004):** Unauthorized edge does not leak through graph expansion.
 
-**Target:** M10 · **Evidence status:** NOT_RUN
+**Target:** M10 · **Evidence status:** PASS
 
 
 ## Design traceability

@@ -18,7 +18,7 @@ Learn reusable skills and propose new tools without uncontrolled self-modificati
 
 **Acceptance (AT-CAP-001):** Failed run cannot automatically become approved skill.
 
-**Target:** M10 · **Evidence status:** NOT_RUN
+**Target:** M10 · **Evidence status:** PASS
 
 ### REQ-CAP-002 — Generate
 
@@ -26,7 +26,7 @@ Learn reusable skills and propose new tools without uncontrolled self-modificati
 
 **Acceptance (AT-CAP-002):** Generated code cannot execute in production without approval.
 
-**Target:** M10 · **Evidence status:** NOT_RUN
+**Target:** M10 · **Evidence status:** PASS
 
 ### REQ-CAP-003 — Version
 
@@ -34,7 +34,7 @@ Learn reusable skills and propose new tools without uncontrolled self-modificati
 
 **Acceptance (AT-CAP-003):** Incompatible or revoked dependency prevents activation.
 
-**Target:** M10 · **Evidence status:** NOT_RUN
+**Target:** M10 · **Evidence status:** PASS
 
 ### REQ-CAP-004 — Measure
 
@@ -42,7 +42,7 @@ Learn reusable skills and propose new tools without uncontrolled self-modificati
 
 **Acceptance (AT-CAP-004):** Regression or security failure blocks promotion.
 
-**Target:** M10 · **Evidence status:** NOT_RUN
+**Target:** M10 · **Evidence status:** PASS
 
 
 ## Design traceability
