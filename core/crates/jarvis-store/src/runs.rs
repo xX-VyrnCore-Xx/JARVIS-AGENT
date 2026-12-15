@@ -507,6 +507,21 @@ impl Store {
         let mut c = self.pool().get().await?;
         let tx = c.transaction().await?;
         let held = hold(&tx, attempt_id, token, now).await?;
+        // Success needs the output the task was expected to produce (REQ-EXE-006).
+        let mut outcome = outcome;
+        if outcome == AttemptOutcome::Succeeded {
+            let r = tx
+                .query_one(
+                    "select expected_output_hash, output_hash from execution.task where task_id = $1",
+                    &[&held.task_id],
+                )
+                .await?;
+            let (want, got): (Option<String>, Option<String>) = (r.get(0), r.get(1));
+            if want.is_some() && want != got {
+                emit_attempt(&tx, attempt_id, "attempt.output_hash_mismatch", "", now).await?;
+                outcome = AttemptOutcome::PermanentFailure;
+            }
+        }
         let in_flight: i64 = tx
             .query_one(
                 "select count(*) from execution.effect where attempt_id = $1 and state = 'INTENT'",
@@ -850,6 +865,64 @@ impl Store {
             attempts: r.get(1),
             revision: r.get(2),
         }))
+    }
+
+    /// Declares the hash the task's output must have for success to be accepted.
+    pub async fn expect_output_hash(&self, task_id: Uuid, hash: &str) -> Result<(), StoreError> {
+        let c = self.pool().get().await?;
+        let n = c
+            .execute(
+                "update execution.task set expected_output_hash = $2 where task_id = $1 and state in ('READY','RETRY_WAIT')",
+                &[&task_id, &hash],
+            )
+            .await
+            .map_err(|_| reject(ErrorClass::InvalidArgument, "task.bad_hash", "the expected output hash must be a sha-256"))?;
+        if n == 0 {
+            return Err(reject(
+                ErrorClass::Conflict,
+                "task.not_ready",
+                "the expectation can only be set before the task runs",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Records a checkpoint reference and the hash of the output produced so far, under the attempt's lease.
+    /// A retry or a restart resumes from the last committed checkpoint.
+    pub async fn record_checkpoint(
+        &self,
+        attempt_id: Uuid,
+        token: i64,
+        reference: &str,
+        output_hash: &str,
+        now: OffsetDateTime,
+    ) -> Result<(), StoreError> {
+        let mut c = self.pool().get().await?;
+        let tx = c.transaction().await?;
+        let held = hold(&tx, attempt_id, token, now).await?;
+        tx.execute(
+            "update execution.task set checkpoint_ref = $2, output_hash = $3, revision = revision + 1, updated_at = $4 where task_id = $1",
+            &[&held.task_id, &reference, &output_hash, &now],
+        )
+        .await
+        .map_err(|_| reject(ErrorClass::InvalidArgument, "task.bad_checkpoint", "a checkpoint needs a reference and a sha-256 output hash"))?;
+        emit_attempt(&tx, attempt_id, "attempt.checkpoint", reference, now).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// The last committed checkpoint of a task, `(reference, output hash)`.
+    pub async fn task_checkpoint(
+        &self,
+        task_id: Uuid,
+    ) -> Result<Option<(String, String)>, StoreError> {
+        let c = self.pool().get().await?;
+        Ok(c.query_opt(
+            "select checkpoint_ref, output_hash from execution.task where task_id = $1 and checkpoint_ref is not null",
+            &[&task_id],
+        )
+        .await?
+        .map(|r| (r.get(0), r.get(1))))
     }
 
     /// Run state.

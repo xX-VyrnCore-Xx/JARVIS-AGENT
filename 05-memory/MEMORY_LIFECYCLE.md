@@ -42,7 +42,7 @@ Manage acquisition, consolidation, retention, correction and deletion.
 
 **Acceptance (AT-LIFE-004):** Deleted canary cannot be retrieved after restore drill; remaining external copies are disclosed.
 
-**Target:** M05 · **Evidence status:** NOT_RUN
+**Target:** M05 · **Evidence status:** PASS
 
 ### REQ-LIFE-005 — Export
 
@@ -50,7 +50,7 @@ Manage acquisition, consolidation, retention, correction and deletion.
 
 **Acceptance (AT-LIFE-005):** Round-trip import preserves IDs and classification.
 
-**Target:** M05 · **Evidence status:** NOT_RUN
+**Target:** M05 · **Evidence status:** PASS
 
 
 ## Design traceability

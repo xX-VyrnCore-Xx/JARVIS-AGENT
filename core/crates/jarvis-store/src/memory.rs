@@ -390,4 +390,63 @@ impl Store {
         }
         Ok(out)
     }
+
+    /// Imports an exported memory with its history, keeping its id, classification, provenance and revisions
+    /// (REQ-LIFE-005). An id that already exists is left untouched and reported as `false`, so importing the
+    /// same export twice changes nothing. A memory whose id was deleted (tombstoned) is refused.
+    pub async fn import_memory(
+        &self,
+        m: &MemoryRow,
+        history: &[(i64, String, String)],
+        now: OffsetDateTime,
+    ) -> Result<bool, StoreError> {
+        let mut c = self.pool().get().await?;
+        let tx = c.transaction().await?;
+        let dead = tx
+            .query_opt(
+                "select 1 from core.tombstone where kind = 'memory' and subject_id = $1",
+                &[&m.memory_id.to_string()],
+            )
+            .await?
+            .is_some();
+        if dead {
+            return Ok(false);
+        }
+        let ts = |u: i64| OffsetDateTime::from_unix_timestamp(u).unwrap_or(now);
+        let valid_until = m.valid_until.map(ts);
+        let sealed = self.seal_memory(m.memory_id, m.revision, &m.content)?;
+        let n = tx
+            .execute(
+                "insert into core.memory (memory_id, principal_id, mtype, scope, classification, content, source_kind, source_ref,
+                   confirmed, confidence, valid_from, valid_until, retention_days, expires_at, revision, created_at, updated_at)
+                 values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,null,$14,$11,$15) on conflict do nothing",
+                &[&m.memory_id, &m.principal, &m.mtype, &m.scope, &m.classification, &sealed, &m.source_kind, &m.source_ref,
+                  &m.confirmed, &m.confidence, &ts(m.created_at), &valid_until, &m.retention_days, &m.revision, &ts(m.updated_at)],
+            )
+            .await?;
+        if n == 0 {
+            return Ok(false);
+        }
+        for (rev, content, reason) in history {
+            let sealed = self.seal_memory(m.memory_id, *rev, content)?;
+            tx.execute(
+                "insert into core.memory_revision (memory_id, revision, content, reason, at) values ($1,$2,$3,$4,$5)",
+                &[&m.memory_id, rev, &sealed, reason, &ts(m.updated_at)],
+            )
+            .await?;
+        }
+        append(
+            &tx,
+            &AuditEvent {
+                actor: &m.principal,
+                action: "memory.imported",
+                subject: &m.memory_id.to_string(),
+                outcome: "ok",
+            },
+            now,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
 }

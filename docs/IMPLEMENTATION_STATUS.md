@@ -212,6 +212,10 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 ## M11 slice 39 — extensions, migration, scheduler
 - Extension registry with staged, owner-granted, quarantinable and rollback-able versions; migration seal; scheduler inside the Core tick. Open: EXT-003 (no out-of-process runner), DEP-001 (no completed scheduled task), DEP-003, DEP-005 (targets not approved, no representative dataset).
 
+## M04/M05 slice 40 — checkpoints, output hash, user profile (migration 0027)
+
+Tasks store a checkpoint reference and output hash under the fenced lease and can declare an expected output hash: success with another hash becomes a failure. A resolved user profile (explicit beats inferred, sensitive needs owner statement, per-principal personalization switch), memory import preserving ids and history, and an `Unavailable` result when the store is down. Promoted: REQ-EXE-004, REQ-EXE-006, REQ-RET-004, REQ-USR-001..003, REQ-LIFE-004, REQ-LIFE-005. Still NOT_RUN: EXE-001 (no WAITING_APPROVAL/VERIFYING task states), RET-001/003 (no embedding model), LIFE-002, USR-004, TOOL-003, PLAN/RSN items without a Core path.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

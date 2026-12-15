@@ -18,7 +18,7 @@ Maintain an owner-controlled adaptive profile without ungrounded personal claims
 
 **Acceptance (AT-USR-001):** Inferred preference cannot override explicit correction.
 
-**Target:** M05 · **Evidence status:** NOT_RUN
+**Target:** M05 · **Evidence status:** PASS
 
 ### REQ-USR-002 — Consent
 
@@ -26,7 +26,7 @@ Maintain an owner-controlled adaptive profile without ungrounded personal claims
 
 **Acceptance (AT-USR-002):** Unapproved sensitive inference is excluded from profile.
 
-**Target:** M05 · **Evidence status:** NOT_RUN
+**Target:** M05 · **Evidence status:** PASS
 
 ### REQ-USR-003 — Update
 
@@ -34,7 +34,7 @@ Maintain an owner-controlled adaptive profile without ungrounded personal claims
 
 **Acceptance (AT-USR-003):** Disabled personalization prevents profile injection.
 
-**Target:** M05 · **Evidence status:** NOT_RUN
+**Target:** M05 · **Evidence status:** PASS
 
 ### REQ-USR-004 — Scope
 

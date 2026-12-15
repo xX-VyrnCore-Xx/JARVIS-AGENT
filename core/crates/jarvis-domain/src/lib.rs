@@ -21,6 +21,7 @@ pub mod parse;
 pub mod plan;
 mod policy;
 mod ports;
+pub mod profile;
 pub mod queue;
 pub mod reason;
 pub mod reference;

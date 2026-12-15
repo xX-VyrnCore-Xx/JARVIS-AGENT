@@ -42,7 +42,7 @@ Retrieve relevant classified information using hybrid search and ranking.
 
 **Acceptance (AT-RET-004):** Empty query and unavailable index have distinct outcomes.
 
-**Target:** M05 · **Evidence status:** NOT_RUN
+**Target:** M05 · **Evidence status:** PASS
 
 
 ## Design traceability

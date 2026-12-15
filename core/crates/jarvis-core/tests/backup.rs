@@ -467,3 +467,99 @@ async fn a_migration_seals_the_source_keeps_ids_and_leaves_exactly_one_authorita
     assert!(matches!(&late, jarvis_store::StoreError::Rejected(d) if d.code == "core.sealed"));
     assert!(dst.verify_audit(None).await.is_ok());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_forgotten_memory_does_not_come_back_from_an_old_backup() {
+    use jarvis_store::{MemoryFilter, NewMemory};
+    const MEM_CANARY: &str = "CANARY-MEMORY-77d1";
+    let e = boot().await;
+    let ring = Keyring::generate(1).unwrap();
+    let c = cipher(&ring);
+    let s = Store::connect(&e.cl.config(), 4)
+        .unwrap()
+        .with_cipher(c.clone());
+    let t = now();
+    s.register_principal("dev1", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    let id = s
+        .remember(
+            &NewMemory {
+                principal: "dev1",
+                mtype: "user",
+                scope: "global",
+                classification: "internal",
+                content: MEM_CANARY,
+                source_kind: "owner_stated",
+                source_ref: "chat:1",
+                confirmed: true,
+                confidence: None,
+                retention_days: None,
+                valid_until: None,
+            },
+            t,
+        )
+        .await
+        .unwrap()
+        .memory_id;
+    let old = path(&e, "old.jvbk");
+    create_backup(&e.tools, "postgres", &c, &s, &old)
+        .await
+        .unwrap();
+    // The owner forgets it after that backup; a newer backup carries the tombstone.
+    assert!(s.forget_memory("dev1", id, now()).await.unwrap());
+    let new = path(&e, "new.jvbk");
+    create_backup(&e.tools, "postgres", &c, &s, &new)
+        .await
+        .unwrap();
+
+    let scopes = ["global".to_owned()];
+    let filter = MemoryFilter {
+        principal: "dev1",
+        scopes: &scopes,
+        max_class: 2,
+        mtype: None,
+        now: now(),
+        limit: 50,
+    };
+    let reach = |st: Store| {
+        let filter = filter.clone();
+        async move {
+            let found = st
+                .memory_candidates(&filter)
+                .await
+                .unwrap()
+                .iter()
+                .any(|m| m.content.contains(MEM_CANARY));
+            let exported = st
+                .export_memories("dev1")
+                .await
+                .unwrap()
+                .iter()
+                .any(|(m, h)| {
+                    m.content.contains(MEM_CANARY) || h.iter().any(|x| x.1.contains(MEM_CANARY))
+                });
+            (found, exported)
+        }
+    };
+    // The naive restore of the old backup resurrects it: the failure mode this drill guards against.
+    restore_backup(&e.tools, &c, &old, "naive", &[], now())
+        .await
+        .unwrap();
+    let mut cfg = e.cl.config();
+    cfg.dbname("naive");
+    assert_eq!(
+        reach(Store::connect(&cfg, 4).unwrap().with_cipher(c.clone())).await,
+        (true, true)
+    );
+    // With the newest tombstone ledger the canary is gone from search, export and history.
+    let ledger = read_tombstones(&c, &new).unwrap();
+    restore_backup(&e.tools, &c, &old, "reapplied", &ledger, now())
+        .await
+        .unwrap();
+    cfg.dbname("reapplied");
+    let r = Store::connect(&cfg, 4).unwrap().with_cipher(c);
+    assert_eq!(reach(r.clone()).await, (false, false));
+    assert!(r.get_memory("dev1", id).await.unwrap().is_none());
+    assert!(r.verify_audit(None).await.is_ok());
+}

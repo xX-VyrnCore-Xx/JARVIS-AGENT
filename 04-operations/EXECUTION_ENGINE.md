@@ -42,7 +42,7 @@ Provide durable workflow execution, checkpointing and reconciliation.
 
 **Acceptance (AT-EXE-004):** Restart resumes from last committed point.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 ### REQ-EXE-005 — Retry
 
@@ -58,7 +58,7 @@ Provide durable workflow execution, checkpointing and reconciliation.
 
 **Acceptance (AT-EXE-006):** Incorrect output hash prevents success.
 
-**Target:** M04 · **Evidence status:** NOT_RUN
+**Target:** M04 · **Evidence status:** PASS
 
 
 Proposed worker contract: `ClaimTask(capabilities)`, `Heartbeat(lease_token)`, `ReportAttempt(result,evidence)`, `CancelTask(run_id)`. External effects cannot be made exactly-once by a local database transaction.

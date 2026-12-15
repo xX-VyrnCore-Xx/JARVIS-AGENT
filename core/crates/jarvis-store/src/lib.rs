@@ -22,6 +22,7 @@ mod memory;
 mod migrate;
 mod observe;
 mod overview;
+mod profile;
 mod runs;
 mod security;
 mod skills;

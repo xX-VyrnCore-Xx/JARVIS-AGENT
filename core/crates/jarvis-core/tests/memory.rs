@@ -554,6 +554,13 @@ async fn memory_is_gated_filtered_durable_correctable_and_deletable() {
     assert_eq!(leaked, 0, "audit holds ids, never content");
     core.kill().unwrap();
     core.wait().unwrap();
+
+    // A failing store is "unavailable", not "no result" and not an empty success (REQ-RET-004).
+    cl.stop();
+    let down = m.search(q("owner", "caffè")).await.unwrap_err();
+    assert_eq!(down.code(), Code::Unavailable, "{down:?}");
+    core.kill().unwrap();
+    core.wait().unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]
