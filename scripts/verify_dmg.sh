@@ -14,6 +14,9 @@ ditto "$mnt/JARVIS.app" "$t/Applications/JARVIS.app"
 app="$t/Applications/JARVIS.app"
 codesign --verify --deep --strict "$app" && echo "ok: signature valid (ad-hoc)"
 [ -f "$app/Contents/Resources/AppIcon.icns" ] && echo "ok: icon present"
+for f in sbom-jarvis-core.cdx.json THIRD_PARTY.md INSTALL_macOS.md RELEASE_RISK_REGISTER_0.3.0.md minisign.pub; do
+  [ -s "$app/Contents/Resources/legal/$f" ] || { echo "FAIL: legal/$f missing from the app"; exit 1; }
+done; echo "ok: SBOM and notices are inside the app"
 bad=$(otool -L "$app"/Contents/Resources/runtime/pg/bin/* "$app/Contents/Resources/runtime/jarvis-core" 2>/dev/null | grep -c "/opt/homebrew" || true)
 [ "$bad" = 0 ] && echo "ok: no Homebrew paths in bundled binaries" || { echo "FAIL: $bad Homebrew references"; exit 1; }
 # Artifact scan (REQ-TEST-003): the shipped bundle must contain no secret-shaped content.

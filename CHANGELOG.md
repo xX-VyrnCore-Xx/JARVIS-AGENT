@@ -12,10 +12,11 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
-## 0.3.0 — 2026-12-15 — First macOS release
+## 0.3.1 — 2026-12-15 — First macOS release (single-file)
 - Added: installable `JARVIS-0.3.0-macos-arm64.dmg` (drag-to-Applications), generated app icon, first-run setup assistant, bundled Core and PostgreSQL 17 (`scripts/build_release_dmg.sh`, `scripts/verify_dmg.sh`).
 - Added: slices 36–40 (agents, goals/autonomy, knowledge graph and capabilities, extensions/scheduler/migration, checkpoints/profile); migrations 0023–0027.
 - Security: release risk register (`docs/security/RELEASE_RISK_REGISTER_0.3.0.md`). The app is ad-hoc signed and not notarized.
+- Changed: the release is a single DMG; SBOM, notices and the signing public key live inside the app (`Contents/Resources/legal`). Includes slices 40–41 (migrations 0027–0028).
 - Not done: Windows client, hardware voice, remaining NOT_RUN requirements listed in `docs/IMPLEMENTATION_STATUS.md`.
 
 ## 0.2.0 — 2026-12-15 — Voice-first and Google OAuth

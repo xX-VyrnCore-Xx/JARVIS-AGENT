@@ -228,6 +228,10 @@ Tag `v0.3.0` and a GitHub release with the DMG, its checksum, signed `SHA256SUMS
 
 Triggers can carry the task their run starts with (owner-set, atomic with the dedup key), so a scheduled task now completes in a real worker with no client connected. Added a prompt-injection suite through the real chat tool path, memory conflict detection, and an artifact secret scan in the DMG verification. Promoted: REQ-DEP-001, REQ-TOOL-005, REQ-EXS-002, REQ-INTENT-004, REQ-EXS-005, REQ-LIFE-002, REQ-TEST-002, REQ-TEST-003.
 
+## Release v0.3.1 — one file
+
+The release now contains only `JARVIS-0.3.1-macos-arm64.dmg`; the Core, PostgreSQL, SBOM, notices and the signing public key are inside the app. Supersedes v0.3.0, which was removed. Includes slices 40–41.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

@@ -22,6 +22,24 @@ cp "$bin/JarvisApp" "$app/Contents/MacOS/JARVIS"
 cp "$root/core/target/release/jarvis-core" "$app/Contents/Resources/runtime/jarvis-core"
 echo "== postgres (relocatable)"
 python3 "$pkg/bundle_postgres.py" "$(brew --prefix postgresql@17)" "$app/Contents/Resources/runtime/pg"
+echo "== legal and provenance (inside the app, so the release needs a single file)"
+legal="$app/Contents/Resources/legal"; mkdir -p "$legal"
+(cd "$root/core" && cargo cyclonedx --format json --spec-version 1.5 --all >/dev/null 2>&1) || { echo "cyclonedx failed" >&2; exit 1; }
+python3 - "$root/core/crates/jarvis-core/jarvis-core.cdx.json" "$legal/sbom-jarvis-core.cdx.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); d.pop("serialNumber", None); d.get("metadata", {}).pop("timestamp", None)
+open(sys.argv[2], "w").write(json.dumps(d, indent=1, sort_keys=True) + "\n")
+PY
+rm -f "$root"/core/crates/*/*.cdx.json
+cp "$root/release/minisign.pub" "$root/docs/release/INSTALL_macOS.md" "$root/docs/security/RELEASE_RISK_REGISTER_0.3.0.md" "$legal/"
+pgv=$("$(brew --prefix postgresql@17)/bin/postgres" --version)
+cat > "$legal/THIRD_PARTY.md" <<TP
+# Bundled third-party software
+- $pgv (PostgreSQL License) with its runtime libraries copied from Homebrew: ICU, OpenSSL, zstd, lz4, MIT Kerberos, gettext (their own permissive licenses).
+- The Rust dependencies of the Core are listed in sbom-jarvis-core.cdx.json (CycloneDX 1.5).
+- Swift packages: grpc-swift, swift-protobuf, swift-nio (Apache-2.0).
+JARVIS itself is a private project; see INSTALL_macOS.md and RELEASE_RISK_REGISTER_0.3.0.md for limits.
+TP
 echo "== icon"; "$pkg/make_icns.sh" "$app/Contents/Resources/AppIcon.icns"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
