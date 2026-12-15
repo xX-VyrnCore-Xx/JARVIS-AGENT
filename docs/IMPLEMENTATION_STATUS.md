@@ -185,6 +185,9 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 ## NOT_RUN review — pass 1
 - Re-checked every NOT_RUN requirement of M01-M05 against the existing tests. Promoted REQ-EXE-002, REQ-EXE-003 and REQ-LIFE-003 (new `tests/retention.rs`); the rest keep their named gaps in the evidence table.
 
+## NOT_RUN review — pass 2 (M03, M06, M07)
+- All 49 NOT_RUN requirements re-read against their text and acceptance; none promoted. The remaining gaps are classified in the evidence file by blocker: Windows, owner prerequisites for Google, audio hardware and models, screen review, components not built, and text wider than the tests.
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.
