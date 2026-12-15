@@ -10,6 +10,7 @@ mod connectors;
 mod delivery;
 mod execute;
 mod grants;
+mod inference;
 mod migrate;
 mod observe;
 mod runs;
@@ -24,6 +25,7 @@ pub use connectors::{Connector, notice_digest};
 pub use delivery::{OutboxItem, RecoveryReport};
 pub use execute::{CommandOutcome, Executed};
 pub use grants::{ApprovalToken, CapDecision, Origin, OriginRule, action_digest};
+pub use inference::{Equivalent, Reserve, Slot, UsageInput, UsageSummary};
 pub use observe::{QueueMetrics, TraceEvent};
 pub use runs::{
     AttemptOutcome, CancelReport, Claim, EffectGate, Observation, ReconcileReport, TaskInfo,

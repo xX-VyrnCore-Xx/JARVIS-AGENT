@@ -7,6 +7,8 @@
 pub mod backup;
 mod daemon;
 pub mod egress;
+pub mod http;
+pub mod inference;
 pub mod remote;
 mod service;
 mod stream;

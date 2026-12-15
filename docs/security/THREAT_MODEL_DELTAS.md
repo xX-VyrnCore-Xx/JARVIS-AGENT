@@ -48,3 +48,12 @@ not exist, or a migration is not mentioned (REQ-SEC-005, AT-SEC-005).
 - Negative test: `core/crates/jarvis-core/tests/egress.rs::redirects_are_reported_and_never_followed`
 - Negative test: `core/crates/jarvis-core/tests/egress.rs::isolation_suspension_registry_outage_and_non_loopback_all_fail_closed`
 - Negative test: `core/crates/jarvis-store/tests/identity.rs::identity_is_owner_approved_versioned_and_identical_for_every_provider_and_client`
+
+### Slices 17-18 — inference gateway, cost policy, usage ledger (migration 0014)
+- Threat delta: prompts now flow to remote model providers and a paid provider exists; prompt-injected or buggy callers may exfiltrate sensitive context, burn the free quota (account ban risk), trigger paid calls, or act on partial or malformed model output.
+- Negative test: `core/crates/jarvis-core/tests/inference.rs::restricted_or_unclassified_context_never_reaches_a_remote_provider`
+- Negative test: `core/crates/jarvis-core/tests/inference.rs::without_a_free_alternative_the_result_is_explicitly_unavailable_not_paid_not_fabricated`
+- Negative test: `core/crates/jarvis-core/tests/inference.rs::claude_runs_only_after_opt_in_with_atomic_reservations_and_exact_settlement`
+- Negative test: `core/crates/jarvis-core/tests/inference.rs::broken_malformed_stalled_cancelled_and_redirected_streams_are_explicit_never_complete`
+- Negative test: `core/crates/jarvis-store/tests/inference.rs::one_hundred_concurrent_requests_never_exceed_the_cap_in_any_rolling_minute`
+- Negative test: `core/crates/jarvis-store/tests/inference.rs::parallel_claude_reservations_cannot_overshoot_and_a_key_alone_enables_nothing`

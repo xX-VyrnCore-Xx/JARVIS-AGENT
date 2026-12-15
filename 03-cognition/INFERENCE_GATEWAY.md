@@ -26,7 +26,7 @@ Centralize all model requests, NIM quotas, local inference and privacy enforceme
 
 **Acceptance (AT-INF-002):** Concurrent 100-request stress test never exceeds effective cap in any rolling minute.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-INF-003 — Queue
 
@@ -42,7 +42,7 @@ Centralize all model requests, NIM quotas, local inference and privacy enforceme
 
 **Acceptance (AT-INF-004):** Canary secret blocked before network dispatch; provider logs contain only permitted data.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-INF-005 — Stream
 
@@ -50,7 +50,7 @@ Centralize all model requests, NIM quotas, local inference and privacy enforceme
 
 **Acceptance (AT-INF-005):** Interrupted stream yields explicit incomplete result.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 
 Contract: `InferRequest{request_id, model_constraints, classified_messages, deadline, budget, response_schema}` → stream of `delta|usage|completed|error`. Rate state must be shared by the authoritative gateway and persist or conservatively cool down on restart.

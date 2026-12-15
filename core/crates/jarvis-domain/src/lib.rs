@@ -8,6 +8,7 @@ mod clock;
 mod egress;
 mod error;
 pub mod identity;
+pub mod inference;
 mod policy;
 mod ports;
 mod runtime;

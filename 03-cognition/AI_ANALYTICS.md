@@ -28,7 +28,7 @@ Test synthetic exact arithmetic, cached token normalization, missing usage, canc
 
 **Acceptance (AT-ANA-001):** Replay duplicate events and cancel a stream; counts are not duplicated and unknown usage is visible.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-ANA-002 — Cost separation
 
@@ -36,7 +36,7 @@ Test synthetic exact arithmetic, cached token normalization, missing usage, canc
 
 **Acceptance (AT-ANA-002):** Synthetic fixture yields $0.60; change tariff and retain historical result; missing rate yields unknown.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-ANA-003 — Analytics experience
 
@@ -52,4 +52,4 @@ Test synthetic exact arithmetic, cached token normalization, missing usage, canc
 
 **Acceptance (AT-ANA-004):** Execute a multi-agent test with retry and verify every attempt is accounted for once.
 
-**Target:** M08 · **Evidence status:** NOT_RUN
+**Target:** M08 · **Evidence status:** PASS

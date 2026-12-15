@@ -131,6 +131,22 @@ pub struct Gateway {
     transport: Arc<dyn Transport>,
 }
 
+/// Messages cleared for one destination. Only the gateway can construct it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApprovedMessages {
+    messages: Vec<String>,
+    /// Spans redacted before approval.
+    pub redactions: usize,
+}
+
+impl ApprovedMessages {
+    /// The redacted contents, same order as submitted.
+    #[must_use]
+    pub fn messages(&self) -> &[String] {
+        &self.messages
+    }
+}
+
 impl Gateway {
     /// Creates a gateway over `transport`.
     #[must_use]
@@ -218,5 +234,71 @@ impl Gateway {
             redactions,
             body: resp.body,
         })
+    }
+
+    /// Decides and audits a transfer made of several messages that a streaming adapter will send
+    /// itself. Same policy and audit as [`Gateway::dispatch`]; the result is the redacted text, the
+    /// only form an adapter may put on the wire.
+    pub async fn approve_messages(
+        &self,
+        host: &str,
+        port: u16,
+        purpose: &str,
+        label: Option<DataClass>,
+        messages: &[&str],
+    ) -> Result<ApprovedMessages, EgressError> {
+        let d = &self.daemon;
+        let connector = d
+            .store
+            .find_connector(host, port)
+            .await
+            .map_err(|_| EgressError::Unavailable)?;
+        let joined = messages.join("\n");
+        let verdict = decide(
+            d.egress_allowed(),
+            connector.as_ref().map(|c| &c.policy),
+            label,
+            purpose,
+            &joined,
+        );
+        let outcome = match &verdict {
+            Verdict::Allow { .. } => "allow",
+            Verdict::Deny(r) => r.code(),
+        };
+        d.store
+            .audit(
+                &AuditEvent {
+                    actor: "core",
+                    action: "egress.decision",
+                    subject: host,
+                    outcome,
+                },
+                d.clock.now(),
+            )
+            .await
+            .map_err(|_| EgressError::Unavailable)?;
+        match verdict {
+            Verdict::Deny(r) => {
+                d.inc("egress.denied");
+                Err(EgressError::Denied(r))
+            }
+            Verdict::Allow { .. } => {
+                let mut total = 0;
+                let mut out = Vec::with_capacity(messages.len());
+                for m in messages {
+                    let (clean, n) = jarvis_domain::redact(m);
+                    if !jarvis_domain::scan_secrets(&clean).is_empty() {
+                        return Err(EgressError::Denied(DenyReason::SecretDetected));
+                    }
+                    total += n;
+                    out.push(clean);
+                }
+                d.inc("egress.sent");
+                Ok(ApprovedMessages {
+                    messages: out,
+                    redactions: total,
+                })
+            }
+        }
     }
 }

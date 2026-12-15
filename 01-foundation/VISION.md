@@ -50,7 +50,7 @@ Define identity, purpose, boundaries and principles.
 
 **Acceptance (AT-VIS-005):** Provider outage does not prevent local deterministic workflows.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 
 ## Design traceability

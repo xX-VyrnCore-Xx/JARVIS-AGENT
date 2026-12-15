@@ -27,7 +27,7 @@ time = { version = "=0.3.55", default-features = false, features = ["std", "pars
 serde_json = "=1.0.157"
 thiserror = "=2.0.21"
 uuid = { version = "=1.29.3", default-features = false, features = ["std", "v4"] }
-tokio = { version = "=1.54.2", default-features = false, features = ["rt-multi-thread", "macros", "time", "net", "signal", "sync"] }
+tokio = { version = "=1.54.2", default-features = false, features = ["rt-multi-thread", "macros", "time", "net", "signal", "sync", "io-util"] }
 tokio-stream = { version = "=0.1.19", default-features = false, features = ["net"] }
 tower = { version = "=0.5.3", default-features = false }
 hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio"] }
@@ -43,6 +43,7 @@ rustls = { version = "=0.23.49", default-features = false, features = ["ring", "
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring"] }
 rcgen = { version = "=0.14.12", default-features = false, features = ["ring", "crypto"] }
 zeroize = "=1.9.2"
+webpki-roots = "=1.0.12"
 getrandom = "=0.4.4"
 tempfile = "=3.27.0"
 

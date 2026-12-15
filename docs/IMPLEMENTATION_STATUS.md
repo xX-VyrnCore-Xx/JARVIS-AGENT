@@ -120,6 +120,13 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 * `scripts/check_threat_model.py` + `docs/security/THREAT_MODEL_DELTAS.md` wired into `just arch`.
 * REQ-CORE-003, CTX-003, PRV-003, PRV-005, VIS-001, SEC-005 PASS.
 
+## M02 slices 17-18 — inference gateway (on `main`)
+
+* `jarvis-domain::inference`: model registry (versioned), pure router (privacy/capability/cost filters before ranking, reason codes), `evaluate_dispatch`, nano-USD price arithmetic, backoff, effective cap < 40.
+* Migration 0014: `inference.attempt/limit_state/price_revision (immutable)/budget/reservation/usage`; `Store::acquire_slot` (advisory-locked rolling window), 429 cooldown, atomic reservations, usage ledger, Claude-equivalent cost.
+* `jarvis-core`: minimal HTTP/1.1+SSE client (TLS via rustls + Mozilla roots for non-loopback), `Gateway::approve_messages`, `InferenceGateway` (route, egress approval, slot, reservation, stream, ledger), `Outcome::{Complete, Incomplete}`.
+* PASS: INF-002, INF-004, INF-005, ROUTE-001..004, CST-001..003, ANA-001, ANA-002, ANA-004, RUN-002, VIS-005. Open: INF-001 (needs a NIM key and a local model: BLOCKED), INF-003 (priority queue / starvation prevention not built).
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.
@@ -206,3 +213,24 @@ Modified: status fields in `01-foundation/REQUIREMENTS.md`, `CONTRIBUTING.md`, `
 ## Decisions
 
 Proposed, awaiting owner: ADR-024 toolchain selection (Rust 1.99.1 / Python 3.13 / .NET 10 / Swift 6.4). No ACCEPTED ADR was changed.
+
+## M01 closure (owner decision ADR-028; macOS arm64 host only)
+
+M01 stands at **43 of 54 requirements PASS**. The remaining eleven stay `NOT_RUN` in the register (never promoted without evidence) and are carried forward with an explicit owner milestone:
+
+| Requirement | Why still open | Carried to |
+|---|---|---|
+| REQ-ARC-003 | needs goals/memory aggregates that do not exist yet | M05 |
+| REQ-DAT-001 | schema partition exists; DB roles are created but Core still connects as schema owner, so write ownership is not enforced by roles | M04 (least-privilege connection split with tools) |
+| REQ-DAT-002 | conversation/message/goal/memory tables not yet created | M03 (conversation ledger), M05 (memory) |
+| REQ-DAT-003 | pgvector not installed on this host; search filters unproven | M05 |
+| REQ-DAT-004 | blob store and client cache not built | M03 |
+| REQ-INC-003 | artifact verification drill needs a signed release artifact flow beyond `verify_release.sh` | M04 |
+| REQ-PRV-002 | keys are 0600 files, not Keychain/DPAPI; acceptance needs model requests | M03 (macOS Keychain from the native client) |
+| REQ-RUN-002 | provider-failure half belongs to the inference gateway | M02 |
+| REQ-SEC-002 | workers run as the same uid and Core connects as schema owner; compromised-worker test would be a false claim | M04 |
+| REQ-VIS-003 | needs an authorized task with a verifiable artifact end to end | M04 |
+| REQ-VIS-005 | needs a provider and its outage handling | M02 |
+
+Remaining honest limits: ISOLATE flips a flag only; OTLP is not on the wire; ABAC is limited to origin; no Windows or second-host verification.
+

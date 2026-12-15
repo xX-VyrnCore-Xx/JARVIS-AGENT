@@ -18,7 +18,7 @@ Select the least costly suitable authorized inference or deterministic path.
 
 **Acceptance (AT-ROUTE-001):** Unknown or incompatible models cannot be selected automatically.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-ROUTE-002 — Select
 
@@ -26,7 +26,7 @@ Select the least costly suitable authorized inference or deterministic path.
 
 **Acceptance (AT-ROUTE-002):** Restricted context never reaches remote provider regardless of score.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-ROUTE-003 — Fallback
 
@@ -34,7 +34,7 @@ Select the least costly suitable authorized inference or deterministic path.
 
 **Acceptance (AT-ROUTE-003):** Provider outage returns degraded or explicit unavailable result.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-ROUTE-004 — Evaluate
 
@@ -42,7 +42,7 @@ Select the least costly suitable authorized inference or deterministic path.
 
 **Acceptance (AT-ROUTE-004):** Router decisions expose reason codes and model registry version.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 
 ## Design traceability

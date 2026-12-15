@@ -22,7 +22,7 @@ Local whisper.cpp, openWakeWord, Kokoro/Piper candidates and installed OS voices
 
 **Acceptance (AT-CST-001):** Attempt paid TTS, unknown fee endpoint and paid fallback; all denied before network dispatch.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-CST-002 — Claude opt-in
 
@@ -30,7 +30,7 @@ Local whisper.cpp, openWakeWord, Kokoro/Piper candidates and installed OS voices
 
 **Acceptance (AT-CST-002):** Parallel requests exceeding budget are denied; key import alone enables no paid call.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS
 
 ### REQ-CST-003 — Quota degradation
 
@@ -38,4 +38,4 @@ Local whisper.cpp, openWakeWord, Kokoro/Piper candidates and installed OS voices
 
 **Acceptance (AT-CST-003):** Simulate NIM quota exhaustion and verify local fallback or clear unavailable state, no paid requests.
 
-**Target:** M02 · **Evidence status:** NOT_RUN
+**Target:** M02 · **Evidence status:** PASS

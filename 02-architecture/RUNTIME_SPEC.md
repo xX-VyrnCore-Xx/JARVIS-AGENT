@@ -26,7 +26,7 @@ Specify daemon operation, health, recovery and shutdown.
 
 **Acceptance (AT-RUN-002):** Failed database readiness prevents dispatch; failed provider leaves deterministic features available.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-RUN-003 — Recovery
 
