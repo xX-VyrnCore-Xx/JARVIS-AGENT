@@ -18,3 +18,10 @@ protoc 37.0, buf 1.76.0, gitleaks 8.30.1, just 1.59.0. Full matrix: `toolchain-m
 | AT-TEST-005, AT-CONTRIB-001/002 | — | — | BLOCKED | needs remote with protected main |
 
 Raw output of the local gate: `m00-just-ci.log` (exit status 0 on the last line).
+
+## CI (GitHub, private repo)
+| run | job | status |
+|---|---|---|
+| 49492963802 | gate on macos-latest (hosted) | PASS (fixture/local, arm64 runner) |
+| 49492963802 | ubuntu / windows / macos-native | FAIL (workflow install errors, fixed in design) |
+| 49493628516 | windows+macos hosted | NOT STARTED — Actions billing/spending limit |
