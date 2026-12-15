@@ -2,6 +2,7 @@
 //!
 //! Usage: `jarvis-core --socket <path> --pg-socket-dir <dir> [--pg-user jarvis] [--pg-db postgres]
 //! [--lease-ttl-secs 30]
+//! [--remote-listen ip:port --identity-dir <dir>]   (opt-in; never a wildcard address; `init-identity <dir>` first)
 //! --key-file <path>   (keyring, mode 0600; create one with `jarvis-core init-keys <path>`)`
 //! No credentials are accepted on the command line; the database is reached over a Unix socket.
 
@@ -21,6 +22,7 @@ struct Args {
     pg_db: String,
     lease_ttl_secs: i64,
     key_file: PathBuf,
+    remote: Option<(std::net::SocketAddr, PathBuf)>,
 }
 
 fn parse() -> Result<Args, String> {
@@ -28,6 +30,7 @@ fn parse() -> Result<Args, String> {
         (None, None, "jarvis".to_owned(), "postgres".to_owned());
     let mut lease_ttl_secs = 30i64;
     let mut key_file = None;
+    let (mut remote_addr, mut identity_dir) = (None, None);
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -37,6 +40,14 @@ fn parse() -> Result<Args, String> {
             "--pg-user" => pg_user = val()?,
             "--pg-db" => pg_db = val()?,
             "--key-file" => key_file = Some(PathBuf::from(val()?)),
+            "--remote-listen" => {
+                remote_addr = Some(
+                    val()?
+                        .parse::<std::net::SocketAddr>()
+                        .map_err(|_| "--remote-listen must be ip:port")?,
+                );
+            }
+            "--identity-dir" => identity_dir = Some(PathBuf::from(val()?)),
             "--lease-ttl-secs" => {
                 lease_ttl_secs = val()?
                     .parse()
@@ -54,6 +65,11 @@ fn parse() -> Result<Args, String> {
         pg_user,
         pg_db,
         lease_ttl_secs,
+        remote: match (remote_addr, identity_dir) {
+            (Some(a), Some(d)) => Some((a, d)),
+            (None, _) => None,
+            (Some(_), None) => return Err("--remote-listen requires --identity-dir".into()),
+        },
         key_file: key_file.ok_or("--key-file is required (encryption at rest is mandatory)")?,
     })
 }
@@ -78,6 +94,29 @@ fn init_keys(path: &std::path::Path) -> std::process::ExitCode {
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
     let argv: Vec<String> = std::env::args().skip(1).collect();
+    if argv.first().map(String::as_str) == Some("init-identity") {
+        let Some(dir) = argv.get(1) else {
+            eprintln!("usage: jarvis-core init-identity <dir>");
+            return std::process::ExitCode::from(2);
+        };
+        let res = jarvis_core::tls::Identity::generate("jarvis-core").and_then(|id| {
+            id.save(std::path::Path::new(dir), "core")?;
+            Ok(id.fingerprint())
+        });
+        return match res {
+            Ok(fp) => {
+                println!(
+                    "core fingerprint (give to the device out of band): {}",
+                    jarvis_core::tls::fingerprint_hex(&fp)
+                );
+                std::process::ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                std::process::ExitCode::FAILURE
+            }
+        };
+    }
     if argv.first().map(String::as_str) == Some("init-keys") {
         return match argv.get(1) {
             Some(p) => init_keys(std::path::Path::new(p)),
@@ -127,7 +166,26 @@ async fn main() -> std::process::ExitCode {
                 _ = term.recv() => {}
             }
         };
-        daemon.serve(&args.socket, stop).await?;
+        let remote = match &args.remote {
+            None => None,
+            Some((addr, dir)) => {
+                let id = jarvis_core::tls::Identity::load(dir, "core")?;
+                let cfg = jarvis_core::tls::server_config(&id)?;
+                let listener = jarvis_core::remote::bind(*addr).await?;
+                tracing::info!(%addr, "remote listener enabled (mutual TLS, pinned identities)");
+                let d = daemon.clone();
+                Some(tokio::spawn(async move {
+                    d.serve_remote(listener, cfg, std::future::pending::<()>())
+                        .await
+                }))
+            }
+        };
+        let served = daemon.serve(&args.socket, stop).await;
+        daemon.request_stop();
+        if let Some(r) = remote {
+            let _ = r.await;
+        }
+        served?;
         Ok::<(), Box<dyn std::error::Error>>(())
     };
     match run.await {

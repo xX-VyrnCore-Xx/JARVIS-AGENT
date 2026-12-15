@@ -71,6 +71,7 @@ pub(crate) async fn subscribe(
     d: Arc<Daemon>,
     principal_id: String,
     after_cursor: u64,
+    device: Option<[u8; 32]>,
 ) -> Result<EventStream, Status> {
     if !d.status().accepts_work() {
         return Err(Status::unavailable("the Core is not accepting work"));
@@ -110,16 +111,26 @@ pub(crate) async fn subscribe(
         let _ = tx.send(Ok(resync(bounds.floor, bounds.head))).await;
         return Ok(Box::pin(ReceiverStream::new(rx)));
     }
-    tokio::spawn(produce(d, after, tx));
+    tokio::spawn(produce(d, after, device, tx));
     Ok(Box::pin(ReceiverStream::new(rx)))
 }
 
 async fn produce(
     d: Arc<Daemon>,
     mut last: i64,
+    device: Option<[u8; 32]>,
     tx: mpsc::Sender<Result<SubscribeResponse, Status>>,
 ) {
     loop {
+        // A revoked or unpaired device loses its stream within one poll interval (REQ-IAM-005).
+        if let Some(fp) = &device
+            && !matches!(d.store.device_principal(fp).await, Ok(Some(_)))
+        {
+            let _ = tx
+                .send(Err(Status::unauthenticated("device is no longer trusted")))
+                .await;
+            return;
+        }
         if !d.status().accepts_work() {
             let _ = tx
                 .send(Err(Status::unavailable("the Core is no longer ready")))

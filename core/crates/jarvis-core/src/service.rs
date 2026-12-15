@@ -3,18 +3,20 @@ use std::sync::Arc;
 use jarvis_contracts::v1::{
     CommandEnvelope, CommandResult, Connectivity, ControlAction, ControlRequest, ControlResponse,
     DependencyHealth, DependencyState, Error, ErrorClass, LiveRequest, LiveResponse,
-    MetricsRequest, MetricsResponse, ReadyRequest, ReadyResponse, RuntimePhase, SubscribeRequest,
+    MetricsRequest, MetricsResponse, PairRequest, PairResponse, ReadyRequest, ReadyResponse,
+    RevokeDeviceRequest, RevokeDeviceResponse, RuntimePhase, SubscribeRequest,
     command_result::Outcome, control_service_server::ControlService,
     core_service_server::CoreService, event_service_server::EventService,
-    health_service_server::HealthService,
+    health_service_server::HealthService, pairing_service_server::PairingService,
 };
 use jarvis_domain::{DomainError, validate_command};
-use jarvis_store::{AuditEvent, CommandOutcome, StoreError};
+use jarvis_store::{AuditEvent, CommandOutcome, PrincipalKind, StoreError};
 use tonic::transport::server::UdsConnectInfo;
 use tonic::{Request, Response, Status};
 use tracing::{error, info, warn};
 
 use crate::Daemon;
+use crate::remote::RemoteInfo;
 use crate::stream::subscribe;
 
 #[derive(Clone)]
@@ -23,6 +25,27 @@ pub(crate) struct Svc(Arc<Daemon>);
 impl Svc {
     pub(crate) fn new(d: Arc<Daemon>) -> Self {
         Self(d)
+    }
+
+    /// Authenticates either the local owner or a paired, non-revoked remote device. The device
+    /// principal comes from the certificate binding, never from the request.
+    async fn caller<T>(&self, req: &Request<T>) -> Result<Caller, Status> {
+        if let Some(info) = req.extensions().get::<RemoteInfo>() {
+            return match self.0.store.device_principal(&info.fingerprint).await {
+                Ok(Some(principal)) => Ok(Caller::Device {
+                    fingerprint: info.fingerprint,
+                    principal,
+                }),
+                Ok(None) => Err(Status::unauthenticated(
+                    "device is not paired or was revoked",
+                )),
+                Err(e) => {
+                    error!(error = %e, "device lookup failed; denying");
+                    Err(Status::unavailable("authentication could not be evaluated"))
+                }
+            };
+        }
+        self.check_peer(req).map(|()| Caller::Owner)
     }
 
     /// Authenticates the local peer by Unix credentials: only the owner's uid may talk to the Core.
@@ -39,6 +62,16 @@ impl Svc {
             )),
         }
     }
+}
+
+/// Who is calling: the local owner (Unix peer credential) or a paired remote device.
+#[derive(Clone)]
+pub(crate) enum Caller {
+    Owner,
+    Device {
+        fingerprint: [u8; 32],
+        principal: String,
+    },
 }
 
 fn failure(
@@ -74,10 +107,22 @@ impl Svc {
         &self,
         req: Request<CommandEnvelope>,
     ) -> Result<Response<CommandResult>, Status> {
-        self.check_peer(&req)?;
+        let caller = self.caller(&req).await?;
         let cmd = req.into_inner();
         let d = &self.0;
         let id = cmd.command_id.as_str();
+        if let Caller::Device { principal, .. } = &caller
+            && principal != &cmd.principal_id
+        {
+            d.inc("commands.principal_mismatch");
+            return Ok(Response::new(failure(
+                id,
+                ErrorClass::PermissionDenied,
+                "principal.mismatch",
+                "the envelope principal is not the authenticated device principal",
+                false,
+            )));
+        }
 
         if !d.status().accepts_work() {
             return Ok(Response::new(failure(
@@ -247,12 +292,26 @@ impl EventService for Svc {
         &self,
         req: Request<SubscribeRequest>,
     ) -> Result<Response<Self::SubscribeStream>, Status> {
-        self.check_peer(&req)?;
+        let caller = self.caller(&req).await?;
         let SubscribeRequest {
             principal_id,
             after_cursor,
         } = req.into_inner();
-        subscribe(self.0.clone(), principal_id, after_cursor)
+        let device = match caller {
+            Caller::Owner => None,
+            Caller::Device {
+                fingerprint,
+                principal,
+            } => {
+                if principal != principal_id {
+                    return Err(Status::permission_denied(
+                        "principal does not match the device",
+                    ));
+                }
+                Some(fingerprint)
+            }
+        };
+        subscribe(self.0.clone(), principal_id, after_cursor, device)
             .await
             .map(Response::new)
     }
@@ -322,6 +381,31 @@ impl ControlService for Svc {
                 d.request_stop();
                 "emergency_stop"
             }
+            ControlAction::CreatePairing => {
+                if principal_id.is_empty() || principal_id.len() > 128 {
+                    return Err(Status::invalid_argument("principal_id is required"));
+                }
+                let code = d
+                    .store
+                    .create_pairing(
+                        &principal_id,
+                        PrincipalKind::OwnerDevice,
+                        300,
+                        d.clock.now(),
+                    )
+                    .await
+                    .map_err(|e| {
+                        error!(error = %e, "pairing creation failed");
+                        Status::unavailable("pairing could not be created")
+                    })?;
+                d.inc("controls.applied");
+                let s = d.status();
+                return Ok(Response::new(ControlResponse {
+                    phase: s.phase as i32,
+                    connectivity: s.connectivity as i32,
+                    pairing_code: code,
+                }));
+            }
             ControlAction::Unspecified => return Err(Status::invalid_argument("action")),
         };
         d.inc("controls.applied");
@@ -346,6 +430,7 @@ impl ControlService for Svc {
         Ok(Response::new(ControlResponse {
             phase: s.phase as i32,
             connectivity: s.connectivity as i32,
+            pairing_code: String::new(),
         }))
     }
 
@@ -361,5 +446,63 @@ impl ControlService for Svc {
             .map(|(k, v)| (k.to_owned(), v))
             .collect();
         Ok(Response::new(MetricsResponse { counters }))
+    }
+}
+
+#[tonic::async_trait]
+impl PairingService for Svc {
+    async fn pair(&self, req: Request<PairRequest>) -> Result<Response<PairResponse>, Status> {
+        // Only an authenticated-but-unpaired TLS peer may pair; no other trust is needed or granted.
+        let fp = req
+            .extensions()
+            .get::<RemoteInfo>()
+            .map(|i| i.fingerprint)
+            .ok_or_else(|| Status::unauthenticated("remote TLS identity required"))?;
+        if !self.0.pair_attempt_allowed(&fp) {
+            self.0.inc("pairing.throttled");
+            return Err(Status::resource_exhausted("too many pairing attempts"));
+        }
+        let code = req.into_inner().pairing_code;
+        if code.is_empty() || code.len() > 256 {
+            return Err(Status::invalid_argument("pairing_code"));
+        }
+        match self
+            .0
+            .store
+            .redeem_pairing_for_device(&code, &fp, self.0.clock.now())
+            .await
+        {
+            Ok(principal_id) => {
+                self.0.inc("pairing.paired");
+                Ok(Response::new(PairResponse { principal_id }))
+            }
+            Err(StoreError::Rejected(_)) => {
+                self.0.inc("pairing.rejected");
+                Err(Status::permission_denied("pairing.invalid"))
+            }
+            Err(e) => {
+                error!(error = %e, "pairing storage failure");
+                Err(Status::unavailable("pairing could not be completed"))
+            }
+        }
+    }
+
+    async fn revoke(
+        &self,
+        req: Request<RevokeDeviceRequest>,
+    ) -> Result<Response<RevokeDeviceResponse>, Status> {
+        let Caller::Device { fingerprint, .. } = self.caller(&req).await? else {
+            return Err(Status::unauthenticated("remote TLS identity required"));
+        };
+        self.0
+            .store
+            .revoke_device(&fingerprint, self.0.clock.now())
+            .await
+            .map_err(|e| {
+                error!(error = %e, "device revocation failed");
+                Status::unavailable("revocation could not be recorded")
+            })?;
+        self.0.inc("devices.self_revoked");
+        Ok(Response::new(RevokeDeviceResponse {}))
     }
 }

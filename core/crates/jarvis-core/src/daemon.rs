@@ -5,7 +5,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use jarvis_contracts::v1::{
     Connectivity, RuntimePhase, control_service_server::ControlServiceServer,
     core_service_server::CoreServiceServer, event_service_server::EventServiceServer,
-    health_service_server::HealthServiceServer,
+    health_service_server::HealthServiceServer, pairing_service_server::PairingServiceServer,
 };
 use jarvis_domain::{Clock, DomainError, RuntimeStatus};
 use jarvis_store::{Store, StoreError};
@@ -46,6 +46,8 @@ pub struct Daemon {
     holder: Uuid,
     lease_ttl: Duration,
     stop: tokio::sync::Notify,
+    stopping: std::sync::atomic::AtomicBool,
+    pair_attempts: std::sync::Mutex<std::collections::HashMap<[u8; 32], (std::time::Instant, u32)>>,
     counters: std::sync::Mutex<std::collections::BTreeMap<&'static str, u64>>,
     pub(crate) events: tokio::sync::Notify,
     status: RwLock<RuntimeStatus>,
@@ -63,6 +65,8 @@ impl Daemon {
             holder: Uuid::new_v4(),
             lease_ttl: DEFAULT_LEASE_TTL,
             stop: tokio::sync::Notify::new(),
+            stopping: std::sync::atomic::AtomicBool::new(false),
+            pair_attempts: std::sync::Mutex::default(),
             counters: std::sync::Mutex::default(),
             events: tokio::sync::Notify::new(),
             status: RwLock::new(RuntimeStatus::default()),
@@ -134,7 +138,67 @@ impl Daemon {
 
     /// Asks `serve` to begin shutdown now, without waiting for any dependency.
     pub fn request_stop(&self) {
-        self.stop.notify_one();
+        self.stopping
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        self.stop.notify_waiters();
+    }
+
+    /// At most 5 pairing attempts per certificate per minute; the table is bounded.
+    pub(crate) fn pair_attempt_allowed(&self, fp: &[u8; 32]) -> bool {
+        let mut m = self
+            .pair_attempts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let now = std::time::Instant::now();
+        if m.len() > 1024 {
+            m.retain(|_, (t, _)| now.duration_since(*t) < std::time::Duration::from_secs(60));
+            if m.len() > 1024 {
+                return false;
+            }
+        }
+        let e = m.entry(*fp).or_insert((now, 0));
+        if now.duration_since(e.0) >= std::time::Duration::from_secs(60) {
+            *e = (now, 0);
+        }
+        e.1 += 1;
+        e.1 <= 5
+    }
+
+    /// Serves the remote services (Core, Events, Pairing only; never Control or Health) over
+    /// mutually authenticated TLS until `shutdown` resolves or the Core stops.
+    pub async fn serve_remote(
+        self: &Arc<Self>,
+        listener: tokio::net::TcpListener,
+        tls: Arc<rustls::ServerConfig>,
+        shutdown: impl std::future::Future<Output = ()>,
+    ) -> Result<(), ServeError> {
+        let svc = Svc::new(self.clone());
+        let this = self.clone();
+        tonic::transport::Server::builder()
+            .add_service(CoreServiceServer::new(svc.clone()))
+            .add_service(EventServiceServer::new(svc.clone()))
+            .add_service(PairingServiceServer::new(svc))
+            .serve_with_incoming_shutdown(crate::remote::incoming(listener, tls), async move {
+                tokio::select! {
+                    () = shutdown => {}
+                    () = this.stopped() => {}
+                }
+            })
+            .await
+            .map_err(Into::into)
+    }
+
+    /// Resolves once a stop was requested (by any number of waiters).
+    async fn stopped(&self) {
+        loop {
+            let n = self.stop.notified();
+            tokio::pin!(n);
+            n.as_mut().enable();
+            if self.stopping.load(std::sync::atomic::Ordering::SeqCst) {
+                return;
+            }
+            n.await;
+        }
     }
 
     pub(crate) fn inc(&self, name: &'static str) {
@@ -217,7 +281,7 @@ impl Daemon {
             .serve_with_incoming_shutdown(UnixListenerStream::new(listener), async move {
                 tokio::select! {
                     () = shutdown => {}
-                    () = this.stop.notified() => {}
+                    () = this.stopped() => {}
                 }
                 if let Err(e) = this.transition(RuntimePhase::ShuttingDown) {
                     warn!(code = e.code, "shutdown transition refused");

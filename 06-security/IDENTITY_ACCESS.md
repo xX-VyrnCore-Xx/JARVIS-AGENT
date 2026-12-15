@@ -18,7 +18,7 @@ Manage owner, device, service and agent identities and granular permissions.
 
 **Acceptance (AT-IAM-001):** Replay and unpaired device attempts fail.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-IAM-002 — Principal
 

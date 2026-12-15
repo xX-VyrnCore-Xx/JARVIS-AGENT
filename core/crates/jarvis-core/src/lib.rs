@@ -5,7 +5,9 @@
 //! audit chain, event streams and recovery are NOT implemented yet.
 
 mod daemon;
+pub mod remote;
 mod service;
 mod stream;
+pub mod tls;
 
 pub use daemon::{Daemon, ServeError};

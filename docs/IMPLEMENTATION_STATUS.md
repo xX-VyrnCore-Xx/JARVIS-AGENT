@@ -84,6 +84,15 @@ Honest gaps: the daemon itself still connects as the schema owner, so the roles 
 
 Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the data it protects unless the owner places it elsewhere), automatic re-wrap job and key-rotation command, encryption of other columns (event_type, ids, ledger, audit are plaintext metadata), encrypted backups and restore (REQ-PRV-004), scoped connector secret handles, egress classification (PRV-003), export/delete/retention controls (PRV-005), vault. REQ-PRV-002..005 stay NOT_RUN.
 
+## M01 slice 9 — remote pairing (on `main`)
+
+* Opt-in remote listener (`--remote-listen ip:port --identity-dir dir`; `jarvis-core init-identity <dir>` prints the Core fingerprint to give the device out of band): TCP + TLS 1.3 only, ALPN h2, mutual authentication by pinned SHA-256 certificate fingerprints (device pins the Core; Core binds the device). Wildcard addresses refused, handshakes bounded (64) with a 5 s deadline. Only CoreService, EventService and PairingService are mounted remotely; Control and Health stay on the Unix socket.
+* Pairing: owner (local peer uid) calls `ControlService.Apply(CREATE_PAIRING)` and gets a single-use 5-minute code; the device calls `PairingService.Pair(code)`; the Core binds its certificate fingerprint to the principal in one transaction (`security.device`, migration 0007). Unknown/used/expired codes and re-pairing a bound certificate are the same refusal, 5 attempts per certificate per minute.
+* Authorization for remote calls: the principal comes from the certificate binding; an envelope or subscription claiming another principal is refused (`principal.mismatch`). A paired principal is still default-deny until rules are added. Revoked principals or devices are unauthenticated on the next call, and their open streams end within the 1 s poll. A device can revoke itself (`PairingService.Revoke`).
+* REQ-IAM-001, REQ-CTX-002, REQ-DEP-002 PASS (11 of 54 M01 requirements PASS).
+
+Not done: passkey/MFA and OS-backed owner approval beyond the local uid, certificate expiry/rotation and short-lived session tokens (IAM-002/005), pairing-code delivery UI (owner reads the code from the control response), pairing code entropy/attempt limits are per-certificate only (an attacker with many certificates is not throttled globally), tested only on loopback, no TLS for the PostgreSQL link (Unix socket), no OS secret store for the Core's identity key (0600 file), Windows/macOS client code. Post-quantum key exchange is out of scope (classical TLS 1.3, see ADR to follow).
+
 ## Done — M00 (verified on macOS arm64 only)
 
 | Item | Requirement | Evidence |

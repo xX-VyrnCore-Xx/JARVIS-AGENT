@@ -234,6 +234,27 @@ impl Store {
         code: &str,
         now: OffsetDateTime,
     ) -> Result<String, StoreError> {
+        self.redeem_inner(code, None, now).await
+    }
+
+    /// Redeems a pairing code and binds the presenting device's certificate fingerprint to the new
+    /// principal in the same transaction. A fingerprint that is already bound is refused like any
+    /// other invalid pairing (the code stays unused).
+    pub async fn redeem_pairing_for_device(
+        &self,
+        code: &str,
+        fingerprint: &[u8; 32],
+        now: OffsetDateTime,
+    ) -> Result<String, StoreError> {
+        self.redeem_inner(code, Some(fingerprint), now).await
+    }
+
+    async fn redeem_inner(
+        &self,
+        code: &str,
+        fingerprint: Option<&[u8; 32]>,
+        now: OffsetDateTime,
+    ) -> Result<String, StoreError> {
         let t = micros(now)?;
         let mut c = self.pool().get().await?;
         let tx = c.transaction().await?;
@@ -267,6 +288,29 @@ impl Store {
             _ => return Err(StoreError::Corrupt("pairing kind")),
         };
         insert_principal(&tx, &pid, kind, now).await?;
+        if let Some(fp) = fingerprint {
+            let n = tx
+                .execute(
+                    "insert into security.device (fingerprint, principal_id, paired_at)
+                     values ($1, $2, $3) on conflict do nothing",
+                    &[&fp.as_slice(), &pid, &now],
+                )
+                .await?;
+            if n != 1 {
+                tx.rollback().await?;
+                self.audit(
+                    &AuditEvent {
+                        actor: "unknown",
+                        action: "pairing.redeem",
+                        subject: "-",
+                        outcome: "rejected",
+                    },
+                    now,
+                )
+                .await?;
+                return Err(StoreError::Rejected(pairing_invalid()));
+            }
+        }
         append(
             &tx,
             &AuditEvent {
@@ -307,4 +351,58 @@ async fn insert_principal(
     )
     .await?;
     Ok(())
+}
+
+impl Store {
+    /// The principal bound to a device certificate, only while neither the device nor its principal
+    /// is revoked. `None` means: not paired, or no longer trusted.
+    pub async fn device_principal(
+        &self,
+        fingerprint: &[u8; 32],
+    ) -> Result<Option<String>, StoreError> {
+        let c = self.pool().get().await?;
+        let r = c
+            .query_opt(
+                "select d.principal_id from security.device d
+                 join security.principal p using (principal_id)
+                 where d.fingerprint = $1 and d.revoked_at is null and p.revoked_at is null",
+                &[&fingerprint.as_slice()],
+            )
+            .await?;
+        Ok(r.map(|r| r.get(0)))
+    }
+
+    /// Revokes one device (its principal stays valid). Returns whether a device was revoked.
+    pub async fn revoke_device(
+        &self,
+        fingerprint: &[u8; 32],
+        now: OffsetDateTime,
+    ) -> Result<bool, StoreError> {
+        let mut c = self.pool().get().await?;
+        let tx = c.transaction().await?;
+        let row = tx
+            .query_opt(
+                "update security.device set revoked_at = $2
+                 where fingerprint = $1 and revoked_at is null returning principal_id",
+                &[&fingerprint.as_slice(), &now],
+            )
+            .await?;
+        let revoked = row.is_some();
+        if let Some(r) = row {
+            let pid: String = r.get(0);
+            append(
+                &tx,
+                &AuditEvent {
+                    actor: &pid,
+                    action: "device.revoked",
+                    subject: &pid,
+                    outcome: "ok",
+                },
+                now,
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(revoked)
+    }
 }

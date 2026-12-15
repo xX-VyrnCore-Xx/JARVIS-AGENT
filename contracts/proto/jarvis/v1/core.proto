@@ -63,6 +63,7 @@ enum ControlAction {
   CONTROL_ACTION_RESTORE_NETWORK = 6;  // connectivity -> ONLINE (only while READY)
   CONTROL_ACTION_REVOKE_PRINCIPAL = 7; // needs the database; principal_id required
   CONTROL_ACTION_EMERGENCY_STOP = 8;   // begin shutdown immediately; never waits for the database
+  CONTROL_ACTION_CREATE_PAIRING = 9;   // owner approves a new remote device: returns a one-time code
 }
 
 message ControlRequest {
@@ -74,6 +75,7 @@ message ControlRequest {
 message ControlResponse {
   RuntimePhase phase = 1;
   Connectivity connectivity = 2;
+  string pairing_code = 3;  // CREATE_PAIRING only; shown once, never logged
 }
 
 message MetricsRequest {}
@@ -81,3 +83,23 @@ message MetricsRequest {}
 message MetricsResponse {
   map<string, uint64> counters = 1;
 }
+
+// PairingService: the ONLY service an unpaired remote device may call, over mutually authenticated
+// TLS (REQ-IAM-001, REQ-DEP-002). The owner creates the code locally (ControlService), the device
+// presents it once; the Core binds the device certificate fingerprint to the new principal.
+service PairingService {
+  rpc Pair(PairRequest) returns (PairResponse);
+  // A paired device revokes itself (its session and certificate binding).
+  rpc Revoke(RevokeDeviceRequest) returns (RevokeDeviceResponse);
+}
+
+message PairRequest {
+  string pairing_code = 1;
+}
+
+message PairResponse {
+  string principal_id = 1;
+}
+
+message RevokeDeviceRequest {}
+message RevokeDeviceResponse {}

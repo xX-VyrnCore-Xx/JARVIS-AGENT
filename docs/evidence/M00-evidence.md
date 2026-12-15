@@ -51,3 +51,11 @@ Raw output of the local gate: `m00-just-ci.log` (exit status 0 on the last line)
 |---|---|---|---|---|
 | AT-PRV-001 | REQ-PRV-001 | `cargo test -p jarvis-crypto` (every single-byte flip, truncation, wrong key/purpose/context fail identically; rotation) and `cargo test -p jarvis-store` (swapped/tampered/wrong-key ciphertext rejected; history readable across rotation) | PASS | event payloads only; no TLS because no network transport exists; no OS secret store |
 | AT-PRV-002 (logs/exports part) | REQ-PRV-002 | `cargo test -p jarvis-core --test restart` (canary absent from stdout, stderr, PostgreSQL log, column and full dump; authorized subscriber receives plaintext) | NOT_RUN as requirement | bootstrap key is a 0600 file, not Keychain/DPAPI; no connector secret handles; no model requests exist |
+
+## M01 slice 9 — remote pairing (local, real TCP+TLS 1.3, real PostgreSQL 17.12, macOS arm64 only)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-IAM-001 | REQ-IAM-001 | `cargo test -p jarvis-core --test remote` (unpaired and replayed-code attempts fail; wrong code, wrong pin, throttling) | PASS | owner approval = local OS user (peer uid); no passkey/MFA yet; one host |
+| AT-CTX-002 | REQ-CTX-002 | same (unpaired device refused by every service; paired device default-deny until granted; forged principal refused) | PASS | |
+| AT-DEP-002 | REQ-DEP-002 | same (unpaired client cannot call anything; wildcard bind refused; no listener unless `--remote-listen`; paired client revokes itself) | PASS | loopback only; not exercised across a real LAN/VPN; Control and Health are local-only by design |
+| AT-IAM-005 (observed) | REQ-IAM-005 | same (revoked principal's open stream ends within 4 s) | NOT_RUN as requirement | interval is a fixed 1 s poll, not configurable; no inactivity expiry; no OS secure storage for session material |

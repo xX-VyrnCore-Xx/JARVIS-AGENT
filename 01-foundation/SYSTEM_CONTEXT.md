@@ -38,7 +38,7 @@ flowchart LR
 
 **Acceptance (AT-CTX-002):** A new device remains untrusted until explicitly paired.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-CTX-003 — External
 

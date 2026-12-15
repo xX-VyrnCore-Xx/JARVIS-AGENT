@@ -38,6 +38,9 @@ sha2 = "=0.11.3"
 hmac = "=0.13.0"
 chacha20poly1305 = "=0.11.0"
 hkdf = "=0.13.0"
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std"] }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring"] }
+rcgen = { version = "=0.14.12", default-features = false, features = ["ring", "crypto"] }
 zeroize = "=1.9.2"
 getrandom = "=0.4.4"
 tempfile = "=3.27.0"

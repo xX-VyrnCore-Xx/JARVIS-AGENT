@@ -26,7 +26,7 @@ Describe local-first, private server and hybrid deployment profiles.
 
 **Acceptance (AT-DEP-002):** An unpaired remote client cannot connect; paired client can revoke session.
 
-**Target:** M11 · **Evidence status:** NOT_RUN
+**Target:** M11 · **Evidence status:** PASS
 
 ### REQ-DEP-003 — Worker
 
