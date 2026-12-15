@@ -1,0 +1,84 @@
+import SwiftUI
+
+/// Native conversation view over the Core ledger. Replies are exactly what the Core stored:
+/// a model answer, a deterministic one, or an honest "unavailable".
+struct ChatView: View {
+    let model: DashboardViewModel
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        GlassPanel(title: "Chat", symbol: "bubble.left.and.bubble.right") {
+            VStack(spacing: DS.Space.s) {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: DS.Space.s) {
+                            if model.chatTurns.isEmpty {
+                                Text(emptyText).font(DS.Typeface.body).foregroundStyle(DS.Palette.textSecondary)
+                            }
+                            ForEach(model.chatTurns) { Bubble(turn: $0).id($0.id) }
+                            if model.chatBusy {
+                                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("In attesa del Core…").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary) }
+                                    .id("busy")
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .onChange(of: model.chatTurns.count) { _, _ in withAnimation { proxy.scrollTo(model.chatTurns.last?.id) } }
+                }
+                if let e = model.chatError {
+                    Text(e).font(DS.Typeface.caption).foregroundStyle(DS.Palette.error).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                HStack(spacing: DS.Space.s) {
+                    TextField(placeholder, text: $draft, axis: .vertical)
+                        .textFieldStyle(.plain).lineLimit(1...4).focused($focused)
+                        .padding(10).background(DS.Palette.elevated.opacity(0.7), in: RoundedRectangle(cornerRadius: 8))
+                        .onSubmit(send)
+                        .disabled(!canSend)
+                    Button(action: send) { Image(systemName: "arrow.up.circle.fill").font(.title2) }
+                        .buttonStyle(.plain).foregroundStyle(DS.Palette.cyan)
+                        .disabled(!canSend || draft.trimmingCharacters(in: .whitespaces).isEmpty || model.chatBusy)
+                        .keyboardShortcut(.return, modifiers: .command)
+                }
+            }
+        }
+        .frame(maxWidth: 760, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
+        .task { await model.loadChat(); focused = true }
+    }
+
+    private var canSend: Bool { model.linkState == .online }
+    private var placeholder: String { canSend ? "Scrivi a JARVIS…" : "Core non raggiungibile" }
+    private var emptyText: String {
+        if model.linkState != .online { return "Il Core non è raggiungibile: la chat è disattivata." }
+        if model.overview?.configured != true { return "Nessun modello configurato nel Core: JARVIS risponderà solo alle domande che sa risolvere senza modello (ora, data) e dirà chiaramente quando non può rispondere." }
+        return "Conversazione vuota. Scrivi un messaggio."
+    }
+
+    private func send() {
+        let t = draft; draft = ""
+        Task { await model.sendChat(t) }
+    }
+}
+
+private struct Bubble: View {
+    let turn: ChatTurn
+    var body: some View {
+        let mine = turn.role == "user"
+        VStack(alignment: mine ? .trailing : .leading, spacing: 2) {
+            Text(turn.content).font(DS.Typeface.body).textSelection(.enabled)
+                .padding(10)
+                .background((mine ? DS.Palette.blue : DS.Palette.surface).opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+                .foregroundStyle(turn.status == "unavailable" ? DS.Palette.warning : DS.Palette.textPrimary)
+            if !mine { Text(caption).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary) }
+        }
+        .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+    }
+    private var caption: String {
+        switch turn.path {
+        case "model": "\(turn.provider) · \(turn.modelID)"
+        case "deterministic": "risposta deterministica del Core"
+        default: "nessuna risposta disponibile"
+        }
+    }
+}

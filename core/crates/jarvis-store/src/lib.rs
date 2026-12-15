@@ -15,6 +15,7 @@ mod grants;
 mod inference;
 mod migrate;
 mod observe;
+mod overview;
 mod runs;
 mod security;
 mod snapshot;
@@ -30,6 +31,7 @@ pub use execute::{CommandOutcome, Executed};
 pub use grants::{ApprovalToken, CapDecision, Origin, OriginRule, action_digest};
 pub use inference::{Equivalent, Reserve, Slot, UsageInput, UsageSummary};
 pub use observe::{QueueMetrics, TraceEvent};
+pub use overview::ConnectorRow;
 pub use runs::{
     AttemptOutcome, CancelReport, Claim, EffectGate, Observation, ReconcileReport, TaskInfo,
 };

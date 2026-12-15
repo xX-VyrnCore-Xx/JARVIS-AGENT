@@ -15,7 +15,8 @@ pub mod inference;
 pub mod remote;
 mod service;
 mod stream;
+mod system;
 pub mod tls;
 mod worker;
 
-pub use daemon::{Daemon, ServeError};
+pub use daemon::{Daemon, InferenceInfo, ServeError};

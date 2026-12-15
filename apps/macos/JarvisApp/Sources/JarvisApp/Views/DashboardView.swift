@@ -72,6 +72,8 @@ struct DashboardView: View {
                 .frame(width: DS.Layout.panelWidth)
             }
             .padding(.bottom, 100)
+        case .chat:
+            ChatView(model: model)
         default:
             SectionDetailView(model: model, item: model.selected)
         }

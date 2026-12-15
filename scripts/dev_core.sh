@@ -18,7 +18,14 @@ start)
   bin="$root/core/target/debug/jarvis-core"
   [ -f "$keys" ] || "$bin" init-keys "$keys" >/dev/null
   rm -f "$sock"
-  nohup "$bin" --socket "$sock" --pg-socket-dir "$pgsock" --pg-user jarvis --key-file "$keys" >"$dev/core.log" 2>&1 &
+  extra=""
+  # Optional NVIDIA NIM binding for development. JARVIS_DEV_NIM=1 is the owner's explicit
+  # acknowledgement of the provider's retention notice; the key stays in a 0600 file.
+  if [ "${JARVIS_DEV_NIM:-0}" = 1 ] && [ -f "$HOME/.jarvis/secrets/nim.key" ]; then
+    extra="--nim-key-file $HOME/.jarvis/secrets/nim.key --nim-model ${JARVIS_NIM_MODEL:-nvidia/nemotron-3.5-lightning-30b-a3b} --nim-accept-notice"
+  fi
+  # shellcheck disable=SC2086
+  nohup "$bin" --socket "$sock" --pg-socket-dir "$pgsock" --pg-user jarvis --key-file "$keys" --owner-principal local-owner $extra >"$dev/core.log" 2>&1 &
   echo $! > "$dev/core.pid"
   for _ in $(seq 1 100); do [ -S "$sock" ] && break; sleep 0.1; done
   [ -S "$sock" ] && echo "core up: $sock (pid $(cat "$dev/core.pid"))" || { echo "core failed; see $dev/core.log"; exit 1; } ;;

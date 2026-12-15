@@ -64,6 +64,11 @@ final class DashboardViewModel {
     private(set) var cpuHistory: [Double] = []
     private(set) var latencyHistory: [Double] = []
     private(set) var core: CoreSample?
+    private(set) var overview: OverviewSample?
+    private(set) var chatTurns: [ChatTurn] = []
+    private(set) var chatBusy = false
+    private(set) var chatError: String?
+    private var conversationID: String? = UserDefaults.standard.string(forKey: "jarvis.conversation.id")
     private(set) var link = ConnectionModel()
     private(set) var tasksPerMinute: Double?
     private(set) var lastError: String?
@@ -97,6 +102,7 @@ final class DashboardViewModel {
 
     init(socketPath: String) {
         self.socketPath = socketPath
+        if let raw = ProcessInfo.processInfo.environment["JARVIS_START_SECTION"], let item = NavItem(rawValue: raw) { selected = item }
         mic.onLevel = { [weak self] in self?.micLevel = $0 }
     }
 
@@ -141,10 +147,12 @@ final class DashboardViewModel {
             link.confirmed(at: now)
             push(&latencyHistory, sample.roundTrip * 1000, 60)
             if withMetrics { updateRate(merged.counters["tasks.dispatched"], at: now) }
+            overview = try? await connection.overview()
         } catch {
             if ProcessInfo.processInfo.environment["JARVIS_DEBUG"] == "1" { FileHandle.standardError.write(Data("tick failed: \(error) socket=\(socketPath) connection=\(connection == nil ? "nil" : "ok")\n".utf8)) }
             link.failed(at: now)
             core = nil
+            overview = nil
             tasksPerMinute = nil
             lastError = "Core non raggiungibile su \(socketPath)"
         }
@@ -174,7 +182,48 @@ final class DashboardViewModel {
         i.workloadActive = core?.workloadActive ?? false
         i.anyDependencyFailed = core?.dependencies.contains { $0.health == .failed } ?? false
         i.micCapturing = micCapturing
+        i.modelRequestInFlight = (overview?.inFlight ?? 0) > 0
+        i.awaitingApproval = (overview?.pendingApprovals ?? 0) > 0
         visualState = Presence.derive(i)
+    }
+
+    /// Loads the persisted conversation, or leaves the list empty when there is none yet.
+    func loadChat() async {
+        guard let connection, let id = conversationID else { return }
+        do { chatTurns = try await connection.turns(conversation: id); chatError = nil }
+        catch { conversationID = nil; UserDefaults.standard.removeObject(forKey: "jarvis.conversation.id"); chatTurns = [] }
+    }
+
+    /// Sends one message. The Core answers (or says it cannot); nothing is invented here. The
+    /// `clientTurnID` makes a retry after a lost reply return the stored answer, not a second one.
+    func sendChat(_ text: String) async {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !chatBusy, let connection else { return }
+        chatBusy = true; chatError = nil
+        defer { chatBusy = false }
+        do {
+            let id: String
+            if let existing = conversationID { id = existing } else {
+                id = try await connection.createConversation(title: "Conversazione")
+                conversationID = id
+                UserDefaults.standard.set(id, forKey: "jarvis.conversation.id")
+            }
+            let clientTurn = UUID().uuidString
+            var attempts = 0
+            while true {
+                do {
+                    let r = try await connection.ask(conversation: id, clientTurnID: clientTurn, text: text)
+                    chatTurns.append(r.user); chatTurns.append(r.reply)
+                    return
+                } catch {
+                    attempts += 1
+                    if attempts >= 2 { throw error }
+                }
+            }
+        } catch {
+            chatError = "Il Core non ha risposto: \(error)"
+            await loadChat()
+        }
     }
 
     func toggleMic() async {

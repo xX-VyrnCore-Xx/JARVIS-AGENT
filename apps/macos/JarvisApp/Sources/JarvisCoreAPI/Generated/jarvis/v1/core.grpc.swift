@@ -2269,3 +2269,187 @@ extension Jarvis_V1_ConversationService.ClientProtocol {
         )
     }
 }
+
+// MARK: - jarvis.v1.SystemService
+
+/// Namespace containing generated types for the "jarvis.v1.SystemService" service.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+public enum Jarvis_V1_SystemService: Sendable {
+    /// Service descriptor for the "jarvis.v1.SystemService" service.
+    public static let descriptor = GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.SystemService")
+    /// Namespace for method metadata.
+    public enum Method: Sendable {
+        /// Namespace for "Overview" metadata.
+        public enum Overview: Sendable {
+            /// Request type for "Overview".
+            public typealias Input = Jarvis_V1_OverviewRequest
+            /// Response type for "Overview".
+            public typealias Output = Jarvis_V1_OverviewResponse
+            /// Descriptor for "Overview".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.SystemService"),
+                method: "Overview",
+                type: .unary
+            )
+        }
+        /// Descriptors for all methods in the "jarvis.v1.SystemService" service.
+        public static let descriptors: [GRPCCore.MethodDescriptor] = [
+            Overview.descriptor
+        ]
+    }
+}
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension GRPCCore.ServiceDescriptor {
+    /// Service descriptor for the "jarvis.v1.SystemService" service.
+    public static let jarvis_v1_SystemService = GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.SystemService")
+}
+
+// MARK: jarvis.v1.SystemService (client)
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_SystemService {
+    /// Generated client protocol for the "jarvis.v1.SystemService" service.
+    ///
+    /// You don't need to implement this protocol directly, use the generated
+    /// implementation, ``Client``.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > SystemService: read-only facts for the dashboard (owner only, no policy store needed for the
+    /// > local peer). Absent facts are reported as absent (`configured = false`, empty lists), never as zero.
+    public protocol ClientProtocol: Sendable {
+        /// Call the "Overview" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_OverviewRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_OverviewRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_OverviewResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func overview<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_OverviewRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_OverviewRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_OverviewResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_OverviewResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+    }
+
+    /// Generated client for the "jarvis.v1.SystemService" service.
+    ///
+    /// The ``Client`` provides an implementation of ``ClientProtocol`` which wraps
+    /// a `GRPCCore.GRPCCClient`. The underlying `GRPCClient` provides the long-lived
+    /// means of communication with the remote peer.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > SystemService: read-only facts for the dashboard (owner only, no policy store needed for the
+    /// > local peer). Absent facts are reported as absent (`configured = false`, empty lists), never as zero.
+    public struct Client<Transport>: ClientProtocol where Transport: GRPCCore.ClientTransport {
+        private let client: GRPCCore.GRPCClient<Transport>
+
+        /// Creates a new client wrapping the provided `GRPCCore.GRPCClient`.
+        ///
+        /// - Parameters:
+        ///   - client: A `GRPCCore.GRPCClient` providing a communication channel to the service.
+        public init(wrapping client: GRPCCore.GRPCClient<Transport>) {
+            self.client = client
+        }
+
+        /// Call the "Overview" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_OverviewRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_OverviewRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_OverviewResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func overview<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_OverviewRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_OverviewRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_OverviewResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_OverviewResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_SystemService.Method.Overview.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+    }
+}
+
+// Helpers providing default arguments to 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_SystemService.ClientProtocol {
+    /// Call the "Overview" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_OverviewRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func overview<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_OverviewRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_OverviewResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.overview(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_OverviewRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_OverviewResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}
+
+// Helpers providing sugared APIs for 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_SystemService.ClientProtocol {
+    /// Call the "Overview" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func overview<Result>(
+        _ message: Jarvis_V1_OverviewRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_OverviewResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_OverviewRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.overview(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}

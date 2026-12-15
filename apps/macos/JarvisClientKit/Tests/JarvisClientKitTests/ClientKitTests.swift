@@ -90,7 +90,7 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
             }
         }
         #expect(Capabilities.availability(of: .overview) == .available)
-        #expect(Capabilities.availability(of: .conversations) != .available)
+        #expect(Capabilities.availability(of: .conversations) == .available)
         #expect(Capabilities.availability(of: .goals) != .available)
         #expect(Section.allCases.count == 16)
     }

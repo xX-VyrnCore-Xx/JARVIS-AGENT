@@ -175,3 +175,9 @@ The provider side in these tests is a real TCP server speaking the OpenAI-compat
 | test_id | requirement | command | status | limitations |
 |---|---|---|---|---|
 | visual smoke | REQ-DASH-101 | `scripts/dev_core.sh start`, `open JARVIS.app`, screenshot `docs/evidence/m03-dashboard-connected.png`: link chip "Core connesso", Operativo, runtime pronto, PostgreSQL sano, RTT 1 ms, core and platform rendered | NOT_RUN | one screenshot by the author, no UI automation or accessibility audit; fixed a real defect: the gRPC client needed an explicit `:authority` ("localhost") on the Unix socket, otherwise the Core reset every stream (RST_STREAM protocol error) |
+
+## M03 slice 24 — SystemService.Overview, owner principal, native chat (macOS arm64, 2026-12-15)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| live owner chat | REQ-CNV-001 | `JARVIS_DEV_NIM=1 scripts/dev_core.sh start`; `JARVIS_CORE_SOCKET=~/.jarvis/run/core.sock cargo test -p jarvis-core --test live_chat -- --ignored` | NOT_RUN | passed once: path=model, status=final, provider nim, answer "4", overview requests_total +1, in_flight 0; ignored test needs a running dev Core and the owner's NIM key, so it is not part of `just ci` |
+| native chat view | REQ-UX-004 | app built; Core and ClientKit tests pass | NOT_RUN | the SwiftUI chat view compiles and the Core path it uses is verified, but the view itself was NOT exercised on screen: computer-use was unavailable over Remote Control and the display capture came back black |

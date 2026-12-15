@@ -16,8 +16,7 @@ public enum Availability: Sendable, Equatable {
 public enum Capabilities {
     public static func availability(of s: Section) -> Availability {
         switch s {
-        case .overview: return .available
-        case .conversations: return .unavailable(reason: "Il ledger delle conversazioni esiste nel Core; la vista di chat nativa arriva con il client di conversazione.")
+        case .overview, .conversations: return .available
         case .system: return .available
         case .tasks: return .unavailable(reason: "Task and run views arrive with the task protocol (M04).")
         case .memory, .knowledge: return .unavailable(reason: "Memory and knowledge arrive in M05.")

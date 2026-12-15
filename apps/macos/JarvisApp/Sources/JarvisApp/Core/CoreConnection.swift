@@ -17,7 +17,37 @@ struct CoreSample: Sendable, Equatable {
     var gauges: [String: Double]      // only gauges the Core marked `known`
 }
 
-enum CoreConnectionError: Error { case unreachable }
+/// What `SystemService.Overview` answered. Absent facts stay absent.
+struct OverviewSample: Sendable, Equatable {
+    struct Connector: Sendable, Equatable { var host: String; var port: Int; var purposes: [String]; var enabled: Bool }
+    var configured: Bool
+    var provider: String
+    var modelID: String
+    var connectorEnabled: Bool
+    var requestsTotal: UInt64
+    var requestsLastMinute: UInt64
+    var inFlight: Int
+    var connectors: [Connector]
+    var pendingApprovals: Int
+    var databaseBytes: UInt64?
+}
+
+struct ChatTurn: Sendable, Equatable, Identifiable {
+    var id: String
+    var seq: UInt64
+    var role: String
+    var content: String
+    var status: String
+    var path: String
+    var provider: String
+    var modelID: String
+    var date: Date
+}
+
+enum CoreConnectionError: Error { case unreachable, rejected(String) }
+
+/// The local owner principal registered by the dev Core (`--owner-principal`).
+let ownerPrincipal = "local-owner"
 
 /// gRPC client over the Core's Unix socket (owner credentials are the peer uid). It only reads:
 /// controls (suspend, emergency stop...) are not exposed by this dashboard yet.
@@ -76,6 +106,47 @@ actor CoreConnection {
             counters: counters,
             gauges: gauges
         )
+    }
+
+    func overview() async throws -> OverviewSample {
+        var options = CallOptions.defaults
+        options.timeout = .seconds(3)
+        let r = try await Jarvis_V1_SystemService.Client(wrapping: client).overview(Jarvis_V1_OverviewRequest(), options: options)
+        return OverviewSample(
+            configured: r.inference.configured, provider: r.inference.provider, modelID: r.inference.modelID,
+            connectorEnabled: r.inference.connectorEnabled, requestsTotal: r.inference.requestsTotal,
+            requestsLastMinute: r.inference.requestsLastMinute, inFlight: Int(r.inference.inFlight),
+            connectors: r.connectors.map { .init(host: $0.host, port: Int($0.port), purposes: $0.purposes, enabled: $0.enabled) },
+            pendingApprovals: Int(r.pendingApprovals),
+            databaseBytes: r.databaseSizeKnown ? r.databaseSizeBytes : nil
+        )
+    }
+
+    func createConversation(title: String) async throws -> String {
+        var req = Jarvis_V1_CreateConversationRequest()
+        req.principalID = ownerPrincipal; req.title = title; req.classification = "internal"
+        var options = CallOptions.defaults; options.timeout = .seconds(5)
+        return try await Jarvis_V1_ConversationService.Client(wrapping: client).create(req, options: options).conversationID
+    }
+
+    func ask(conversation: String, clientTurnID: String, text: String) async throws -> (user: ChatTurn, reply: ChatTurn) {
+        var req = Jarvis_V1_AskRequest()
+        req.principalID = ownerPrincipal; req.conversationID = conversation; req.clientTurnID = clientTurnID; req.text = text
+        var options = CallOptions.defaults; options.timeout = .seconds(90)
+        let r = try await Jarvis_V1_ConversationService.Client(wrapping: client).ask(req, options: options)
+        return (Self.turn(r.userTurn), Self.turn(r.assistantTurn))
+    }
+
+    func turns(conversation: String) async throws -> [ChatTurn] {
+        var req = Jarvis_V1_ListTurnsRequest()
+        req.principalID = ownerPrincipal; req.conversationID = conversation; req.limit = 200
+        var options = CallOptions.defaults; options.timeout = .seconds(5)
+        return try await Jarvis_V1_ConversationService.Client(wrapping: client).list(req, options: options).turns.map(Self.turn)
+    }
+
+    private static func turn(_ t: Jarvis_V1_Turn) -> ChatTurn {
+        ChatTurn(id: t.turnID, seq: t.seq, role: t.role, content: t.content, status: t.status, path: t.path,
+                 provider: t.provider, modelID: t.modelID, date: t.createdAt.date)
     }
 
     private static func phase(_ p: Jarvis_V1_RuntimePhase) -> CorePhase {

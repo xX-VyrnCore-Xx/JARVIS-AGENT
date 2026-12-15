@@ -741,6 +741,89 @@ public nonisolated struct Jarvis_V1_ListTurnsResponse: Sendable {
   public init() {}
 }
 
+public nonisolated struct Jarvis_V1_OverviewRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_InferenceStatus: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var configured: Bool = false
+
+  /// e.g. "nim"
+  public var provider: String = String()
+
+  public var modelID: String = String()
+
+  /// the owner acknowledged the retention notice
+  public var connectorEnabled: Bool = false
+
+  public var requestsTotal: UInt64 = 0
+
+  public var requestsLastMinute: UInt64 = 0
+
+  public var inFlight: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_ConnectorInfo: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var host: String = String()
+
+  public var port: UInt32 = 0
+
+  public var purposes: [String] = []
+
+  public var enabled: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_OverviewResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var inference: Jarvis_V1_InferenceStatus {
+    get {_inference ?? Jarvis_V1_InferenceStatus()}
+    set {_inference = newValue}
+  }
+  /// Returns true if `inference` has been explicitly set.
+  public var hasInference: Bool {self._inference != nil}
+  /// Clears the value of `inference`. Subsequent reads from it will return its default value.
+  public mutating func clearInference() {self._inference = nil}
+
+  public var connectors: [Jarvis_V1_ConnectorInfo] = []
+
+  public var pendingApprovals: UInt32 = 0
+
+  public var databaseSizeKnown: Bool = false
+
+  public var databaseSizeBytes: UInt64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _inference: Jarvis_V1_InferenceStatus? = nil
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "jarvis.v1"
@@ -2067,6 +2150,184 @@ nonisolated extension Jarvis_V1_ListTurnsResponse: SwiftProtobuf.Message, SwiftP
   public static func ==(lhs: Jarvis_V1_ListTurnsResponse, rhs: Jarvis_V1_ListTurnsResponse) -> Bool {
     if lhs.turns != rhs.turns {return false}
     if lhs.lastSeq != rhs.lastSeq {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_OverviewRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".OverviewRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_OverviewRequest, rhs: Jarvis_V1_OverviewRequest) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_InferenceStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".InferenceStatus"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}configured\0\u{1}provider\0\u{3}model_id\0\u{3}connector_enabled\0\u{3}requests_total\0\u{3}requests_last_minute\0\u{3}in_flight\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.configured) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.provider) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.modelID) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.connectorEnabled) }()
+      case 5: try { try decoder.decodeSingularUInt64Field(value: &self.requestsTotal) }()
+      case 6: try { try decoder.decodeSingularUInt64Field(value: &self.requestsLastMinute) }()
+      case 7: try { try decoder.decodeSingularUInt32Field(value: &self.inFlight) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.configured != false {
+      try visitor.visitSingularBoolField(value: self.configured, fieldNumber: 1)
+    }
+    if !self.provider.isEmpty {
+      try visitor.visitSingularStringField(value: self.provider, fieldNumber: 2)
+    }
+    if !self.modelID.isEmpty {
+      try visitor.visitSingularStringField(value: self.modelID, fieldNumber: 3)
+    }
+    if self.connectorEnabled != false {
+      try visitor.visitSingularBoolField(value: self.connectorEnabled, fieldNumber: 4)
+    }
+    if self.requestsTotal != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestsTotal, fieldNumber: 5)
+    }
+    if self.requestsLastMinute != 0 {
+      try visitor.visitSingularUInt64Field(value: self.requestsLastMinute, fieldNumber: 6)
+    }
+    if self.inFlight != 0 {
+      try visitor.visitSingularUInt32Field(value: self.inFlight, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_InferenceStatus, rhs: Jarvis_V1_InferenceStatus) -> Bool {
+    if lhs.configured != rhs.configured {return false}
+    if lhs.provider != rhs.provider {return false}
+    if lhs.modelID != rhs.modelID {return false}
+    if lhs.connectorEnabled != rhs.connectorEnabled {return false}
+    if lhs.requestsTotal != rhs.requestsTotal {return false}
+    if lhs.requestsLastMinute != rhs.requestsLastMinute {return false}
+    if lhs.inFlight != rhs.inFlight {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_ConnectorInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ConnectorInfo"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}host\0\u{1}port\0\u{1}purposes\0\u{1}enabled\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.host) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.port) }()
+      case 3: try { try decoder.decodeRepeatedStringField(value: &self.purposes) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.enabled) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.host.isEmpty {
+      try visitor.visitSingularStringField(value: self.host, fieldNumber: 1)
+    }
+    if self.port != 0 {
+      try visitor.visitSingularUInt32Field(value: self.port, fieldNumber: 2)
+    }
+    if !self.purposes.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.purposes, fieldNumber: 3)
+    }
+    if self.enabled != false {
+      try visitor.visitSingularBoolField(value: self.enabled, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_ConnectorInfo, rhs: Jarvis_V1_ConnectorInfo) -> Bool {
+    if lhs.host != rhs.host {return false}
+    if lhs.port != rhs.port {return false}
+    if lhs.purposes != rhs.purposes {return false}
+    if lhs.enabled != rhs.enabled {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_OverviewResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".OverviewResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}inference\0\u{1}connectors\0\u{3}pending_approvals\0\u{3}database_size_known\0\u{3}database_size_bytes\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._inference) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.connectors) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.pendingApprovals) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.databaseSizeKnown) }()
+      case 5: try { try decoder.decodeSingularUInt64Field(value: &self.databaseSizeBytes) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._inference {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    if !self.connectors.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.connectors, fieldNumber: 2)
+    }
+    if self.pendingApprovals != 0 {
+      try visitor.visitSingularUInt32Field(value: self.pendingApprovals, fieldNumber: 3)
+    }
+    if self.databaseSizeKnown != false {
+      try visitor.visitSingularBoolField(value: self.databaseSizeKnown, fieldNumber: 4)
+    }
+    if self.databaseSizeBytes != 0 {
+      try visitor.visitSingularUInt64Field(value: self.databaseSizeBytes, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_OverviewResponse, rhs: Jarvis_V1_OverviewResponse) -> Bool {
+    if lhs._inference != rhs._inference {return false}
+    if lhs.connectors != rhs.connectors {return false}
+    if lhs.pendingApprovals != rhs.pendingApprovals {return false}
+    if lhs.databaseSizeKnown != rhs.databaseSizeKnown {return false}
+    if lhs.databaseSizeBytes != rhs.databaseSizeBytes {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

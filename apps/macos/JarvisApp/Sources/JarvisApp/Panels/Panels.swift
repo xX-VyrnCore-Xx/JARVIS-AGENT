@@ -227,10 +227,19 @@ struct ActiveModelPanel: View {
     var body: some View {
         GlassPanel(title: "Modello Attivo", symbol: "brain") {
             VStack(alignment: .leading, spacing: 6) {
-                KeyValueRow(key: "Provider", value: "non esposto dal Core", tone: .unavailable)
-                KeyValueRow(key: "Richieste AI/min", value: "n/d")
-                Text("Il Core non pubblica ancora provider e modello in uso: nessun valore viene inventato.")
-                    .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
+                if let o = model.overview, o.configured {
+                    KeyValueRow(key: "Provider", value: o.provider.uppercased(), tone: o.connectorEnabled ? .ok : .warning)
+                    KeyValueRow(key: "Modello", value: o.modelID)
+                    KeyValueRow(key: "Richieste AI/min", value: "\(o.requestsLastMinute)")
+                    KeyValueRow(key: "Richieste totali", value: "\(o.requestsTotal)")
+                    if !o.connectorEnabled {
+                        Text("Connettore non abilitato dal proprietario: nessuna richiesta esce dal Mac.")
+                            .font(DS.Typeface.caption).foregroundStyle(DS.Palette.warning).fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    KeyValueRow(key: "Provider", value: model.overview == nil ? "Core non raggiungibile" : "nessun modello configurato", tone: .unavailable)
+                    KeyValueRow(key: "Richieste AI/min", value: "n/d")
+                }
             }
         }
     }
@@ -243,6 +252,9 @@ struct MemoryMonitorPanel: View {
             VStack(alignment: .leading, spacing: 6) {
                 KeyValueRow(key: "Memory Engine", value: "non implementato (M05)", tone: .unavailable)
                 KeyValueRow(key: "Persistenza", value: persistence.1, tone: persistence.0)
+                if let bytes = model.overview?.databaseBytes {
+                    KeyValueRow(key: "Database", value: String(format: "%.1f MB", Double(bytes) / 1e6))
+                }
                 if let used = model.host?.ramUsedBytes, let host = model.host {
                     KeyValueRow(key: "RAM host", value: String(format: "%.1f / %.0f GB", Double(used) / 1e9, Double(host.ramTotalBytes) / 1e9))
                 }
@@ -266,9 +278,19 @@ struct ConnectorsPanel: View {
     var body: some View {
         GlassPanel(title: "Connettori", symbol: "link") {
             VStack(alignment: .leading, spacing: 6) {
-                KeyValueRow(key: "Autorizzati", value: "nessuno visibile", tone: .unavailable)
-                Text("L'elenco dei connettori registrati non è ancora esposto dal Core; qui compariranno solo quelli realmente configurati.")
-                    .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
+                if let o = model.overview {
+                    if o.connectors.isEmpty {
+                        KeyValueRow(key: "Registrati", value: "nessuno", tone: .unavailable)
+                    }
+                    ForEach(o.connectors, id: \.host) { c in
+                        KeyValueRow(key: c.host, value: c.enabled ? "abilitato" : "non abilitato", tone: c.enabled ? .ok : .warning)
+                    }
+                    if o.pendingApprovals > 0 {
+                        KeyValueRow(key: "Approvazioni in attesa", value: "\(o.pendingApprovals)", tone: .warning)
+                    }
+                } else {
+                    KeyValueRow(key: "Registrati", value: "Core non raggiungibile", tone: .unavailable)
+                }
             }
         }
     }

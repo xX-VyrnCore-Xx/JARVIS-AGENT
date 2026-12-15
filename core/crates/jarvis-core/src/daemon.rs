@@ -6,7 +6,8 @@ use jarvis_contracts::v1::{
     Connectivity, RuntimePhase, control_service_server::ControlServiceServer,
     conversation_service_server::ConversationServiceServer, core_service_server::CoreServiceServer,
     event_service_server::EventServiceServer, health_service_server::HealthServiceServer,
-    pairing_service_server::PairingServiceServer, worker_service_server::WorkerServiceServer,
+    pairing_service_server::PairingServiceServer, system_service_server::SystemServiceServer,
+    worker_service_server::WorkerServiceServer,
 };
 use jarvis_domain::{Clock, DomainError, RuntimeStatus};
 use jarvis_store::{Store, StoreError};
@@ -60,12 +61,84 @@ pub struct Daemon {
     peer_uid: RwLock<Option<u32>>,
     /// The inference gateway, when the Core was configured with providers.
     pub(crate) inference: std::sync::OnceLock<Arc<crate::inference::InferenceGateway>>,
+    /// What the inference gateway is bound to, for the overview.
+    pub(crate) inference_info: std::sync::OnceLock<InferenceInfo>,
+    model_in_flight: std::sync::atomic::AtomicU32,
+    model_requests: std::sync::Mutex<std::collections::VecDeque<std::time::Instant>>,
+}
+
+/// Static description of the configured inference binding (no key, no endpoint secrets).
+#[derive(Debug, Clone)]
+pub struct InferenceInfo {
+    /// Provider name.
+    pub provider: String,
+    /// Model id.
+    pub model_id: String,
+    /// Connector host used.
+    pub host: String,
+    /// Connector port used.
+    pub port: u16,
+}
+
+/// Counts a model request while it is running; dropping it ends the in-flight state.
+pub(crate) struct ModelRequestGuard(Arc<Daemon>);
+
+impl Drop for ModelRequestGuard {
+    fn drop(&mut self) {
+        self.0
+            .model_in_flight
+            .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 impl Daemon {
     /// Attaches the inference gateway used by the conversation path (once).
     pub fn set_inference(&self, gw: Arc<crate::inference::InferenceGateway>) -> bool {
         self.inference.set(gw).is_ok()
+    }
+
+    /// The store.
+    #[must_use]
+    pub fn store(&self) -> &Store {
+        &self.store
+    }
+
+    /// Records what the gateway is bound to (once).
+    pub fn set_inference_info(&self, info: InferenceInfo) -> bool {
+        self.inference_info.set(info).is_ok()
+    }
+
+    pub(crate) fn begin_model_request(self: &Arc<Self>) -> ModelRequestGuard {
+        self.model_in_flight
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.inc("inference.requests");
+        let mut q = self
+            .model_requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        q.push_back(std::time::Instant::now());
+        ModelRequestGuard(self.clone())
+    }
+
+    pub(crate) fn model_in_flight(&self) -> u32 {
+        self.model_in_flight
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub(crate) fn model_requests_last_minute(&self) -> u32 {
+        let mut q = self
+            .model_requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let cutoff = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(60));
+        while let (Some(f), Some(c)) = (q.front(), cutoff) {
+            if *f < c {
+                q.pop_front();
+            } else {
+                break;
+            }
+        }
+        u32::try_from(q.len()).unwrap_or(u32::MAX)
     }
 
     /// Creates a daemon in `INITIALIZING`. `peer_uid = None` means "the user running this process".
@@ -85,6 +158,9 @@ impl Daemon {
             status: RwLock::new(RuntimeStatus::default()),
             peer_uid: RwLock::new(peer_uid),
             inference: std::sync::OnceLock::new(),
+            inference_info: std::sync::OnceLock::new(),
+            model_in_flight: std::sync::atomic::AtomicU32::new(0),
+            model_requests: std::sync::Mutex::default(),
         })
     }
 
@@ -429,6 +505,7 @@ impl Daemon {
             .add_service(ControlServiceServer::new(svc.clone()))
             .add_service(EventServiceServer::new(svc.clone()))
             .add_service(ConversationServiceServer::new(svc.clone()))
+            .add_service(SystemServiceServer::new(svc.clone()))
             .add_service(HealthServiceServer::new(svc))
             .serve_with_incoming_shutdown(UnixListenerStream::new(listener), async move {
                 tokio::select! {

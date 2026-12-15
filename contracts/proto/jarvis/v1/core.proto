@@ -272,3 +272,36 @@ message ListTurnsResponse {
   repeated Turn turns = 1;
   uint64 last_seq = 2;
 }
+
+// SystemService: read-only facts for the dashboard (owner only, no policy store needed for the
+// local peer). Absent facts are reported as absent (`configured = false`, empty lists), never as zero.
+service SystemService {
+  rpc Overview(OverviewRequest) returns (OverviewResponse);
+}
+
+message OverviewRequest {}
+
+message InferenceStatus {
+  bool configured = 1;
+  string provider = 2;        // e.g. "nim"
+  string model_id = 3;
+  bool connector_enabled = 4; // the owner acknowledged the retention notice
+  uint64 requests_total = 5;
+  uint64 requests_last_minute = 6;
+  uint32 in_flight = 7;
+}
+
+message ConnectorInfo {
+  string host = 1;
+  uint32 port = 2;
+  repeated string purposes = 3;
+  bool enabled = 4;
+}
+
+message OverviewResponse {
+  InferenceStatus inference = 1;
+  repeated ConnectorInfo connectors = 2;
+  uint32 pending_approvals = 3;
+  bool database_size_known = 4;
+  uint64 database_size_bytes = 5;
+}

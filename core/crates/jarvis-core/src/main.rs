@@ -22,9 +22,21 @@ struct Args {
     pg_db: String,
     lease_ttl_secs: i64,
     key_file: PathBuf,
+    owner_principal: Option<String>,
+    nim: Option<Nim>,
     remote: Option<(std::net::SocketAddr, PathBuf)>,
     worker_socket: Option<PathBuf>,
 }
+
+/// Optional NVIDIA NIM binding. The key is read from a file (never from argv).
+struct Nim {
+    key_file: PathBuf,
+    model: String,
+    accept_notice: bool,
+}
+
+const NIM_NOTICE: &str =
+    "NVIDIA NIM may retain prompts per its terms; copies already sent cannot be recalled.";
 
 fn parse() -> Result<Args, String> {
     let (mut socket, mut pg_dir, mut pg_user, mut pg_db) =
@@ -33,6 +45,8 @@ fn parse() -> Result<Args, String> {
     let mut key_file = None;
     let mut worker_socket = None;
     let (mut remote_addr, mut identity_dir) = (None, None);
+    let (mut owner_principal, mut nim_key, mut nim_model, mut nim_accept) =
+        (None, None, None, false);
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -50,6 +64,10 @@ fn parse() -> Result<Args, String> {
                         .map_err(|_| "--remote-listen must be ip:port")?,
                 );
             }
+            "--owner-principal" => owner_principal = Some(val()?),
+            "--nim-key-file" => nim_key = Some(PathBuf::from(val()?)),
+            "--nim-model" => nim_model = Some(val()?),
+            "--nim-accept-notice" => nim_accept = true,
             "--identity-dir" => identity_dir = Some(PathBuf::from(val()?)),
             "--lease-ttl-secs" => {
                 lease_ttl_secs = val()?
@@ -75,7 +93,109 @@ fn parse() -> Result<Args, String> {
             (Some(_), None) => return Err("--remote-listen requires --identity-dir".into()),
         },
         key_file: key_file.ok_or("--key-file is required (encryption at rest is mandatory)")?,
+        owner_principal,
+        nim: match (nim_key, nim_model) {
+            (Some(key_file), Some(model)) => Some(Nim {
+                key_file,
+                model,
+                accept_notice: nim_accept,
+            }),
+            (None, None) => None,
+            _ => return Err("--nim-key-file and --nim-model go together".into()),
+        },
     })
+}
+
+async fn configure_nim(
+    daemon: &Arc<Daemon>,
+    nim: &Nim,
+    owner: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use jarvis_core::egress::{Gateway, LoopbackTcp};
+    use jarvis_core::http::Endpoint;
+    use jarvis_core::inference::{Binding, InferenceGateway};
+    use jarvis_domain::DataClass;
+    use jarvis_domain::inference::{ModelProfile, Provider, Registry};
+
+    let meta = std::fs::metadata(&nim.key_file)?;
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if meta.permissions().mode() & 0o077 != 0 {
+            return Err(
+                "the NIM key file must not be readable by group or others (chmod 600)".into(),
+            );
+        }
+    }
+    let key = std::fs::read_to_string(&nim.key_file)?.trim().to_owned();
+    let (host, port) = ("integrate.api.nvidia.com", 443u16);
+    let store = daemon.store();
+    let now = time::OffsetDateTime::now_utc();
+    let connector = match store.find_connector(host, port).await? {
+        Some(c) => c.connector_id,
+        None => {
+            store
+                .register_connector(
+                    host,
+                    port,
+                    &["inference"],
+                    DataClass::Internal,
+                    NIM_NOTICE,
+                    now,
+                )
+                .await?
+        }
+    };
+    if nim.accept_notice {
+        let owner = owner.ok_or("--nim-accept-notice needs --owner-principal")?;
+        store
+            .enable_connector(
+                connector,
+                jarvis_store::notice_digest(NIM_NOTICE),
+                owner,
+                now,
+            )
+            .await?;
+        tracing::info!("NIM connector enabled: owner acknowledged the retention notice");
+    } else {
+        tracing::warn!(
+            "NIM connector registered but NOT enabled: pass --nim-accept-notice to acknowledge the retention notice"
+        );
+    }
+    let registry = Registry {
+        version: 1,
+        models: vec![ModelProfile {
+            provider: Provider::Nim,
+            model_id: nim.model.clone(),
+            context_tokens: 128_000,
+            supports_schema: false,
+            max_class: DataClass::Internal,
+            quality: 70,
+            latency_ms: 0,
+            verified_free: true, // owner-asserted through the explicit flag
+            available: true,
+        }],
+    };
+    let bindings = vec![Binding {
+        model_id: nim.model.clone(),
+        endpoint: Endpoint {
+            host: host.into(),
+            port,
+            path: "/v1/chat/completions".into(),
+            tls: true,
+            api_key: Some(key),
+        },
+    }];
+    let identity = store.identity().await?.map(|(doc, _)| doc);
+    let egress = Arc::new(Gateway::new(daemon.clone(), Arc::new(LoopbackTcp)));
+    let gw = InferenceGateway::new(daemon.clone(), egress, registry, bindings, identity);
+    daemon.set_inference(Arc::new(gw));
+    daemon.set_inference_info(jarvis_core::InferenceInfo {
+        provider: "nim".into(),
+        model_id: nim.model.clone(),
+        host: host.into(),
+        port,
+    });
+    Ok(())
 }
 
 fn init_keys(path: &std::path::Path) -> std::process::ExitCode {
@@ -254,6 +374,24 @@ async fn main() -> std::process::ExitCode {
                 }
                 Err(e) => return Err(e.into()),
             }
+        }
+        if let Some(owner) = &args.owner_principal {
+            daemon
+                .store()
+                .ensure_owner(
+                    owner,
+                    &[
+                        "conversation.create",
+                        "conversation.ask",
+                        "conversation.read",
+                    ],
+                    time::OffsetDateTime::now_utc(),
+                )
+                .await?;
+            tracing::info!(principal = %owner, "owner principal ready (conversation actions only)");
+        }
+        if let Some(nim) = &args.nim {
+            configure_nim(&daemon, nim, args.owner_principal.as_deref()).await?;
         }
         let mut term = signal(SignalKind::terminate())?;
         let stop = async move {

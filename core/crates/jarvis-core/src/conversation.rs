@@ -181,6 +181,7 @@ impl Daemon {
                     agent_id: Some(principal.to_owned()),
                     priority: Priority::Interactive,
                 };
+                let _in_flight = self.begin_model_request();
                 match gw.infer(&req).await {
                     Ok(a) => match a.outcome {
                         Outcome::Complete { text } => Ok((
