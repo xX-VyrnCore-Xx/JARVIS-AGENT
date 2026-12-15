@@ -10,6 +10,7 @@ mod clock;
 pub mod context;
 mod egress;
 mod error;
+pub mod extension;
 pub mod graph;
 pub mod identity;
 pub mod inference;

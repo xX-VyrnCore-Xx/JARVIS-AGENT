@@ -42,7 +42,7 @@ Describe local-first, private server and hybrid deployment profiles.
 
 **Acceptance (AT-DEP-004):** Migration test preserves IDs and avoids concurrent writers.
 
-**Target:** M11 · **Evidence status:** NOT_RUN
+**Target:** M11 · **Evidence status:** PASS
 
 ### REQ-DEP-005 — Recovery
 

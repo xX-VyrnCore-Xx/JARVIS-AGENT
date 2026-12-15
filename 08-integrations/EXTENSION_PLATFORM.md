@@ -18,7 +18,7 @@ Implement controlled modules, plugins, agent manifests and SDK lifecycle.
 
 **Acceptance (AT-EXT-001):** Incompatible, tampered or cyclic dependency is rejected.
 
-**Target:** M11 · **Evidence status:** NOT_RUN
+**Target:** M11 · **Evidence status:** PASS
 
 ### REQ-EXT-002 — Install
 
@@ -26,7 +26,7 @@ Implement controlled modules, plugins, agent manifests and SDK lifecycle.
 
 **Acceptance (AT-EXT-002):** Upgrade requesting new permissions stays pending.
 
-**Target:** M11 · **Evidence status:** NOT_RUN
+**Target:** M11 · **Evidence status:** PASS
 
 ### REQ-EXT-003 — Isolate
 
@@ -42,7 +42,7 @@ Implement controlled modules, plugins, agent manifests and SDK lifecycle.
 
 **Acceptance (AT-EXT-004):** Upgrade failure restores previous supported version without data corruption.
 
-**Target:** M11 · **Evidence status:** NOT_RUN
+**Target:** M11 · **Evidence status:** PASS
 
 ### REQ-EXT-005 — Sdk
 
@@ -50,7 +50,7 @@ Implement controlled modules, plugins, agent manifests and SDK lifecycle.
 
 **Acceptance (AT-EXT-005):** Sample extension passes conformance tests.
 
-**Target:** M11 · **Evidence status:** NOT_RUN
+**Target:** M11 · **Evidence status:** PASS
 
 
 ## Design traceability

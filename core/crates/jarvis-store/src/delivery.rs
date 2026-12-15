@@ -60,12 +60,20 @@ impl Store {
         let tx = c.transaction().await?;
         let r = tx
             .query_one(
-                "select holder, expires_at, epoch from core.core_lease where singleton for update",
+                "select holder, expires_at, epoch, sealed from core.core_lease where singleton for update",
                 &[],
             )
             .await?;
         let (cur, exp, epoch): (Option<Uuid>, Option<OffsetDateTime>, i64) =
             (r.get(0), r.get(1), r.get(2));
+        if r.get::<_, bool>(3) {
+            return Err(StoreError::Rejected(DomainError {
+                class: ErrorClass::PermissionDenied,
+                code: "core.sealed",
+                message: "this installation was migrated away and is sealed",
+                retryable: false,
+            }));
+        }
         let free = cur.is_none() || exp.is_none_or(|e| e <= now);
         if cur != Some(holder) && !free {
             return Err(StoreError::Rejected(lease_held()));
@@ -207,5 +215,77 @@ impl Store {
             )
             .await?;
         Ok(n == 1)
+    }
+}
+
+impl Store {
+    /// Migration step 1 (REQ-DEP-004): the owner seals the source. The lease is released, a running
+    /// Core cannot renew it and no Core can acquire it, so there is exactly one writer left to be.
+    pub async fn seal_for_migration(
+        &self,
+        by: &str,
+        now: OffsetDateTime,
+    ) -> Result<(), StoreError> {
+        let mut c = self.pool().get().await?;
+        let tx = c.transaction().await?;
+        let owner = tx
+            .query_opt("select 1 from security.principal where principal_id = $1 and kind = 'owner_device' and revoked_at is null", &[&by])
+            .await?
+            .is_some();
+        if !owner {
+            return Err(StoreError::Rejected(DomainError {
+                class: ErrorClass::PermissionDenied,
+                code: "owner.only",
+                message: "only the owner can migrate the installation",
+                retryable: false,
+            }));
+        }
+        tx.execute("update core.core_lease set sealed = true, holder = null, expires_at = null where singleton", &[]).await?;
+        crate::audit::append(
+            &tx,
+            &crate::audit::AuditEvent {
+                actor: by,
+                action: "core.sealed",
+                subject: "-",
+                outcome: "ok",
+            },
+            now,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Migration step 3: on the restored copy the owner activates the one authoritative Core. The
+    /// copy arrives sealed (it was taken from a sealed source), so it cannot run until this call.
+    pub async fn activate_migrated(&self, by: &str, now: OffsetDateTime) -> Result<(), StoreError> {
+        let mut c = self.pool().get().await?;
+        let tx = c.transaction().await?;
+        let owner = tx
+            .query_opt("select 1 from security.principal where principal_id = $1 and kind = 'owner_device' and revoked_at is null", &[&by])
+            .await?
+            .is_some();
+        if !owner {
+            return Err(StoreError::Rejected(DomainError {
+                class: ErrorClass::PermissionDenied,
+                code: "owner.only",
+                message: "only the owner can activate a migrated installation",
+                retryable: false,
+            }));
+        }
+        tx.execute("update core.core_lease set sealed = false, holder = null, expires_at = null where singleton", &[]).await?;
+        crate::audit::append(
+            &tx,
+            &crate::audit::AuditEvent {
+                actor: by,
+                action: "core.migrated_in",
+                subject: "-",
+                outcome: "ok",
+            },
+            now,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
     }
 }

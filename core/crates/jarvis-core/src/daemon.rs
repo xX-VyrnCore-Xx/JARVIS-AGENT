@@ -511,6 +511,18 @@ impl Daemon {
                 {
                     warn!(error = %e, "lease reconciliation failed");
                 }
+                // Autonomy runs inside the Core, never in a client: due triggers fire, expired goals
+                // pause, overlong autonomous runs stop. Every step is gated by the owner's policy.
+                let now = renewer.clock.now();
+                if let Err(e) = renewer.store.poll_triggers(now).await {
+                    warn!(error = %e, "trigger poll failed");
+                }
+                if let Err(e) = renewer.store.expire_goals(now).await {
+                    warn!(error = %e, "goal expiry failed");
+                }
+                if let Err(e) = renewer.store.reap_overlong_runs(now).await {
+                    warn!(error = %e, "overlong run reaping failed");
+                }
             }
         });
         let this = self.clone();

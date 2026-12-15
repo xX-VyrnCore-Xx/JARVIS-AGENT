@@ -393,3 +393,77 @@ async fn a_migration_restores_goals_and_memory_without_repeating_executed_work()
     assert!(matches!(next[0].1, FireOutcome::Started(_)));
     assert_eq!(r.goal_row(goal).await.unwrap().unwrap().runs_started, 2);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_migration_seals_the_source_keeps_ids_and_leaves_exactly_one_authoritative_core() {
+    use jarvis_store::Store as S;
+    let e = boot().await;
+    let ring = Keyring::generate(1).unwrap();
+    let c = cipher(&ring);
+    let src = S::connect(&e.cl.config(), 4)
+        .unwrap()
+        .with_cipher(c.clone());
+    let t = now();
+    src.register_principal("dev1", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    src.register_principal("agent1", PrincipalKind::Agent, t)
+        .await
+        .unwrap();
+    let run = src.create_run("dev1", t).await.unwrap();
+    let core_a = uuid::Uuid::new_v4();
+    src.acquire_core_lease(core_a, time::Duration::seconds(30), t)
+        .await
+        .unwrap();
+
+    // Quiesce: only the owner seals, the running Core loses its lease, nobody can take it again.
+    let denied = src.seal_for_migration("agent1", t).await.unwrap_err();
+    assert!(matches!(&denied, jarvis_store::StoreError::Rejected(d) if d.code == "owner.only"));
+    src.seal_for_migration("dev1", t).await.unwrap();
+    assert!(
+        src.renew_core_lease(core_a, time::Duration::seconds(30), t)
+            .await
+            .is_err()
+    );
+    let again = src
+        .acquire_core_lease(uuid::Uuid::new_v4(), time::Duration::seconds(30), t)
+        .await
+        .unwrap_err();
+    assert!(matches!(&again, jarvis_store::StoreError::Rejected(d) if d.code == "core.sealed"));
+
+    // Snapshot, verify, restore on the destination.
+    let out = path(&e, "move.jvbk");
+    create_backup(&e.tools, "postgres", &c, &src, &out)
+        .await
+        .unwrap();
+    restore_backup(&e.tools, &c, &out, "dest", &[], now())
+        .await
+        .unwrap();
+    let mut cfg = e.cl.config();
+    cfg.dbname("dest");
+    let dst = S::connect(&cfg, 4).unwrap().with_cipher(c);
+    assert_eq!(
+        dst.run_state(run).await.unwrap().as_deref(),
+        Some("ACTIVE"),
+        "the same ids survive the move"
+    );
+    // The copy is sealed too until the owner activates it: still no second writer.
+    let sealed = dst
+        .acquire_core_lease(uuid::Uuid::new_v4(), time::Duration::seconds(30), now())
+        .await
+        .unwrap_err();
+    assert!(matches!(&sealed, jarvis_store::StoreError::Rejected(d) if d.code == "core.sealed"));
+    assert!(dst.activate_migrated("agent1", now()).await.is_err());
+    dst.activate_migrated("dev1", now()).await.unwrap();
+    let core_b = uuid::Uuid::new_v4();
+    dst.acquire_core_lease(core_b, time::Duration::seconds(30), now())
+        .await
+        .unwrap();
+    // The source stays sealed for good: the old installation cannot come back as a second writer.
+    let late = src
+        .acquire_core_lease(uuid::Uuid::new_v4(), time::Duration::seconds(30), now())
+        .await
+        .unwrap_err();
+    assert!(matches!(&late, jarvis_store::StoreError::Rejected(d) if d.code == "core.sealed"));
+    assert!(dst.verify_audit(None).await.is_ok());
+}

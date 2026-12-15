@@ -209,6 +209,9 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 ## Review pass 3
 - REQ-DAT-002 and REQ-ARC-003 promoted (integrity constraints test; migration drill with goals, trigger dedup and memory).
 
+## M11 slice 39 — extensions, migration, scheduler
+- Extension registry with staged, owner-granted, quarantinable and rollback-able versions; migration seal; scheduler inside the Core tick. Open: EXT-003 (no out-of-process runner), DEP-001 (no completed scheduled task), DEP-003, DEP-005 (targets not approved, no representative dataset).
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.
