@@ -98,6 +98,13 @@ Not done: bootstrap key in Keychain/DPAPI (the 0600 key file sits next to the da
 * Approvals bind action, target, parameter digest, principal, policy revision, expiry and a secret nonce (hash stored); one generic rejection code; consumed atomically in the transaction that re-evaluates policy. A pool-exhaustion deadlock found by the concurrency test was fixed by evaluating policy on the same connection.
 * REQ-IAM-003 and REQ-IAM-004 PASS (17 of 54 M01 requirements PASS).
 
+## M01 slice 14 — observability, alerts and incidents (on `main`)
+
+* Migration 0011. Every run has a `trace_id`; the store records ordered `execution.trace_event`s from `core` and `worker:<id>` (run created, task claimed, effect intent/confirmed, attempt result, lease expired, run cancelled). The trace id reaches workers in `ClaimTaskResponse`. `export_trace` writes JSON lines; telemetry never contains parameters, payloads or raw keys.
+* `ControlService.Metrics` adds real gauges (`queue.*`, `alerts.open`, `incidents.open`); a missing sample is `known=false`, never zero; if storage is down all gauges are unknown.
+* `raise_alert` deduplicates by key under an advisory lock, with cooldown/renotify; a critical alert opens an incident in a queue with a timeline, deterministically and without any model. `Daemon::contain_incident` suspends dispatch, isolates egress and revokes named principals; `close_incident` needs root cause, residual risk, remediation evidence and an active owner-device sign-off.
+* REQ-OBS-001..004, REQ-INC-001/002/004 PASS (24 of 54 M01 requirements PASS). REQ-INC-003 stays NOT_RUN (no artifact verification drill).
+
 ## M01 slice 10 — tasks, runs, kill and reconciliation (on `main`)
 
 * Migration 0008 (`execution.run/task/attempt/effect`) and `jarvis-store::runs`: tasks are claimed with an expiring lease and a global fencing token; every worker mutation re-checks token, lease expiry and run state, so a stale or cancelled worker is refused (`lease.stale`, `run.cancelled`). Claims skip runs of revoked principals.

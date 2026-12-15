@@ -32,6 +32,8 @@ pub struct Claim {
     pub kind: String,
     /// Opaque parameters supplied when the task was added.
     pub params: String,
+    /// Trace id of the run (propagate it in every worker log line and span).
+    pub trace_id: String,
     /// Lease expiry.
     pub lease_until: OffsetDateTime,
 }
@@ -117,6 +119,54 @@ fn stale() -> StoreError {
     )
 }
 
+/// Short stable digest used instead of caller-chosen identifiers in telemetry (never raw keys).
+fn short(s: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(s.as_bytes())
+        .iter()
+        .take(6)
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Appends a trace event for the run that owns `task_id`.
+async fn emit_task(
+    tx: &Transaction<'_>,
+    task_id: Uuid,
+    component: &str,
+    name: &str,
+    subject: &str,
+    now: OffsetDateTime,
+) -> Result<(), StoreError> {
+    tx.execute(
+        "insert into execution.trace_event (trace_id, at, component, name, subject)
+         select r.trace_id, $2, $3, $4, $5 from execution.task t join execution.run r using (run_id)
+         where t.task_id = $1",
+        &[&task_id, &now, &component, &name, &subject],
+    )
+    .await?;
+    Ok(())
+}
+
+/// Appends a trace event attributed to the worker that holds `attempt_id`.
+async fn emit_attempt(
+    tx: &Transaction<'_>,
+    attempt_id: Uuid,
+    name: &str,
+    subject: &str,
+    now: OffsetDateTime,
+) -> Result<(), StoreError> {
+    tx.execute(
+        "insert into execution.trace_event (trace_id, at, component, name, subject)
+         select r.trace_id, $2, 'worker:' || a.worker_id, $3, $4
+         from execution.attempt a join execution.task t using (task_id) join execution.run r using (run_id)
+         where a.attempt_id = $1",
+        &[&attempt_id, &now, &name, &subject],
+    )
+    .await?;
+    Ok(())
+}
+
 struct Held {
     task_id: Uuid,
 }
@@ -176,13 +226,23 @@ impl Store {
         now: OffsetDateTime,
     ) -> Result<Uuid, StoreError> {
         let id = Uuid::new_v4();
-        let c = self.pool().get().await?;
-        c.execute(
-            "insert into execution.run (run_id, principal_id, state, created_at, updated_at)
-             values ($1, $2, 'ACTIVE', $3, $3)",
-            &[&id, &principal_id, &now],
+        let mut c = self.pool().get().await?;
+        let tx = c.transaction().await?;
+        let trace: String = tx
+            .query_one(
+                "insert into execution.run (run_id, principal_id, state, created_at, updated_at)
+                 values ($1, $2, 'ACTIVE', $3, $3) returning trace_id",
+                &[&id, &principal_id, &now],
+            )
+            .await?
+            .get(0);
+        tx.execute(
+            "insert into execution.trace_event (trace_id, at, component, name, subject)
+             values ($1, $2, 'core', 'run.created', $3)",
+            &[&trace, &now, &id.to_string()],
         )
         .await?;
+        tx.commit().await?;
         Ok(id)
     }
 
@@ -239,7 +299,7 @@ impl Store {
         let tx = c.transaction().await?;
         let row = tx
             .query_opt(
-                "select t.task_id, t.kind, t.attempts, t.params from execution.task t
+                "select t.task_id, t.kind, t.attempts, t.params, r.trace_id from execution.task t
                  join execution.run r on r.run_id = t.run_id
                  join security.principal p on p.principal_id = r.principal_id
                  where t.state in ('READY', 'RETRY_WAIT') and r.state = 'ACTIVE' and p.revoked_at is null
@@ -252,8 +312,8 @@ impl Store {
             tx.rollback().await?;
             return Ok(None);
         };
-        let (task_id, kind, attempts, params): (Uuid, String, i32, String) =
-            (row.get(0), row.get(1), row.get(2), row.get(3));
+        let (task_id, kind, attempts, params, trace_id): (Uuid, String, i32, String, String) =
+            (row.get(0), row.get(1), row.get(2), row.get(3), row.get(4));
         let attempt_id = Uuid::new_v4();
         let token: i64 = tx
             .query_one("select nextval('execution.fence_seq')", &[])
@@ -272,6 +332,15 @@ impl Store {
             &[&task_id, &now],
         )
         .await?;
+        emit_task(
+            &tx,
+            task_id,
+            &format!("worker:{worker_id}"),
+            "task.claimed",
+            &attempt_id.to_string(),
+            now,
+        )
+        .await?;
         tx.commit().await?;
         Ok(Some(Claim {
             task_id,
@@ -279,6 +348,7 @@ impl Store {
             fencing_token: token,
             kind,
             params,
+            trace_id,
             lease_until: until,
         }))
     }
@@ -353,6 +423,14 @@ impl Store {
         };
         if gate == EffectGate::Proceed {
             set_task(&tx, held.task_id, "RUNNING", now).await?;
+            emit_attempt(
+                &tx,
+                attempt_id,
+                "effect.intent",
+                &short(idempotency_key),
+                now,
+            )
+            .await?;
         }
         tx.commit().await?;
         Ok(gate)
@@ -383,6 +461,14 @@ impl Store {
                 "no such in-flight effect",
             ));
         }
+        emit_attempt(
+            &tx,
+            attempt_id,
+            "effect.confirmed",
+            &short(idempotency_key),
+            now,
+        )
+        .await?;
         tx.commit().await?;
         Ok(())
     }
@@ -448,6 +534,14 @@ impl Store {
         )
         .await?;
         set_task(&tx, held.task_id, &task, now).await?;
+        emit_attempt(
+            &tx,
+            attempt_id,
+            &format!("attempt.{}", task.to_lowercase()),
+            "",
+            now,
+        )
+        .await?;
         if task == "SUCCEEDED" {
             tx.execute(
                 "update execution.run r set state = 'SUCCEEDED', revision = revision + 1, updated_at = $2
@@ -524,6 +618,12 @@ impl Store {
                 &[&run_id, &now],
             )
             .await?;
+        tx.execute(
+            "insert into execution.trace_event (trace_id, at, component, name, subject)
+             select trace_id, $2, 'core', 'run.cancelled', run_id::text from execution.run where run_id = $1",
+            &[&run_id, &now],
+        )
+        .await?;
         append(
             &tx,
             &AuditEvent {
@@ -568,6 +668,15 @@ impl Store {
             )
             .await?;
             rep.expired_attempts += 1;
+            emit_task(
+                &tx,
+                task_id,
+                "core",
+                "lease.expired",
+                &attempt_id.to_string(),
+                now,
+            )
+            .await?;
             rep.unknown_effects += tx
                 .execute(
                     "update execution.effect set state = 'UNKNOWN' where attempt_id = $1 and state = 'INTENT'",

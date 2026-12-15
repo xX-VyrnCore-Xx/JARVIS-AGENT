@@ -18,7 +18,7 @@ Provide privacy-preserving logs, metrics, tracing and diagnostics.
 
 **Acceptance (AT-OBS-001):** A run can be traced across Core and worker.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-OBS-002 — Metric
 
@@ -26,7 +26,7 @@ Provide privacy-preserving logs, metrics, tracing and diagnostics.
 
 **Acceptance (AT-OBS-002):** Dashboard reads actual metrics; absent sample displays unknown.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-OBS-003 — Redact
 
@@ -34,7 +34,7 @@ Provide privacy-preserving logs, metrics, tracing and diagnostics.
 
 **Acceptance (AT-OBS-003):** Secret canary never appears in logs or exported trace.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-OBS-004 — Alert
 
@@ -42,7 +42,7 @@ Provide privacy-preserving logs, metrics, tracing and diagnostics.
 
 **Acceptance (AT-OBS-004):** Repeated failure triggers one deduplicated alert.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 
 ## Design traceability

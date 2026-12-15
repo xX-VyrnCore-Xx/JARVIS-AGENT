@@ -18,7 +18,7 @@ Contain incidents and recover safely without dependence on AI.
 
 **Acceptance (AT-INC-001):** Simulated critical alert enters incident queue without inference.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-INC-002 — Contain
 
@@ -26,7 +26,7 @@ Contain incidents and recover safely without dependence on AI.
 
 **Acceptance (AT-INC-002):** Containment prevents new effects and preserves evidence.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 ### REQ-INC-003 — Recover
 
@@ -42,7 +42,7 @@ Contain incidents and recover safely without dependence on AI.
 
 **Acceptance (AT-INC-004):** Closure requires remediation evidence and owner sign-off.
 
-**Target:** M01 · **Evidence status:** NOT_RUN
+**Target:** M01 · **Evidence status:** PASS
 
 
 Incident states: DETECTED → TRIAGED → CONTAINED → ERADICATED → RECOVERING → CLOSED; reopening permitted on new evidence.

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use jarvis_contracts::v1::{
     CommandEnvelope, CommandResult, Connectivity, ControlAction, ControlRequest, ControlResponse,
-    DependencyHealth, DependencyState, Error, ErrorClass, LiveRequest, LiveResponse,
+    DependencyHealth, DependencyState, Error, ErrorClass, Gauge, LiveRequest, LiveResponse,
     MetricsRequest, MetricsResponse, PairRequest, PairResponse, ReadyRequest, ReadyResponse,
     RevokeDeviceRequest, RevokeDeviceResponse, RuntimePhase, SnapshotRequest, SnapshotResponse,
     SubscribeRequest, command_result::Outcome, control_service_server::ControlService,
@@ -463,7 +463,35 @@ impl ControlService for Svc {
             .into_iter()
             .map(|(k, v)| (k.to_owned(), v))
             .collect();
-        Ok(Response::new(MetricsResponse { counters }))
+        let m = match self.0.store.queue_metrics(self.0.clock.now()).await {
+            Ok(m) => m,
+            Err(e) => {
+                warn!(error = %e, "metrics storage read failed; gauges unknown");
+                jarvis_store::QueueMetrics::unknown()
+            }
+        };
+        let g = |v: Option<f64>| Gauge {
+            known: v.is_some(),
+            value: v.unwrap_or(0.0),
+        };
+        #[allow(clippy::cast_precision_loss)]
+        let i = |v: Option<i64>| g(v.map(|x| x as f64));
+        let gauges = [
+            ("queue.ready", i(m.ready)),
+            ("queue.in_flight", i(m.in_flight)),
+            ("queue.failed", i(m.failed)),
+            ("queue.unknown_effect", i(m.unknown_effect)),
+            (
+                "queue.oldest_ready_age_seconds",
+                g(m.oldest_ready_age_seconds),
+            ),
+            ("alerts.open", i(m.open_alerts)),
+            ("incidents.open", i(m.open_incidents)),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v))
+        .collect();
+        Ok(Response::new(MetricsResponse { counters, gauges }))
     }
 }
 

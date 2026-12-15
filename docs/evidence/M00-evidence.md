@@ -93,3 +93,14 @@ Raw output of the local gate: `m00-just-ci.log` (exit status 0 on the last line)
 |---|---|---|---|---|
 | AT-IAM-003 | REQ-IAM-003 | `cargo test -p jarvis-store --test grants` (cross-scope, holder, expiry, deny override, revoked principal, origin, intersection-only delegation, cascade revocation) | PASS | ABAC context is limited to origin (local/remote); not yet wired into the gRPC Execute path (no capability-bearing commands exist before M04) |
 | AT-IAM-004 | REQ-IAM-004 | same (parameter/target/action/principal substitution, wrong nonce, replay, expiry, policy-revision change, revoked principal, 8-way concurrent consume = 1 winner) | PASS | approvals are created through the store API; no owner UI or RPC to review the exact payload yet (EXE-security M04) |
+
+## M01 slice 14 — observability, alerts, incidents (real PostgreSQL 17.12, real worker processes, macOS arm64 only)
+| test_id | requirement | command | status | limitations |
+|---|---|---|---|---|
+| AT-OBS-001 | REQ-OBS-001 | `cargo test -p jarvis-worker a_run_is_traceable_across_core_and_worker...` (trace id minted at run creation, propagated to the worker through `ClaimTaskResponse.trace_id`, events ordered across `core` and `worker:<id>`) | PASS | exported as JSON lines with `time_unix_nano`, not yet OTLP over the wire; no spans with parent/child timing |
+| AT-OBS-002 | REQ-OBS-002 | `cargo test -p jarvis-store --test alerts gauges_report...`, `jarvis-worker metrics_expose_real_gauges...` (Metrics RPC gauges `known=false` when no sample) | PASS | gauges cover queue depth/age, failures, unknown effects, alerts, incidents; NIM attempts, token usage, retrieval latency and frame timing arrive with their milestones |
+| AT-OBS-003 | REQ-OBS-003 | canary in task parameters absent from the exported trace; earlier `restart canary_payload_never_reaches_logs...` for logs/storage | PASS | idempotency keys appear only as a 12-hex SHA-256 prefix |
+| AT-OBS-004 | REQ-OBS-004 | `cargo test -p jarvis-store --test alerts repeated_failures_trigger_one_alert...`, `concurrent_identical_alerts_collapse_to_one` | PASS | no notification channel yet; callers act on `AlertKind::New/Renotify` |
+| AT-INC-001 | REQ-INC-001 | `alerts a_critical_alert_opens_an_incident_deterministically...` | PASS | severity is supplied by the detector; no automatic detectors beyond callers yet; no model is involved anywhere in this path |
+| AT-INC-002 | REQ-INC-002 | `jarvis-worker metrics_expose_real_gauges_and_containment...` (suspend + isolate + revoke; BeginEffect and claims refused; audit chain verifies) | PASS | connector isolation/worker quarantine are expressed as principal revocation; no connectors exist yet |
+| AT-INC-004 | REQ-INC-004 | `alerts ...closure_needs_evidence_and_signoff` | PASS | sign-off is an owner-device principal, not a hardware-backed approval |

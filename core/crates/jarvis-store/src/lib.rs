@@ -4,20 +4,24 @@
 //! checks, an ordered per-aggregate event log and a transactional outbox. Authorization,
 //! encryption at rest, DB roles and outbox delivery are NOT implemented here yet.
 
+mod alerts;
 mod audit;
 mod delivery;
 mod execute;
 mod grants;
 mod migrate;
+mod observe;
 mod runs;
 mod security;
 mod snapshot;
 mod stream;
 
+pub use alerts::{AlertKind, AlertOutcome, Closure, Incident, Severity};
 pub use audit::{Anchor, AuditEvent, AuditReport};
 pub use delivery::{OutboxItem, RecoveryReport};
 pub use execute::{CommandOutcome, Executed};
 pub use grants::{ApprovalToken, CapDecision, Origin, OriginRule, action_digest};
+pub use observe::{QueueMetrics, TraceEvent};
 pub use runs::{
     AttemptOutcome, CancelReport, Claim, EffectGate, Observation, ReconcileReport, TaskInfo,
 };

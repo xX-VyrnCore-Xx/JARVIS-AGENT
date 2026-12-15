@@ -8,9 +8,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use jarvis_contracts::v1::{
-    ClaimTaskRequest, ControlRequest, ReadyRequest, control_service_client::ControlServiceClient,
-    core_service_client::CoreServiceClient, health_service_client::HealthServiceClient,
-    worker_service_client::WorkerServiceClient,
+    ClaimTaskRequest, ControlRequest, EffectRequest, MetricsRequest, ReadyRequest,
+    control_service_client::ControlServiceClient, core_service_client::CoreServiceClient,
+    health_service_client::HealthServiceClient, worker_service_client::WorkerServiceClient,
 };
 use jarvis_core::Daemon;
 use jarvis_domain::{Clock, Effect};
@@ -323,4 +323,133 @@ async fn a_worker_can_reach_only_the_worker_service_and_only_with_a_grant() {
         .await
         .unwrap_err();
     assert_eq!(r.code(), tonic::Code::InvalidArgument);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_is_traceable_across_core_and_worker_and_the_export_leaks_nothing() {
+    let e = boot().await;
+    let canary = "CANARY-SECRET-7f3a9c";
+    let run = e
+        .store
+        .create_run("worker-1", OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    // The canary rides in the task parameters (file path and line); it must never reach telemetry.
+    let params = format!("{}\n{canary}\n0\n0", e.out.display());
+    let task = e
+        .store
+        .add_task_with_params(run, "fs.append_line", &params, 3, OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    let mut w = spawn_worker(&e, "w-trace", 600);
+    wait_state(&e, task, "SUCCEEDED", 15).await;
+    w.wait().unwrap();
+    let trace_id = e.store.run_trace_id(run).await.unwrap().unwrap();
+    let t = e.store.trace(&trace_id).await.unwrap();
+    let names: Vec<(&str, &str)> = t
+        .iter()
+        .map(|x| (x.component.as_str(), x.name.as_str()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("core", "run.created"),
+            ("worker:w-trace", "task.claimed"),
+            ("worker:w-trace", "effect.intent"),
+            ("worker:w-trace", "effect.confirmed"),
+            ("worker:w-trace", "attempt.succeeded"),
+        ]
+    );
+    assert!(t.windows(2).all(|p| p[0].seq < p[1].seq));
+    let export = e.store.export_trace(&trace_id).await.unwrap();
+    assert_eq!(export.lines().count(), 5);
+    assert!(
+        !export.contains(canary) && !export.contains("effects.txt"),
+        "telemetry leaked task content"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn metrics_expose_real_gauges_and_containment_blocks_new_effects_and_keeps_evidence() {
+    use jarvis_contracts::v1::worker_service_client::WorkerServiceClient;
+    let e = boot().await;
+    let mut k = ControlServiceClient::new(connect(&e.main_sock).await.unwrap());
+    let m = k.metrics(MetricsRequest {}).await.unwrap().into_inner();
+    assert!(m.gauges["queue.ready"].known && m.gauges["queue.ready"].value == 0.0);
+    assert!(
+        !m.gauges["queue.oldest_ready_age_seconds"].known,
+        "no sample is unknown, not zero"
+    );
+
+    let (_run, task) = add(&e, 0, 0).await;
+    let m = k.metrics(MetricsRequest {}).await.unwrap().into_inner();
+    assert_eq!(m.gauges["queue.ready"].value, 1.0);
+    assert!(m.gauges["queue.oldest_ready_age_seconds"].known);
+
+    // A worker holds a lease when a critical alert arrives.
+    let mut w = WorkerServiceClient::new(connect(&e.worker_sock).await.unwrap());
+    let claim = w
+        .claim_task(ClaimTaskRequest {
+            principal_id: "worker-1".into(),
+            worker_id: "wx".into(),
+            lease_seconds: 30,
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(claim.has_task && !claim.trace_id.is_empty());
+    let alert = e
+        .store
+        .raise_alert(
+            "anomaly.worker",
+            jarvis_store::Severity::Critical,
+            "wx",
+            "worker behaving abnormally",
+            time::Duration::hours(1),
+            OffsetDateTime::now_utc(),
+        )
+        .await
+        .unwrap();
+    let inc = alert.incident.unwrap();
+    e.daemon
+        .contain_incident(inc, true, &["worker-1".to_owned()])
+        .await
+        .unwrap();
+
+    let eff = EffectRequest {
+        principal_id: "worker-1".into(),
+        attempt_id: claim.attempt_id.clone(),
+        fencing_token: claim.fencing_token,
+        idempotency_key: "k".into(),
+    };
+    // No new effects (isolated and the principal is revoked) and no new dispatch.
+    assert!(w.begin_effect(eff).await.is_err());
+    let again = w
+        .claim_task(ClaimTaskRequest {
+            principal_id: "worker-1".into(),
+            worker_id: "wx".into(),
+            lease_seconds: 30,
+        })
+        .await;
+    assert!(again.is_err() || !again.unwrap().into_inner().has_task);
+    assert_ne!(state(&e, task).await, "SUCCEEDED");
+    assert_eq!(
+        e.daemon.status().phase,
+        jarvis_contracts::v1::RuntimePhase::Suspended
+    );
+    // Evidence is preserved and verifiable.
+    assert!(e.store.verify_audit(None).await.unwrap().records >= 2);
+    assert_eq!(
+        e.store.incident_queue().await.unwrap()[0].state,
+        "CONTAINED"
+    );
+    let tl: Vec<String> = e
+        .store
+        .incident_timeline(inc)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|x| x.0)
+        .collect();
+    assert_eq!(tl, ["opened", "contained"]);
 }

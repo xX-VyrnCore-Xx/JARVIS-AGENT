@@ -30,6 +30,9 @@ pub enum ServeError {
     /// gRPC transport failure.
     #[error("transport: {0}")]
     Transport(#[from] tonic::transport::Error),
+    /// A lifecycle transition was refused (stable code).
+    #[error("transition refused: {0}")]
+    Domain(&'static str),
     /// Another daemon already listens on the socket.
     #[error("another Core is already listening on this socket")]
     AlreadyRunning,
@@ -122,6 +125,35 @@ impl Daemon {
         self.transition(RuntimePhase::Ready)?;
         self.set_connectivity(Connectivity::Online);
         info!("core ready");
+        Ok(())
+    }
+
+    /// Containment for an incident (REQ-INC-002): suspends autonomy (no new dispatch), isolates
+    /// the network (no new external effects) and revokes the named principals (workers, devices,
+    /// agents). Evidence is preserved: nothing is deleted and the audit chain keeps verifying.
+    pub async fn contain_incident(
+        &self,
+        incident: uuid::Uuid,
+        isolate_network: bool,
+        revoke_principals: &[String],
+    ) -> Result<(), ServeError> {
+        let now = self.clock.now();
+        if self.status().phase == RuntimePhase::Ready {
+            self.transition(RuntimePhase::Suspended)
+                .map_err(|e| ServeError::Domain(e.code))?;
+        }
+        if isolate_network {
+            self.set_connectivity(Connectivity::Offline);
+        }
+        for p in revoke_principals {
+            self.store.revoke_principal(p, now).await?;
+        }
+        let what = format!(
+            "suspend=true isolate={isolate_network} revoked_principals={}",
+            revoke_principals.len()
+        );
+        self.store.mark_contained(incident, &what, now).await?;
+        self.inc("incidents.contained");
         Ok(())
     }
 

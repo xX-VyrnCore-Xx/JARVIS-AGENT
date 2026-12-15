@@ -133,6 +133,7 @@ impl WorkerService for Svc {
                 kind: c.kind,
                 params: c.params,
                 lease_until: Some(ts(c.lease_until)),
+                trace_id: c.trace_id,
             },
         }))
     }

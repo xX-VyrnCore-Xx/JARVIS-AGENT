@@ -114,6 +114,13 @@ message MetricsRequest {}
 
 message MetricsResponse {
   map<string, uint64> counters = 1;
+  // Gauges read from storage at request time. `known = false` means no sample (never zero).
+  map<string, Gauge> gauges = 2;
+}
+
+message Gauge {
+  bool known = 1;
+  double value = 2;
 }
 
 // PairingService: the ONLY service an unpaired remote device may call, over mutually authenticated
@@ -162,6 +169,7 @@ message ClaimTaskResponse {
   string kind = 5;
   string params = 6;
   google.protobuf.Timestamp lease_until = 7;
+  string trace_id = 8;   // propagate in every log line and span of this attempt
 }
 
 message HeartbeatRequest {
