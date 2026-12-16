@@ -15,18 +15,18 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
-$packages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget/packages' }
-$tools = Get-ChildItem (Join-Path $packages 'microsoft.windows.sdk.buildtools/*/bin/*/x64') -Directory -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
-if (-not $tools) { throw 'makeappx/signtool not found: restore src/Jarvis.App first (Microsoft.Windows.SDK.BuildTools).' }
-$makeappx = Join-Path $tools.FullName 'makeappx.exe'
-$signtool = Join-Path $tools.FullName 'signtool.exe'
-
 $stage = Join-Path $Output 'layout'
 if (Test-Path $Output) { Remove-Item $Output -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
 
 dotnet publish (Join-Path $root 'src/Jarvis.App/Jarvis.App.csproj') -c Release -p:Platform=x64 -r win-x64 --self-contained -p:RestorePackagesWithLockFile=false -p:RestoreLockedMode=false -o $stage
 if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
+
+$packages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget/packages' }
+$tools = Get-ChildItem (Join-Path $packages 'microsoft.windows.sdk.buildtools/*/bin/*/x64') -Directory -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
+if (-not $tools) { throw 'makeappx/signtool not found: restore src/Jarvis.App first (Microsoft.Windows.SDK.BuildTools).' }
+$makeappx = Join-Path $tools.FullName 'makeappx.exe'
+$signtool = Join-Path $tools.FullName 'signtool.exe'
 
 # Placeholder-free assets: flat tiles in the brand background, generated here (no binary assets in the repo).
 Add-Type -AssemblyName System.Drawing

@@ -1,0 +1,104 @@
+# Release on every push to main (ADR-034). The repository must be public (or have Actions minutes) for this to run.
+# Version: v<RELEASE_LINE>.<run number>, e.g. v0.8.7. Change RELEASE_LINE to start a new minor line.
+# Not yet run: the first run decides whether the macOS DMG job works on a hosted image (it needs postgresql@17 from Homebrew).
+name: release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+env:
+  RELEASE_LINE: "0.8"
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        run: echo "version=${RELEASE_LINE}.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+  windows-msix:
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: global.json }
+      - name: Build, pack and sign the MSIX
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          # Optional repository secrets: a base64 PFX of the owner's code-signing certificate and its password.
+          # Without them the package is signed with a throw-away certificate and cannot be installed without trusting it.
+          PFX_BASE64: ${{ secrets.JARVIS_PFX_BASE64 }}
+          JARVIS_PFX_PASSWORD: ${{ secrets.JARVIS_PFX_PASSWORD }}
+          JARVIS_PUBLISHER: ${{ vars.JARVIS_PUBLISHER }}
+        run: |
+          $msixArgs = @('-Output', "$env:RUNNER_TEMP/msix", '-Version', "$($env:VERSION).0")
+          if ($env:JARVIS_PUBLISHER) { $msixArgs += @('-Publisher', $env:JARVIS_PUBLISHER) }
+          if ($env:PFX_BASE64) {
+            $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_BASE64))
+            $msixArgs += @('-PfxPath', $pfx)
+            "signed=owner" | Out-File $env:GITHUB_ENV -Append
+          } else {
+            "signed=test" | Out-File $env:GITHUB_ENV -Append
+          }
+          ./apps/windows/packaging/build-msix.ps1 @msixArgs
+          Copy-Item "$env:RUNNER_TEMP/msix/Jarvis.msix" "JARVIS-$($env:VERSION)-windows-x64-$env:signed-signed.msix"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-msix
+          path: JARVIS-*.msix
+
+  macos-dmg:
+    needs: version
+    runs-on: macos-14
+    timeout-minutes: 90
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install postgresql@17 just
+      - run: scripts/build_release_dmg.sh "${{ needs.version.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-dmg
+          path: |
+            dist/JARVIS-*.dmg
+            dist/JARVIS-*.sha256
+
+  publish:
+    needs: [version, windows-msix, macos-dmg]
+    # The Windows package is required; the DMG is attached when it was built.
+    if: ${{ !cancelled() && needs.windows-msix.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: assets }
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+          DMG_RESULT: ${{ needs.macos-dmg.result }}
+        run: |
+          set -euo pipefail
+          cd assets && (find . -type f ! -name '*.sha256' -exec sha256sum {} + | sed 's# \./[^/]*/# #' > SHA256SUMS) && cd ..
+          files=$(find assets -type f)
+          note=$'Build automatica del commit '"${GITHUB_SHA::7}"$' su main.\n\n'
+          if ls assets/windows-msix/*test-signed.msix >/dev/null 2>&1; then
+            note+=$'Il pacchetto Windows è firmato con un certificato di prova: Windows non lo considera attendibile e non si installa senza fidarsi di quel certificato.\n\n'
+          fi
+          if [ "$DMG_RESULT" != "success" ]; then
+            note+=$'Il DMG macOS non è stato prodotto in questa esecuzione.\n\n'
+          fi
+          note+=$'Gli elenchi SHA-256 sono in SHA256SUMS.'
+          gh release create "v$VERSION" $files assets/SHA256SUMS --target "$GITHUB_SHA" --title "JARVIS $VERSION" --notes "$note" --latest
