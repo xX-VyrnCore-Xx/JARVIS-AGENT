@@ -182,10 +182,14 @@ pub fn read_tombstones(cipher: &Cipher, backup: &Path) -> Result<Vec<Tombstone>,
     Ok(decode_tombstones(&String::from_utf8_lossy(&pt)))
 }
 
+// Roles are cluster-wide, so a dump never carries them: on a new machine they are created here, including the runtime role the
+// daemon assumes (migration 0031) and the membership that lets the database user `SET ROLE` into it.
 const ENSURE_ROLES: &str = "do $$ declare r text; begin \
-    foreach r in array array['jarvis_worker','jarvis_core_writer','jarvis_security_writer'] loop \
+    foreach r in array array['jarvis_worker','jarvis_core_writer','jarvis_security_writer','jarvis_core_runtime'] loop \
     if not exists (select 1 from pg_roles where rolname = r) then execute format('create role %I nologin', r); \
-    end if; end loop; end $$;";
+    end if; end loop; end $$; \
+    grant jarvis_core_writer, jarvis_security_writer, jarvis_worker to jarvis_core_runtime; \
+    grant jarvis_core_runtime to current_user;";
 
 /// Restores `backup` into a NEW database `target`, re-applies tombstones from `extra_tombstones`
 /// (typically the newest sidecar) plus the backup's own, then verifies migrations and the audit
