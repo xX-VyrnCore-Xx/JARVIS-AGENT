@@ -67,7 +67,9 @@ struct ChatView: View {
                     Button {
                         Task { await model.openConversation(c.id) }
                     } label: {
-                        Text("\(c.id == model.currentConversationID ? "✓ " : "")\(c.title) · \(c.lastActivity.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "—")")
+                        Text(
+                            "\(c.id == model.currentConversationID ? "✓ " : "")\(c.archived ? "[archiviata] " : "")\(c.title) · \(c.lastActivity.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "—")"
+                        )
                     }
                 }
             } label: {
@@ -79,6 +81,19 @@ struct ChatView: View {
                 renaming = true
             }
             .buttonStyle(.plain).foregroundStyle(DS.Palette.cyan).disabled(model.currentConversationID == nil)
+            Button("Archivia", systemImage: "archivebox") {
+                if let id = model.currentConversationID { Task { await model.archiveConversation(id, archived: true) } }
+            }
+            .buttonStyle(.plain).foregroundStyle(DS.Palette.cyan).disabled(model.currentConversationID == nil)
+            Toggle(
+                "Archiviate",
+                isOn: Binding(
+                    get: { model.showArchived },
+                    set: { v in
+                        model.showArchived = v; Task { await model.loadChat() }
+                    })
+            )
+            .toggleStyle(.switch).controlSize(.mini)
             Spacer()
             Button("Nuova", systemImage: "plus") { model.startNewConversation() }
                 .buttonStyle(.plain).foregroundStyle(DS.Palette.cyan)

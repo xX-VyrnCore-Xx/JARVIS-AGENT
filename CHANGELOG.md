@@ -12,6 +12,10 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.6.1 — 2026-12-16 — archive conversations
+- Added: `ArchiveConversation` and `include_archived` (migration 0030; nothing is deleted, the ledger stays append-only), "Archivia" and an "Archiviate" switch in the chat, `.NET ArchiveAsync` and `jarvis-device archive`. Tested on real PostgreSQL over the TLS listener; the .NET command is compiled, not run end-to-end here.
+- Deleting conversations remains deliberately unsupported (ledger immutability, REQ-CNV-001).
+
 ## 0.6.0 — 2026-12-16 — read-only views on the other device
 - Added (owner-approved read-only exposure): paired devices can read connector status, tool runs, agents, audit/incidents/devices and the dashboard facts (`system.read`, now seeded for the owner). All changes, mailbox reads and device revocation stay on the Core host (ADR-029, slice 50). Real-PostgreSQL test over the TLS listener. No client UI or .NET wrapper for these yet.
 

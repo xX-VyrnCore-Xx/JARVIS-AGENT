@@ -672,6 +672,7 @@ async fn a_device_paired_as_the_owner_lists_the_same_conversations_and_a_strange
         ("sync-owner", "conversation.create"),
         ("sync-owner", "conversation.read"),
         ("sync-owner", "conversation.rename"),
+        ("sync-owner", "conversation.archive"),
         ("sync-other", "conversation.read"),
     ] {
         e.store.add_rule(p, a, Effect::Allow, now).await.unwrap();
@@ -694,6 +695,7 @@ async fn a_device_paired_as_the_owner_lists_the_same_conversations_and_a_strange
         principal_id: "sync-owner".into(),
         limit,
         before: before.into(),
+        include_archived: false,
     };
     let all = remote_c
         .list_conversations(req(0, ""))
@@ -749,12 +751,48 @@ async fn a_device_paired_as_the_owner_lists_the_same_conversations_and_a_strange
         .into_inner()
         .conversations;
     assert!(again.iter().any(|c| c.title == "Progetto Alfa"));
+    // Archive from the device hides it from the default list, keeps it with include_archived, and restoring brings it back.
+    let arch = |a: bool| jarvis_contracts::v1::ArchiveConversationRequest {
+        principal_id: "sync-owner".into(),
+        conversation_id: target.clone(),
+        archived: a,
+    };
+    remote_c.archive_conversation(arch(true)).await.unwrap();
+    let hidden = remote_c
+        .list_conversations(req(0, ""))
+        .await
+        .unwrap()
+        .into_inner()
+        .conversations;
+    assert_eq!(hidden.len(), 2);
+    let mut with = req(0, "");
+    with.include_archived = true;
+    let everything = remote_c
+        .list_conversations(with)
+        .await
+        .unwrap()
+        .into_inner()
+        .conversations;
+    assert_eq!(everything.len(), 3);
+    assert!(everything.iter().any(|c| c.archived));
+    remote_c.archive_conversation(arch(false)).await.unwrap();
+    assert_eq!(
+        remote_c
+            .list_conversations(req(0, ""))
+            .await
+            .unwrap()
+            .into_inner()
+            .conversations
+            .len(),
+        3
+    );
     // The same device cannot claim to be somebody else.
     let spoof = remote_c
         .list_conversations(ListConversationsRequest {
             principal_id: "sync-other".into(),
             limit: 0,
             before: String::new(),
+            include_archived: false,
         })
         .await
         .unwrap_err();
@@ -767,6 +805,7 @@ async fn a_device_paired_as_the_owner_lists_the_same_conversations_and_a_strange
             principal_id: "sync-other".into(),
             limit: 0,
             before: String::new(),
+            include_archived: false,
         })
         .await
         .unwrap()

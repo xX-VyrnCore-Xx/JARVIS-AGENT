@@ -8,11 +8,11 @@
 use std::sync::Arc;
 
 use jarvis_contracts::v1::{
-    AskRequest, AskResponse, ConversationSummary, CreateConversationRequest,
-    CreateConversationResponse, ListConversationsRequest, ListConversationsResponse,
-    ListTurnsRequest, ListTurnsResponse, MarkDeliveredRequest, MarkDeliveredResponse,
-    RenameConversationRequest, RenameConversationResponse, Turn,
-    conversation_service_server::ConversationService,
+    ArchiveConversationRequest, ArchiveConversationResponse, AskRequest, AskResponse,
+    ConversationSummary, CreateConversationRequest, CreateConversationResponse,
+    ListConversationsRequest, ListConversationsResponse, ListTurnsRequest, ListTurnsResponse,
+    MarkDeliveredRequest, MarkDeliveredResponse, RenameConversationRequest,
+    RenameConversationResponse, Turn, conversation_service_server::ConversationService,
 };
 use jarvis_domain::reference::{Resolution, Turn as RefTurn, resolve};
 use jarvis_domain::style::{Status, report};
@@ -840,6 +840,28 @@ impl ConversationService for Svc {
         Ok(Response::new(RenameConversationResponse {}))
     }
 
+    async fn archive_conversation(
+        &self,
+        req: Request<ArchiveConversationRequest>,
+    ) -> Result<Response<ArchiveConversationResponse>, GrpcStatus> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "conversation.archive")
+            .await?;
+        let r = req.into_inner();
+        let conv = Uuid::parse_str(&r.conversation_id)
+            .map_err(|_| GrpcStatus::invalid_argument("conversation_id"))?;
+        let done = self
+            .0
+            .store
+            .archive_conversation(conv, &principal, r.archived, self.0.clock.now())
+            .await
+            .map_err(|_| GrpcStatus::unavailable("conversation store unavailable"))?;
+        if !done {
+            return Err(GrpcStatus::permission_denied("not your conversation"));
+        }
+        Ok(Response::new(ArchiveConversationResponse {}))
+    }
+
     async fn list_conversations(
         &self,
         req: Request<ListConversationsRequest>,
@@ -861,7 +883,7 @@ impl ConversationService for Svc {
         let rows = self
             .0
             .store
-            .list_conversations(&principal, before, limit)
+            .list_conversations(&principal, before, limit, r.include_archived)
             .await
             .map_err(|_| GrpcStatus::unavailable("conversation store unavailable"))?;
         let fmt = |t: time::OffsetDateTime| t.format(&Rfc3339).unwrap_or_default();
@@ -875,6 +897,7 @@ impl ConversationService for Svc {
                     created_at: fmt(c.created_at),
                     last_activity: fmt(c.last_activity),
                     turn_count: u64::try_from(c.turn_count).unwrap_or(0),
+                    archived: c.archived,
                 })
                 .collect(),
         }))

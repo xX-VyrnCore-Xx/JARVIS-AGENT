@@ -10,7 +10,7 @@ static string? Arg(string[] a, string name)
     return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
 }
 
-if (args.Length < 1 || (args[0] is not ("pair" or "revoke" or "conversations" or "history" or "rename" or "goals" or "memories")))
+if (args.Length < 1 || (args[0] is not ("pair" or "revoke" or "conversations" or "history" or "rename" or "goals" or "memories" or "archive")))
 {
     Console.Error.WriteLine("usage: jarvis-device pair|revoke --host H --port P --fingerprint HEX --identity-dir DIR [--code CODE] [--name NAME]");
     return 2;
@@ -95,6 +95,11 @@ try
             {
                 Console.WriteLine($"{t.Seq}\t{t.Role}\t{t.Content}");
             }
+        }
+        else if (args[0] == "archive")
+        {
+            await chat.ArchiveAsync(conv, Arg(args, "restore") is null);
+            Console.WriteLine("done");
         }
         else
         {

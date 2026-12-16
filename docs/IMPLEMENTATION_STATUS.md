@@ -443,3 +443,8 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 
 ## 0.6.0 — read-only views of the remaining services
 * Reads over the TLS listener tested on real PostgreSQL; writes/mailbox reads/revocation refused. Owner approved the read-only scope on 2026-12-16. No client uses these on any platform yet.
+
+## 0.6.1 — what is complete and what cannot be closed from this host
+* Complete and tested on this Mac (Core on real PostgreSQL, macOS client logic, offscreen renders, DMG self-tests): every section in the macOS navigation, chat with history/rename/archive, goals with autonomous read-only steps, memory, knowledge (lexical), connectors (code path), tools with approvals, sub-agents, security/audit, remote listener with owner-bound pairing and read-only views, in-app updater, portable backup, local voice.
+* Cannot be closed here, by nature: Windows client UI and every Windows requirement (REQ-WIN-001..005: no Windows host); the .NET transport run against a real Core (no TLS 1.3 in .NET on macOS); notarization (no Developer ID); live Google sign-in (needs the owner's credentials); microphone and live screen checks (policy: no screen capture; audio needs a person); second-host verification; the update flow between two real releases from GitHub; semantic search (needs an embedding model the owner downloads); ~176 requirement lines stay NOT_RUN until evidence is recorded per requirement.
+* Decisions kept by design: no conversation deletion; remote devices read but never change goals, memory, connectors, tools, agents or security.

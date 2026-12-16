@@ -224,6 +224,8 @@ service ConversationService {
   rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
   // Changes only the title of one of the caller's own conversations; turns are never touched.
   rpc RenameConversation(RenameConversationRequest) returns (RenameConversationResponse);
+  // Hides a conversation from the default history (or brings it back). Turns are never deleted or changed.
+  rpc ArchiveConversation(ArchiveConversationRequest) returns (ArchiveConversationResponse);
   // The owner interrupted a spoken reply: records how much was actually heard (REQ-CNV-004).
   rpc MarkDelivered(MarkDeliveredRequest) returns (MarkDeliveredResponse);
 }
@@ -294,7 +296,18 @@ message ListConversationsRequest {
   // Only conversations whose last activity is older than this instant (RFC 3339); empty means from the newest. The previous
   // page's last `last_activity` is the cursor.
   string before = 3;
+  // Also list archived conversations (default: hidden).
+  bool include_archived = 4;
 }
+
+message ArchiveConversationRequest {
+  string principal_id = 1;
+  string conversation_id = 2;
+  // true archives, false restores.
+  bool archived = 3;
+}
+
+message ArchiveConversationResponse {}
 
 message RenameConversationRequest {
   string principal_id = 1;
@@ -313,6 +326,7 @@ message ConversationSummary {
   // Time of the latest turn, or of creation when there is none.
   string last_activity = 5;
   uint64 turn_count = 6;
+  bool archived = 7;
 }
 
 message ListConversationsResponse {

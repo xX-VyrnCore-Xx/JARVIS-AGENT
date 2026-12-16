@@ -102,6 +102,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0029_goal_steps",
         include_str!("../migrations/0029_goal_steps.sql"),
     ),
+    (
+        "0030_conversation_archive",
+        include_str!("../migrations/0030_conversation_archive.sql"),
+    ),
 ];
 
 pub(crate) async fn run(pool: &Pool) -> Result<(), StoreError> {

@@ -767,6 +767,36 @@ public nonisolated struct Jarvis_V1_ListConversationsRequest: Sendable {
   /// page's last `last_activity` is the cursor.
   public var before: String = String()
 
+  /// Also list archived conversations (default: hidden).
+  public var includeArchived: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_ArchiveConversationRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var principalID: String = String()
+
+  public var conversationID: String = String()
+
+  /// true archives, false restores.
+  public var archived: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_ArchiveConversationResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -816,6 +846,8 @@ public nonisolated struct Jarvis_V1_ConversationSummary: Sendable {
   public var lastActivity: String = String()
 
   public var turnCount: UInt64 = 0
+
+  public var archived: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -3866,7 +3898,7 @@ nonisolated extension Jarvis_V1_AskResponse: SwiftProtobuf.Message, SwiftProtobu
 
 nonisolated extension Jarvis_V1_ListConversationsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ListConversationsRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}principal_id\0\u{1}limit\0\u{1}before\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}principal_id\0\u{1}limit\0\u{1}before\0\u{3}include_archived\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3877,6 +3909,7 @@ nonisolated extension Jarvis_V1_ListConversationsRequest: SwiftProtobuf.Message,
       case 1: try { try decoder.decodeSingularStringField(value: &self.principalID) }()
       case 2: try { try decoder.decodeSingularUInt32Field(value: &self.limit) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.before) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.includeArchived) }()
       default: break
       }
     }
@@ -3892,6 +3925,9 @@ nonisolated extension Jarvis_V1_ListConversationsRequest: SwiftProtobuf.Message,
     if !self.before.isEmpty {
       try visitor.visitSingularStringField(value: self.before, fieldNumber: 3)
     }
+    if self.includeArchived != false {
+      try visitor.visitSingularBoolField(value: self.includeArchived, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -3899,6 +3935,66 @@ nonisolated extension Jarvis_V1_ListConversationsRequest: SwiftProtobuf.Message,
     if lhs.principalID != rhs.principalID {return false}
     if lhs.limit != rhs.limit {return false}
     if lhs.before != rhs.before {return false}
+    if lhs.includeArchived != rhs.includeArchived {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_ArchiveConversationRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ArchiveConversationRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}principal_id\0\u{3}conversation_id\0\u{1}archived\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.principalID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.conversationID) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.archived) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.principalID.isEmpty {
+      try visitor.visitSingularStringField(value: self.principalID, fieldNumber: 1)
+    }
+    if !self.conversationID.isEmpty {
+      try visitor.visitSingularStringField(value: self.conversationID, fieldNumber: 2)
+    }
+    if self.archived != false {
+      try visitor.visitSingularBoolField(value: self.archived, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_ArchiveConversationRequest, rhs: Jarvis_V1_ArchiveConversationRequest) -> Bool {
+    if lhs.principalID != rhs.principalID {return false}
+    if lhs.conversationID != rhs.conversationID {return false}
+    if lhs.archived != rhs.archived {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_ArchiveConversationResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ArchiveConversationResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_ArchiveConversationResponse, rhs: Jarvis_V1_ArchiveConversationResponse) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -3965,7 +4061,7 @@ nonisolated extension Jarvis_V1_RenameConversationResponse: SwiftProtobuf.Messag
 
 nonisolated extension Jarvis_V1_ConversationSummary: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ConversationSummary"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}conversation_id\0\u{1}title\0\u{1}classification\0\u{3}created_at\0\u{3}last_activity\0\u{3}turn_count\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}conversation_id\0\u{1}title\0\u{1}classification\0\u{3}created_at\0\u{3}last_activity\0\u{3}turn_count\0\u{1}archived\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3979,6 +4075,7 @@ nonisolated extension Jarvis_V1_ConversationSummary: SwiftProtobuf.Message, Swif
       case 4: try { try decoder.decodeSingularStringField(value: &self.createdAt) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.lastActivity) }()
       case 6: try { try decoder.decodeSingularUInt64Field(value: &self.turnCount) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.archived) }()
       default: break
       }
     }
@@ -4003,6 +4100,9 @@ nonisolated extension Jarvis_V1_ConversationSummary: SwiftProtobuf.Message, Swif
     if self.turnCount != 0 {
       try visitor.visitSingularUInt64Field(value: self.turnCount, fieldNumber: 6)
     }
+    if self.archived != false {
+      try visitor.visitSingularBoolField(value: self.archived, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -4013,6 +4113,7 @@ nonisolated extension Jarvis_V1_ConversationSummary: SwiftProtobuf.Message, Swif
     if lhs.createdAt != rhs.createdAt {return false}
     if lhs.lastActivity != rhs.lastActivity {return false}
     if lhs.turnCount != rhs.turnCount {return false}
+    if lhs.archived != rhs.archived {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

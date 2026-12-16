@@ -1926,6 +1926,19 @@ public enum Jarvis_V1_ConversationService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "ArchiveConversation" metadata.
+        public enum ArchiveConversation: Sendable {
+            /// Request type for "ArchiveConversation".
+            public typealias Input = Jarvis_V1_ArchiveConversationRequest
+            /// Response type for "ArchiveConversation".
+            public typealias Output = Jarvis_V1_ArchiveConversationResponse
+            /// Descriptor for "ArchiveConversation".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ConversationService"),
+                method: "ArchiveConversation",
+                type: .unary
+            )
+        }
         /// Namespace for "MarkDelivered" metadata.
         public enum MarkDelivered: Sendable {
             /// Request type for "MarkDelivered".
@@ -1946,6 +1959,7 @@ public enum Jarvis_V1_ConversationService: Sendable {
             List.descriptor,
             ListConversations.descriptor,
             RenameConversation.descriptor,
+            ArchiveConversation.descriptor,
             MarkDelivered.descriptor
         ]
     }
@@ -2072,6 +2086,29 @@ extension Jarvis_V1_ConversationService {
             deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_RenameConversationResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_RenameConversationResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "ArchiveConversation" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Hides a conversation from the default history (or brings it back). Turns are never deleted or changed.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ArchiveConversationRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ArchiveConversationRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ArchiveConversationResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func archiveConversation<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ArchiveConversationRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ArchiveConversationRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ArchiveConversationResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ArchiveConversationResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "MarkDelivered" method.
@@ -2277,6 +2314,40 @@ extension Jarvis_V1_ConversationService {
             )
         }
 
+        /// Call the "ArchiveConversation" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Hides a conversation from the default history (or brings it back). Turns are never deleted or changed.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ArchiveConversationRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ArchiveConversationRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ArchiveConversationResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func archiveConversation<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ArchiveConversationRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ArchiveConversationRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ArchiveConversationResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ArchiveConversationResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_ConversationService.Method.ArchiveConversation.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
         /// Call the "MarkDelivered" method.
         ///
         /// > Source IDL Documentation:
@@ -2444,6 +2515,35 @@ extension Jarvis_V1_ConversationService.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_RenameConversationRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_RenameConversationResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ArchiveConversation" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Hides a conversation from the default history (or brings it back). Turns are never deleted or changed.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_ArchiveConversationRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func archiveConversation<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_ArchiveConversationRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ArchiveConversationResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.archiveConversation(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_ArchiveConversationRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ArchiveConversationResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -2629,6 +2729,39 @@ extension Jarvis_V1_ConversationService.ClientProtocol {
             metadata: metadata
         )
         return try await self.renameConversation(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ArchiveConversation" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Hides a conversation from the default history (or brings it back). Turns are never deleted or changed.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func archiveConversation<Result>(
+        _ message: Jarvis_V1_ArchiveConversationRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ArchiveConversationResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_ArchiveConversationRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.archiveConversation(
             request: request,
             options: options,
             onResponse: handleResponse

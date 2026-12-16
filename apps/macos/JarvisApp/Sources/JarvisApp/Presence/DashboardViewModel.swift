@@ -77,6 +77,7 @@ final class DashboardViewModel {
     private(set) var overview: OverviewSample?
     private(set) var chatTurns: [ChatTurn] = []
     private(set) var conversations: [ConversationInfo] = []
+    var showArchived = false
     private(set) var runStates: [String: String] = [:]
     private(set) var runNotes: [String: String] = [:]
     private(set) var chatBusy = false
@@ -554,7 +555,7 @@ final class DashboardViewModel {
     /// with the owner), the most recent one is adopted: the Core, not the device, holds the history.
     func loadChat() async {
         guard let connection else { return }
-        if let list = try? await connection.conversations() {
+        if let list = try? await connection.conversations(includeArchived: showArchived) {
             conversations = list
             if conversationID == nil, let newest = list.first { select(newest.id) }
         }
@@ -579,6 +580,14 @@ final class DashboardViewModel {
     func renameConversation(_ id: String, to title: String) async {
         guard let connection else { return }
         do { try await connection.renameConversation(id, title: title); chatError = nil } catch { chatError = "Il Core non ha rinominato: \(error)" }
+        await loadChat()
+    }
+
+    /// Hides a conversation from the default history (or restores it). Nothing is deleted: the ledger keeps every turn.
+    func archiveConversation(_ id: String, archived: Bool) async {
+        guard let connection else { return }
+        do { try await connection.archiveConversation(id, archived: archived); chatError = nil } catch { chatError = "Il Core non ha archiviato: \(error)" }
+        if archived, id == conversationID { startNewConversation() }
         await loadChat()
     }
 

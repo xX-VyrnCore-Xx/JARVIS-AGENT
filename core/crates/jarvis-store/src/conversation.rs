@@ -31,6 +31,8 @@ pub struct ConversationSummaryRow {
     pub last_activity: OffsetDateTime,
     /// Number of turns.
     pub turn_count: i64,
+    /// Hidden from the default history.
+    pub archived: bool,
 }
 
 /// A finalized turn.
@@ -162,19 +164,20 @@ impl Store {
         owner: &str,
         before: Option<OffsetDateTime>,
         limit: i64,
+        include_archived: bool,
     ) -> Result<Vec<ConversationSummaryRow>, StoreError> {
         let c = self.pool().get().await?;
         let rows = c
             .query(
                 "select c.conversation_id, c.title, c.classification, c.created_at,
-                        coalesce(t.last, c.created_at) as last_activity, coalesce(t.n, 0) as turn_count
+                        coalesce(t.last, c.created_at) as last_activity, coalesce(t.n, 0) as turn_count, (c.archived_at is not null) as archived
                    from core.conversation c
                    left join lateral (select max(created_at) as last, count(*) as n
                                         from core.turn where conversation_id = c.conversation_id) t on true
-                  where c.owner = $1 and ($2::timestamptz is null or coalesce(t.last, c.created_at) < $2)
+                  where c.owner = $1 and ($4 or c.archived_at is null) and ($2::timestamptz is null or coalesce(t.last, c.created_at) < $2)
                   order by last_activity desc, c.conversation_id
                   limit $3",
-                &[&owner, &before, &limit],
+                &[&owner, &before, &limit, &include_archived],
             )
             .await?;
         Ok(rows
@@ -186,6 +189,7 @@ impl Store {
                 created_at: r.get(3),
                 last_activity: r.get(4),
                 turn_count: r.get(5),
+                archived: r.get(6),
             })
             .collect())
     }
@@ -209,6 +213,23 @@ impl Store {
         Ok(c.execute(
             "update core.conversation set title = $3 where conversation_id = $1 and owner = $2",
             &[&conversation, &owner, &title],
+        )
+        .await?
+            == 1)
+    }
+
+    /// Hides or restores the owner's conversation; false when it is not theirs. No turn is touched.
+    pub async fn archive_conversation(
+        &self,
+        conversation: Uuid,
+        owner: &str,
+        archived: bool,
+        now: OffsetDateTime,
+    ) -> Result<bool, StoreError> {
+        let c = self.pool().get().await?;
+        Ok(c.execute(
+            "update core.conversation set archived_at = case when $3 then $4::timestamptz else null end where conversation_id = $1 and owner = $2",
+            &[&conversation, &owner, &archived, &now],
         )
         .await?
             == 1)

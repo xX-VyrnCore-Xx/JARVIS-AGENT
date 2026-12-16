@@ -110,6 +110,7 @@ struct ConversationInfo: Sendable, Equatable, Identifiable {
     var title: String
     var lastActivity: Date?
     var turnCount: UInt64
+    var archived = false
 }
 
 struct ChatTurn: Sendable, Equatable, Identifiable {
@@ -234,14 +235,21 @@ actor CoreConnection {
     }
 
     /// The owner's conversations held by the Core, newest activity first: the same list on every paired device.
-    func conversations(limit: UInt32 = 50) async throws -> [ConversationInfo] {
+    func conversations(limit: UInt32 = 50, includeArchived: Bool = false) async throws -> [ConversationInfo] {
         var req = Jarvis_V1_ListConversationsRequest()
-        req.principalID = ownerPrincipal; req.limit = limit
+        req.principalID = ownerPrincipal; req.limit = limit; req.includeArchived = includeArchived
         var options = CallOptions.defaults; options.timeout = .seconds(5)
         let r = try await Jarvis_V1_ConversationService.Client(wrapping: client).listConversations(req, options: options)
         return r.conversations.map {
-            ConversationInfo(id: $0.conversationID, title: $0.title, lastActivity: ISO8601DateFormatter().date(from: $0.lastActivity), turnCount: $0.turnCount)
+            ConversationInfo(id: $0.conversationID, title: $0.title, lastActivity: ISO8601DateFormatter().date(from: $0.lastActivity), turnCount: $0.turnCount, archived: $0.archived)
         }
+    }
+
+    func archiveConversation(_ id: String, archived: Bool) async throws {
+        var req = Jarvis_V1_ArchiveConversationRequest()
+        req.principalID = ownerPrincipal; req.conversationID = id; req.archived = archived
+        var options = CallOptions.defaults; options.timeout = .seconds(5)
+        _ = try await Jarvis_V1_ConversationService.Client(wrapping: client).archiveConversation(req, options: options)
     }
 
     func renameConversation(_ id: String, title: String) async throws {
