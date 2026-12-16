@@ -423,6 +423,9 @@ impl Daemon {
             .add_service(AutomationServiceServer::new(
                 crate::automation_svc::ReadOnlyAutomation(svc.clone()),
             ))
+            .add_service(MemoryServiceServer::new(crate::memory::ReadOnlyMemory(
+                svc.clone(),
+            )))
             .add_service(PairingServiceServer::new(svc))
             .serve_with_incoming_shutdown(crate::remote::incoming(listener, tls), async move {
                 tokio::select! {

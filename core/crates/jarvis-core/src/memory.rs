@@ -403,3 +403,71 @@ impl MemoryService for Svc {
         }))
     }
 }
+
+/// What a paired remote device may do with memory: read what is not sensitive, never write. Sensitive memories never leave the
+/// Core host (the data class rule), whatever the device's policy says, and remembering, correcting, forgetting and exporting
+/// stay on the host (ADR-029).
+#[derive(Clone)]
+pub(crate) struct ReadOnlyMemory(pub(crate) Svc);
+
+fn host_only<T>() -> Result<Response<T>, Status> {
+    Err(Status::permission_denied(
+        "memories can only be changed or exported on the Core host",
+    ))
+}
+
+#[tonic::async_trait]
+impl MemoryService for ReadOnlyMemory {
+    async fn search(
+        &self,
+        req: Request<MemorySearchRequest>,
+    ) -> Result<Response<MemorySearchResponse>, Status> {
+        if req.get_ref().max_classification == "sensitive" {
+            return Err(Status::permission_denied(
+                "sensitive memories are not available on remote devices",
+            ));
+        }
+        let mut r = MemoryService::search(&self.0, req).await?;
+        r.get_mut().hits.retain(|h| h.classification != "sensitive");
+        Ok(r)
+    }
+
+    async fn list(
+        &self,
+        req: Request<MemoryListRequest>,
+    ) -> Result<Response<MemoryListResponse>, Status> {
+        let mut r = MemoryService::list(&self.0, req).await?;
+        r.get_mut()
+            .records
+            .retain(|m| m.classification != "sensitive");
+        Ok(r)
+    }
+
+    async fn remember(
+        &self,
+        _: Request<RememberRequest>,
+    ) -> Result<Response<RememberResponse>, Status> {
+        host_only()
+    }
+
+    async fn correct(
+        &self,
+        _: Request<MemoryCorrectRequest>,
+    ) -> Result<Response<MemoryRecord>, Status> {
+        host_only()
+    }
+
+    async fn forget(
+        &self,
+        _: Request<MemoryForgetRequest>,
+    ) -> Result<Response<MemoryForgetResponse>, Status> {
+        host_only()
+    }
+
+    async fn export(
+        &self,
+        _: Request<MemoryExportRequest>,
+    ) -> Result<Response<MemoryExportResponse>, Status> {
+        host_only()
+    }
+}

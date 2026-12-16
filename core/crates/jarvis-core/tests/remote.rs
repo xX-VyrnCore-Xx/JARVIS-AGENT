@@ -841,3 +841,117 @@ async fn a_paired_device_can_read_goals_and_autonomy_but_never_change_them() {
         t.abort();
     }
 }
+
+/// A paired device can search and list memories that are not sensitive; sensitive ones never reach it even when its policy
+/// allows them, and it cannot write, correct, forget or export.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paired_device_reads_non_sensitive_memories_and_never_writes_or_sees_sensitive_ones() {
+    use jarvis_contracts::v1::{
+        MemoryExportRequest, MemoryForgetRequest, MemoryListRequest, MemorySearchRequest,
+        RememberRequest, memory_service_client::MemoryServiceClient,
+    };
+    let e = boot().await;
+    let code = pairing_code(&e, "mem-owner").await;
+    let dev = Identity::generate("memdev").unwrap();
+    pair(&e, &dev, &code).await.unwrap();
+    let now = OffsetDateTime::now_utc();
+    for a in [
+        "memory.write",
+        "memory.read",
+        "memory.sensitive",
+        "memory.delete",
+        "memory.export",
+    ] {
+        e.store
+            .add_rule("mem-owner", a, Effect::Allow, now)
+            .await
+            .unwrap();
+    }
+    let rem = |class: &str, text: &str| RememberRequest {
+        principal_id: "mem-owner".into(),
+        memory_type: "semantic".into(),
+        scope: "global".into(),
+        classification: class.into(),
+        content: text.into(),
+        source_kind: "owner_stated".into(),
+        source_ref: "owner".into(),
+        ..Default::default()
+    };
+    let mut local = MemoryServiceClient::new(owner(&e.sock).await);
+    let open = local
+        .remember(rem("internal", "il gatto Pixel dorme sul divano"))
+        .await
+        .unwrap()
+        .into_inner()
+        .memory_id;
+    local
+        .remember(rem("sensitive", "il codice segreto del gatto Pixel"))
+        .await
+        .unwrap();
+    let mut d = MemoryServiceClient::new(remote(e.addr, &dev, e.server_fp).await.unwrap());
+    let list = d
+        .list(MemoryListRequest {
+            principal_id: "mem-owner".into(),
+            scope: String::new(),
+            limit: 50,
+        })
+        .await
+        .unwrap()
+        .into_inner()
+        .records;
+    assert!(list.iter().any(|m| m.content.contains("divano")));
+    assert!(
+        list.iter().all(|m| m.classification != "sensitive"),
+        "sensitive memory leaked to a device"
+    );
+    let hits = d
+        .search(MemorySearchRequest {
+            principal_id: "mem-owner".into(),
+            query: "gatto Pixel".into(),
+            purpose: "owner_view".into(),
+            max_classification: "internal".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .into_inner()
+        .hits;
+    assert!(!hits.is_empty() && hits.iter().all(|h| h.classification != "sensitive"));
+    let asked = d
+        .search(MemorySearchRequest {
+            principal_id: "mem-owner".into(),
+            query: "gatto Pixel".into(),
+            purpose: "owner_view".into(),
+            max_classification: "sensitive".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(asked.code(), tonic::Code::PermissionDenied);
+    assert_eq!(
+        d.remember(rem("internal", "x")).await.unwrap_err().code(),
+        tonic::Code::PermissionDenied
+    );
+    assert_eq!(
+        d.forget(MemoryForgetRequest {
+            principal_id: "mem-owner".into(),
+            memory_id: open
+        })
+        .await
+        .unwrap_err()
+        .code(),
+        tonic::Code::PermissionDenied
+    );
+    assert_eq!(
+        d.export(MemoryExportRequest {
+            principal_id: "mem-owner".into(),
+        })
+        .await
+        .unwrap_err()
+        .code(),
+        tonic::Code::PermissionDenied
+    );
+    for t in e.tasks {
+        t.abort();
+    }
+}

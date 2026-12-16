@@ -12,6 +12,10 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.5.3 — 2026-12-16 — memories on the other device (read-only, never sensitive)
+- Added: paired devices can search and list public/internal memories (`ReadOnlyMemory`); sensitive memories never leave the Core host; remember/correct/forget/export stay on the host (ADR-029, slice 49). Real-PostgreSQL test over the TLS listener. No .NET wrapper yet.
+- Not done: connectors, tools, settings and security views for remote devices.
+
 ## 0.5.2 — 2026-12-16 — goals on the other device (read-only)
 - Added: paired devices can read goals, triggers and the autonomy state (`ReadOnlyAutomation`); all writes stay on the Core host (ADR-029, slice 48). .NET `GoalsReader` and `jarvis-device goals` (compiled; end-to-end run NOT_RUN on this host, no TLS 1.3 in .NET on macOS). Real-PostgreSQL test over the TLS listener.
 - Not done: memory, connectors, tools, settings and security views for remote devices; writing goals from a second device.

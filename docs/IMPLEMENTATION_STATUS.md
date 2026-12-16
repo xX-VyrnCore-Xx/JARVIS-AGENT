@@ -437,3 +437,6 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 
 ## 0.5.2 — goals readable remotely
 * `AutomationService` reads over the TLS listener tested on real PostgreSQL; writes denied. .NET `goals` command compiled, not run end-to-end here.
+
+## 0.5.3 — memory readable remotely
+* `MemoryService` reads over the TLS listener tested on real PostgreSQL (sensitive filtered, writes denied). No client UI uses it yet on any platform.

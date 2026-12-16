@@ -157,3 +157,8 @@ not exist, or a migration is not mentioned (REQ-SEC-005, AT-SEC-005).
 - New input: the remote listener also serves `AutomationService`, through `ReadOnlyAutomation`: `ListGoals`, `ListTriggers` and `Autonomy` pass to the normal handlers (default-deny policy, `goal.read`/`autonomy.read`, device may only act as itself); every write (create/move/attest goal, triggers, run now, autonomy switch, levels, limits) returns `PermissionDenied` before any policy is consulted. A stolen device therefore cannot approve a goal, start a run or lift the kill switch.
 - Disclosed: goal descriptions, step arguments and recent results (paths, tool names) become readable to a paired device until it is revoked.
 - Negative test: `core/crates/jarvis-core/tests/remote.rs::a_paired_device_can_read_goals_and_autonomy_but_never_change_them` (write denied even with an allow rule; no rule means no read).
+
+## Slice 49 — Memory readable from paired devices
+- New input: the remote listener also serves `MemoryService` through `ReadOnlyMemory`: `Search` and `List` use the normal handlers (default-deny policy, `memory.read`, device acts only as itself) and then drop every `sensitive` record; a search that asks for `sensitive` is refused. `Remember`, `Correct`, `Forget` and `Export` return `PermissionDenied`. Sensitive memories therefore never leave the Core host, even if a device's policy holds `memory.sensitive`.
+- Disclosed: public and internal memories (content, source, scope) are readable by a paired device until it is revoked.
+- Negative test: `core/crates/jarvis-core/tests/remote.rs::a_paired_device_reads_non_sensitive_memories_and_never_writes_or_sees_sensitive_ones`

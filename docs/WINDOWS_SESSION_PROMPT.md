@@ -47,7 +47,7 @@ that work and record it in `docs/CONFLICTS.md`.
 ## Step 1 — shared history (the owner's explicit goal: same conversations on both clients)
 `Jarvis.Transport.ConversationClient` and `jarvis-device conversations|history|rename` already wrap these calls (compiled, never run on Windows). Use `ConversationService.ListConversations` (newest first, paged by `before`), `List` (turns) and `Ask` (idempotent by
 `client_turn_id`). The Core, not the device, holds history, so on a new install adopt the newest conversation and offer a history
-list exactly like the macOS "Cronologia" menu. Goals, triggers and the autonomy state are readable remotely but never writable (`GoalsReader`, `jarvis-device goals`; ADR-029, slice 48). Memory, connectors and settings are not yet reachable remotely: if
+list exactly like the macOS "Cronologia" menu. Goals, triggers and the autonomy state are readable remotely but never writable (`GoalsReader`, `jarvis-device goals`; ADR-029, slice 48). Non-sensitive memories are readable too (`MemoryService.Search/List`; sensitive ones never leave the Core host; slice 49) but no .NET wrapper exists yet. Connectors and settings are not yet reachable remotely: if
 the owner wants them on Windows, propose the smallest slice that exposes one more owner service to paired devices through
 `authorize_principal` (default-deny policy, negative tests, threat-model slice) and ask for approval before widening the listener.
 
