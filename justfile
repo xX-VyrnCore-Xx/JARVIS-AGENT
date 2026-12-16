@@ -51,6 +51,8 @@ dotnet:
 windows-app:
     cd apps/windows/tests/Jarvis.Presence.D3D12.Tests && dotnet test --property:RestoreLockedMode=true
     cd apps/windows/tests/Jarvis.Presence.D3D12.Tests && dotnet format --verify-no-changes --no-restore
+    cd apps/windows/tests/Jarvis.Platform.Tests && dotnet test --property:RestoreLockedMode=true
+    cd apps/windows/tests/Jarvis.Platform.Tests && dotnet format --verify-no-changes --no-restore
     cd apps/windows/src/Jarvis.App && dotnet build -p:Platform=x64 --property:RestoreLockedMode=true
     cd apps/windows/src/Jarvis.App && dotnet format --verify-no-changes --no-restore
 

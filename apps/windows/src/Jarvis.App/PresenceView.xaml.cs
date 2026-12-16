@@ -16,6 +16,7 @@ public sealed partial class PresenceView : UserControl
     private readonly PresenceAnimator _animator = new();
     private readonly FramePacer _pacer = new();
     private Func<PresenceInputs> _inputs = () => new PresenceInputs();
+    private Func<double> _level = () => 0;
     private GpuDevice? _gpu;
     private WindowRenderer? _renderer;
     private QualityTier _ceiling = QualityTier.Minimal;
@@ -33,6 +34,9 @@ public sealed partial class PresenceView : UserControl
 
     /// <summary>Where the state comes from: only real signals (see <see cref="PresenceSignals"/>).</summary>
     public void SetSource(Func<PresenceInputs> inputs) => _inputs = inputs;
+
+    /// <summary>Playback loudness measured from audio really being played (0 when nothing plays).</summary>
+    public void SetLevelSource(Func<double> level) => _level = level;
 
     /// <summary>The loop runs only while the page is shown, so a hidden core costs nothing.</summary>
     public bool Active
@@ -113,6 +117,7 @@ public sealed partial class PresenceView : UserControl
     {
         var state = Jarvis.Domain.Presence.Derive(_inputs());
         _animator.SetState(state);
+        _animator.SetAudioLevel(_level());
         Caption.Text = ItalianLabels.Of(state) + " · " + _mode;
         if (!_active)
         {

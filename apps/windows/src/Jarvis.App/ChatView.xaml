@@ -21,6 +21,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <TextBlock x:Name="Notice" Grid.Row="0" TextWrapping="Wrap" Visibility="Collapsed" />
             <ListView x:Name="TurnsList" Grid.Row="1" SelectionMode="None" AutomationProperties.Name="Messaggi" />
@@ -34,6 +35,24 @@
                 <Button x:Name="SendButton" Grid.Column="1" Content="Invia" Click="OnSend"
                         AutomationProperties.Name="Invia" />
             </Grid>
+            <StackPanel Grid.Row="3" Spacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button x:Name="TalkButton" Content="Parla" Click="OnTalk" AutomationProperties.Name="Parla" />
+                    <ToggleSwitch x:Name="WakeToggle" OnContent="Parola «JARVIS» attiva" OffContent="Parola «JARVIS» spenta" Toggled="OnWakeToggled"
+                                  AutomationProperties.Name="Parola di attivazione" />
+                    <ToggleSwitch x:Name="SpeakToggle" OnContent="Leggo le risposte" OffContent="Non leggo le risposte" Toggled="OnSpeakToggled"
+                                  AutomationProperties.Name="Lettura delle risposte" />
+                </StackPanel>
+                <TextBlock x:Name="VoiceStatus" TextWrapping="Wrap" AutomationProperties.Name="Stato vocale" />
+                <Expander Header="Modelli vocali (scaricati solo su tua conferma)" HorizontalAlignment="Stretch" AutomationProperties.Name="Modelli vocali">
+                    <StackPanel Spacing="6">
+                        <ComboBox x:Name="ModelBox" HorizontalAlignment="Stretch" SelectionChanged="OnModelSelected" AutomationProperties.Name="Modello di riconoscimento" />
+                        <TextBlock x:Name="ModelInfo" TextWrapping="Wrap" />
+                        <Button x:Name="DownloadButton" Content="Scarica…" Click="OnDownload" AutomationProperties.Name="Scarica il modello" />
+                        <ProgressBar x:Name="DownloadBar" Minimum="0" Maximum="1" Visibility="Collapsed" />
+                    </StackPanel>
+                </Expander>
+            </StackPanel>
         </Grid>
     </Grid>
 </UserControl>

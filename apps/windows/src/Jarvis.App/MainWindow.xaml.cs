@@ -41,7 +41,8 @@ public sealed partial class MainWindow : Window
         _tick.Start();
         RefreshLink();
 
-        Dashboard.CoreView.SetSource(() => PresenceSignals.From(_link.State, _dashboard?.Facts));
+        Dashboard.CoreView.SetSource(() => PresenceSignals.From(_link.State, _dashboard?.Facts, Chat.Voice?.Capturing ?? false, Chat.Voice?.Speaking ?? false));
+        Dashboard.CoreView.SetLevelSource(() => Chat.Voice?.Level ?? 0);
         Dashboard.CoreView.Active = true;
 
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jarvis");
@@ -61,7 +62,7 @@ public sealed partial class MainWindow : Window
             var dpapi = new DpapiProtector();
             var store = new JsonReplicaStore(Path.Combine(dir, "chat-cache.bin"), dpapi.Protect, dpapi.Unprotect);
             _chat = new ChatSession(new CoreChatBackend(new ConversationClient(_channel, config.PrincipalId)), _link, store);
-            Chat.Attach(_chat, null);
+            Chat.Attach(_chat, null, dir);
             _dashboard = new DashboardSession(new CoreDashboardBackend(new SystemReader(_channel)), _link);
             Dashboard.Attach(_dashboard, null);
             _ = StartChatAsync();
@@ -81,6 +82,7 @@ public sealed partial class MainWindow : Window
             _sync.Stop();
             _channel?.Dispose();
             _identity?.Dispose();
+            Chat.Shutdown();
             _chat?.Dispose();
         };
     }
