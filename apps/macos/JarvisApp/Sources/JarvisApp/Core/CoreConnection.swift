@@ -244,6 +244,13 @@ actor CoreConnection {
         }
     }
 
+    func renameConversation(_ id: String, title: String) async throws {
+        var req = Jarvis_V1_RenameConversationRequest()
+        req.principalID = ownerPrincipal; req.conversationID = id; req.title = title
+        var options = CallOptions.defaults; options.timeout = .seconds(5)
+        _ = try await Jarvis_V1_ConversationService.Client(wrapping: client).renameConversation(req, options: options)
+    }
+
     func turns(conversation: String) async throws -> [ChatTurn] {
         var req = Jarvis_V1_ListTurnsRequest()
         req.principalID = ownerPrincipal; req.conversationID = conversation; req.limit = 200

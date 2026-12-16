@@ -10,7 +10,8 @@ use std::sync::Arc;
 use jarvis_contracts::v1::{
     AskRequest, AskResponse, ConversationSummary, CreateConversationRequest,
     CreateConversationResponse, ListConversationsRequest, ListConversationsResponse,
-    ListTurnsRequest, ListTurnsResponse, MarkDeliveredRequest, MarkDeliveredResponse, Turn,
+    ListTurnsRequest, ListTurnsResponse, MarkDeliveredRequest, MarkDeliveredResponse,
+    RenameConversationRequest, RenameConversationResponse, Turn,
     conversation_service_server::ConversationService,
 };
 use jarvis_domain::reference::{Resolution, Turn as RefTurn, resolve};
@@ -810,6 +811,33 @@ impl ConversationService for Svc {
             assistant_turn: Some(to_proto(&reply, None)),
             duplicate: !created,
         }))
+    }
+
+    async fn rename_conversation(
+        &self,
+        req: Request<RenameConversationRequest>,
+    ) -> Result<Response<RenameConversationResponse>, GrpcStatus> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "conversation.rename")
+            .await?;
+        let r = req.into_inner();
+        let conv = Uuid::parse_str(&r.conversation_id)
+            .map_err(|_| GrpcStatus::invalid_argument("conversation_id"))?;
+        let done = self
+            .0
+            .store
+            .rename_conversation(conv, &principal, &r.title)
+            .await
+            .map_err(|e| match e {
+                jarvis_store::StoreError::Rejected(_) => {
+                    GrpcStatus::invalid_argument("title must be 1-200 characters")
+                }
+                _ => GrpcStatus::unavailable("conversation store unavailable"),
+            })?;
+        if !done {
+            return Err(GrpcStatus::permission_denied("not your conversation"));
+        }
+        Ok(Response::new(RenameConversationResponse {}))
     }
 
     async fn list_conversations(

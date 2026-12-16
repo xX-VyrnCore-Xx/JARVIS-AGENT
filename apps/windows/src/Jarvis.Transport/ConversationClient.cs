@@ -1,0 +1,40 @@
+using Grpc.Net.Client;
+using Jarvis.V1;
+
+namespace Jarvis.Transport;
+
+/// <summary>One conversation in the Core's history.</summary>
+public sealed record ConversationInfo(string Id, string Title, DateTimeOffset? LastActivity, ulong TurnCount);
+
+/// <summary>History and chat over the paired channel. The Core holds the history; this client keeps no authoritative copy.</summary>
+public sealed class ConversationClient(GrpcChannel channel, string principalId)
+{
+    private readonly ConversationService.ConversationServiceClient _c = new(channel);
+
+    private static DateTime Deadline() => DateTime.UtcNow.AddSeconds(10);
+
+    /// <summary>Newest activity first; pass the last item's <c>LastActivity</c> as <paramref name="before"/> for the next page.</summary>
+    public async Task<IReadOnlyList<ConversationInfo>> ListAsync(uint limit = 50, DateTimeOffset? before = null, CancellationToken ct = default)
+    {
+        var r = await _c.ListConversationsAsync(
+            new ListConversationsRequest { PrincipalId = principalId, Limit = limit, Before = before?.ToString("O", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty },
+            deadline: Deadline(), cancellationToken: ct).ConfigureAwait(false);
+        return [.. r.Conversations.Select(c => new ConversationInfo(
+            c.ConversationId, c.Title,
+            DateTimeOffset.TryParse(c.LastActivity, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var t) ? t : null,
+            c.TurnCount))];
+    }
+
+    public async Task<IReadOnlyList<Turn>> TurnsAsync(string conversationId, ulong afterSeq = 0, uint limit = 200, CancellationToken ct = default)
+    {
+        var r = await _c.ListAsync(
+            new ListTurnsRequest { PrincipalId = principalId, ConversationId = conversationId, AfterSeq = afterSeq, Limit = limit },
+            deadline: Deadline(), cancellationToken: ct).ConfigureAwait(false);
+        return [.. r.Turns];
+    }
+
+    public async Task RenameAsync(string conversationId, string title, CancellationToken ct = default) =>
+        await _c.RenameConversationAsync(
+            new RenameConversationRequest { PrincipalId = principalId, ConversationId = conversationId, Title = title },
+            deadline: Deadline(), cancellationToken: ct).ConfigureAwait(false);
+}

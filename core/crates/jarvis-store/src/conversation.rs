@@ -190,6 +190,30 @@ impl Store {
             .collect())
     }
 
+    /// Renames the owner's conversation; false when it is not theirs. The title is the only thing that changes.
+    pub async fn rename_conversation(
+        &self,
+        conversation: Uuid,
+        owner: &str,
+        title: &str,
+    ) -> Result<bool, StoreError> {
+        let title = title.trim();
+        if title.is_empty() || title.chars().count() > 200 {
+            return Err(reject(
+                ErrorClass::InvalidArgument,
+                "conversation.title",
+                "title must be 1-200 characters",
+            ));
+        }
+        let c = self.pool().get().await?;
+        Ok(c.execute(
+            "update core.conversation set title = $3 where conversation_id = $1 and owner = $2",
+            &[&conversation, &owner, &title],
+        )
+        .await?
+            == 1)
+    }
+
     /// Whether `owner` owns the conversation, and its classification.
     pub async fn conversation_class(
         &self,

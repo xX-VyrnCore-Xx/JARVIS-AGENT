@@ -6,6 +6,8 @@ struct ChatView: View {
     let model: DashboardViewModel
     @State private var draft = ""
     @FocusState private var focused: Bool
+    @State private var renaming = false
+    @State private var newTitle = ""
 
     var body: some View {
         GlassPanel(title: "Chat", symbol: "bubble.left.and.bubble.right") {
@@ -72,11 +74,23 @@ struct ChatView: View {
                 Label("Cronologia (\(model.conversations.count))", systemImage: "clock.arrow.circlepath")
             }
             .menuStyle(.borderlessButton).fixedSize().disabled(model.conversations.isEmpty)
+            Button("Rinomina", systemImage: "pencil") {
+                newTitle = model.conversations.first { $0.id == model.currentConversationID }?.title ?? ""
+                renaming = true
+            }
+            .buttonStyle(.plain).foregroundStyle(DS.Palette.cyan).disabled(model.currentConversationID == nil)
             Spacer()
             Button("Nuova", systemImage: "plus") { model.startNewConversation() }
                 .buttonStyle(.plain).foregroundStyle(DS.Palette.cyan)
         }
         .font(DS.Typeface.caption)
+        .alert("Rinomina conversazione", isPresented: $renaming) {
+            TextField("Titolo", text: $newTitle)
+            Button("Annulla", role: .cancel) {}
+            Button("Salva") {
+                if let id = model.currentConversationID { Task { await model.renameConversation(id, to: newTitle) } }
+            }
+        }
     }
 
     private var canSend: Bool { model.linkState == .online }

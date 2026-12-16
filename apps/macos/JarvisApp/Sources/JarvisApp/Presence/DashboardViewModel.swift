@@ -575,6 +575,13 @@ final class DashboardViewModel {
         await loadChat()
     }
 
+    /// Renames a conversation in the Core's history, so every paired device shows the new title.
+    func renameConversation(_ id: String, to title: String) async {
+        guard let connection else { return }
+        do { try await connection.renameConversation(id, title: title); chatError = nil } catch { chatError = "Il Core non ha rinominato: \(error)" }
+        await loadChat()
+    }
+
     /// Starts a new conversation on the next message.
     func startNewConversation() {
         conversationID = nil; UserDefaults.standard.removeObject(forKey: "jarvis.conversation.id"); chatTurns = []

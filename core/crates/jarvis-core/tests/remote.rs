@@ -585,6 +585,58 @@ async fn the_dotnet_device_transport_pairs_with_the_real_core_and_is_pinned() {
         String::from_utf8_lossy(&ok.stderr)
     );
     assert!(out.contains("paired as win-dev1"), "{out}");
+    // History from the .NET device: list, rename, read back.
+    {
+        use jarvis_contracts::v1::{
+            CreateConversationRequest, conversation_service_client::ConversationServiceClient,
+        };
+        let now = OffsetDateTime::now_utc();
+        for a in [
+            "conversation.create",
+            "conversation.read",
+            "conversation.rename",
+        ] {
+            e.store
+                .add_rule("win-dev1", a, Effect::Allow, now)
+                .await
+                .unwrap();
+        }
+        let id = ConversationServiceClient::new(owner(&e.sock).await)
+            .create(CreateConversationRequest {
+                principal_id: "win-dev1".into(),
+                title: "da Mac".into(),
+                classification: "internal".into(),
+            })
+            .await
+            .unwrap()
+            .into_inner()
+            .conversation_id;
+        let listed = run("conversations", &["--principal", "win-dev1"], &fp);
+        let text = String::from_utf8_lossy(&listed.stdout).to_string();
+        assert!(
+            listed.status.success() && text.contains(&id) && text.contains("da Mac"),
+            "{text}"
+        );
+        let renamed = run(
+            "rename",
+            &[
+                "--principal",
+                "win-dev1",
+                "--conversation",
+                &id,
+                "--title",
+                "da Windows",
+            ],
+            &fp,
+        );
+        assert!(
+            renamed.status.success(),
+            "{}",
+            String::from_utf8_lossy(&renamed.stderr)
+        );
+        let after = run("conversations", &["--principal", "win-dev1"], &fp);
+        assert!(String::from_utf8_lossy(&after.stdout).contains("da Windows"));
+    }
     let again = run("pair", &["--code", &code], &fp);
     assert!(!again.status.success(), "a pairing code works once");
     // The device ends its own binding.
@@ -619,6 +671,7 @@ async fn a_device_paired_as_the_owner_lists_the_same_conversations_and_a_strange
     for (p, a) in [
         ("sync-owner", "conversation.create"),
         ("sync-owner", "conversation.read"),
+        ("sync-owner", "conversation.rename"),
         ("sync-other", "conversation.read"),
     ] {
         e.store.add_rule(p, a, Effect::Allow, now).await.unwrap();
@@ -670,6 +723,32 @@ async fn a_device_paired_as_the_owner_lists_the_same_conversations_and_a_strange
         next.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(),
         ["uno"]
     );
+    // Rename from the second device shows up in the list; a blank title is refused; a stranger cannot rename it.
+    let target = all[2].conversation_id.clone();
+    let rn = |p: &str, t: &str| jarvis_contracts::v1::RenameConversationRequest {
+        principal_id: p.into(),
+        conversation_id: target.clone(),
+        title: t.into(),
+    };
+    remote_c
+        .rename_conversation(rn("sync-owner", "  Progetto Alfa "))
+        .await
+        .unwrap();
+    assert_eq!(
+        remote_c
+            .rename_conversation(rn("sync-owner", "   "))
+            .await
+            .unwrap_err()
+            .code(),
+        tonic::Code::InvalidArgument
+    );
+    let again = remote_c
+        .list_conversations(req(0, ""))
+        .await
+        .unwrap()
+        .into_inner()
+        .conversations;
+    assert!(again.iter().any(|c| c.title == "Progetto Alfa"));
     // The same device cannot claim to be somebody else.
     let spoof = remote_c
         .list_conversations(ListConversationsRequest {

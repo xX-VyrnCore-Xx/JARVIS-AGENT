@@ -431,3 +431,6 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 ## 0.5.0 — history across devices
 * Core: `ListConversations`; remote devices paired as the owner. Test: real PostgreSQL + TLS listener. Not done: goals, memory, connectors and settings are still local-socket only, so a Windows device sees chat history now and the rest in later slices (ADR-029).
 * Core view: voice ripples (driven by the measured playback level) and a state-change shock wave; offscreen renders reviewed, not a live screen.
+
+## 0.5.1 — rename conversations
+* Core `RenameConversation` tested on real PostgreSQL via the TLS listener. Rename button not seen on a live screen. .NET `ConversationClient` and CLI history commands: built, end-to-end run NOT_RUN on this host.

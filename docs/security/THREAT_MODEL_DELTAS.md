@@ -149,3 +149,6 @@ not exist, or a migration is not mentioned (REQ-SEC-005, AT-SEC-005).
 - Residual: a stolen paired device (and its DPAPI/0600-protected key) can read and write the owner's conversations until revoked. Mitigation: pair only your own machines, revoke from the Security view, the device key is sealed with DPAPI on Windows.
 - New read: `ListConversations` returns titles and times of the caller's own conversations only. Titles are now the first 48 characters of the first message, so they can contain what the owner typed (stored in the same Core database).
 - Negative tests: `remote.rs::a_device_paired_as_the_owner_lists_the_same_conversations_and_a_stranger_sees_none` (stranger sees none; spoofing another principal is denied).
+
+## Slice 47 — Rename conversations
+- New write: a paired device (bound to the owner) can change the title of the owner's conversations (`conversation.rename`, default-deny policy, own conversations only, 1–200 characters). It cannot touch turns. Residual: a stolen paired device can rename history until revoked. Negative tests are in the `remote.rs` sync test (blank title, stranger).

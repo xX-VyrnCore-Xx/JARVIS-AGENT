@@ -12,6 +12,9 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.5.1 — 2026-12-16 — rename conversations, history from the .NET client
+- Added: `ConversationService.RenameConversation` (own conversations only, title 1–200 characters, turns untouched; owner action `conversation.rename`), a "Rinomina" button in the chat, `Jarvis.Transport.ConversationClient` and `jarvis-device conversations|history|rename`. Tested against real PostgreSQL over the TLS listener (rename from a second device, blank title refused, stranger cannot rename); the .NET CLI path is compiled but its end-to-end run is SKIPPED on this Mac (no TLS 1.3 in .NET here) and still needs Windows 11/Linux.
+
 ## 0.5.0 — 2026-12-16 — history on every device, livelier core
 - Added: `ConversationService.ListConversations` (own conversations, newest first, paged) with a real-PostgreSQL test over the TLS listener; the chat has a "Cronologia" menu and adopts the newest conversation on a fresh install or second device; conversation titles come from the first message; devices paired from Settings are bound to the owner (ADR-029, threat model slice 46).
 - Changed: the core shows voice ripples while sound plays and a shock wave when its state changes; fixed a visible seam in the energy filaments (checked on offscreen renders only).

@@ -222,6 +222,8 @@ service ConversationService {
   rpc List(ListTurnsRequest) returns (ListTurnsResponse);
   // The principal's own conversations, newest activity first: what a second device needs to show the same history.
   rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
+  // Changes only the title of one of the caller's own conversations; turns are never touched.
+  rpc RenameConversation(RenameConversationRequest) returns (RenameConversationResponse);
   // The owner interrupted a spoken reply: records how much was actually heard (REQ-CNV-004).
   rpc MarkDelivered(MarkDeliveredRequest) returns (MarkDeliveredResponse);
 }
@@ -293,6 +295,15 @@ message ListConversationsRequest {
   // page's last `last_activity` is the cursor.
   string before = 3;
 }
+
+message RenameConversationRequest {
+  string principal_id = 1;
+  string conversation_id = 2;
+  // 1..200 characters after trimming.
+  string title = 3;
+}
+
+message RenameConversationResponse {}
 
 message ConversationSummary {
   string conversation_id = 1;

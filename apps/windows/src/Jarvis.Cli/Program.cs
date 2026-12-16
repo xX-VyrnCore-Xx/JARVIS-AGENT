@@ -1,6 +1,7 @@
 using Jarvis.Transport;
 
 // jarvis-device pair   --host H --port P --fingerprint HEX --code CODE --identity-dir DIR [--name NAME]
+// jarvis-device conversations|history|rename  (same options, plus --principal P and for history/rename --conversation ID [--title T])
 // jarvis-device revoke --host H --port P --fingerprint HEX --identity-dir DIR
 // A command-line device: the same transport the Windows app uses, usable on any .NET host to check a Core's remote listener.
 static string? Arg(string[] a, string name)
@@ -9,7 +10,7 @@ static string? Arg(string[] a, string name)
     return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
 }
 
-if (args.Length < 1 || (args[0] != "pair" && args[0] != "revoke"))
+if (args.Length < 1 || (args[0] is not ("pair" or "revoke" or "conversations" or "history" or "rename")))
 {
     Console.Error.WriteLine("usage: jarvis-device pair|revoke --host H --port P --fingerprint HEX --identity-dir DIR [--code CODE] [--name NAME]");
     return 2;
@@ -39,10 +40,47 @@ try
 
         Console.WriteLine("paired as " + await Pairing.PairAsync(host, p, fp, device, code));
     }
-    else
+    else if (args[0] == "revoke")
     {
         await Pairing.RevokeSelfAsync(host, p, fp, device);
         Console.WriteLine("revoked");
+    }
+    else
+    {
+        var principal = Arg(args, "principal");
+        if (principal is null)
+        {
+            Console.Error.WriteLine("error: --principal is required");
+            return 2;
+        }
+
+        using var channel = PinnedChannel.Create(host, p, fp, device);
+        var chat = new ConversationClient(channel, principal);
+        var conv = Arg(args, "conversation");
+        if (args[0] == "conversations")
+        {
+            foreach (var c in await chat.ListAsync())
+            {
+                Console.WriteLine($"{c.Id}\t{c.LastActivity:O}\t{c.TurnCount}\t{c.Title}");
+            }
+        }
+        else if (conv is null)
+        {
+            Console.Error.WriteLine("error: --conversation is required");
+            return 2;
+        }
+        else if (args[0] == "history")
+        {
+            foreach (var t in await chat.TurnsAsync(conv))
+            {
+                Console.WriteLine($"{t.Seq}\t{t.Role}\t{t.Content}");
+            }
+        }
+        else
+        {
+            await chat.RenameAsync(conv, Arg(args, "title") ?? string.Empty);
+            Console.WriteLine("renamed");
+        }
     }
 
     return 0;

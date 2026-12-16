@@ -1913,6 +1913,19 @@ public enum Jarvis_V1_ConversationService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "RenameConversation" metadata.
+        public enum RenameConversation: Sendable {
+            /// Request type for "RenameConversation".
+            public typealias Input = Jarvis_V1_RenameConversationRequest
+            /// Response type for "RenameConversation".
+            public typealias Output = Jarvis_V1_RenameConversationResponse
+            /// Descriptor for "RenameConversation".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ConversationService"),
+                method: "RenameConversation",
+                type: .unary
+            )
+        }
         /// Namespace for "MarkDelivered" metadata.
         public enum MarkDelivered: Sendable {
             /// Request type for "MarkDelivered".
@@ -1932,6 +1945,7 @@ public enum Jarvis_V1_ConversationService: Sendable {
             Ask.descriptor,
             List.descriptor,
             ListConversations.descriptor,
+            RenameConversation.descriptor,
             MarkDelivered.descriptor
         ]
     }
@@ -2035,6 +2049,29 @@ extension Jarvis_V1_ConversationService {
             deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ListConversationsResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ListConversationsResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "RenameConversation" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Changes only the title of one of the caller's own conversations; turns are never touched.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_RenameConversationRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_RenameConversationRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_RenameConversationResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func renameConversation<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_RenameConversationRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_RenameConversationRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_RenameConversationResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_RenameConversationResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "MarkDelivered" method.
@@ -2206,6 +2243,40 @@ extension Jarvis_V1_ConversationService {
             )
         }
 
+        /// Call the "RenameConversation" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Changes only the title of one of the caller's own conversations; turns are never touched.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_RenameConversationRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_RenameConversationRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_RenameConversationResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func renameConversation<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_RenameConversationRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_RenameConversationRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_RenameConversationResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_RenameConversationResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_ConversationService.Method.RenameConversation.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
         /// Call the "MarkDelivered" method.
         ///
         /// > Source IDL Documentation:
@@ -2344,6 +2415,35 @@ extension Jarvis_V1_ConversationService.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_ListConversationsRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ListConversationsResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "RenameConversation" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Changes only the title of one of the caller's own conversations; turns are never touched.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_RenameConversationRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func renameConversation<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_RenameConversationRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_RenameConversationResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.renameConversation(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_RenameConversationRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_RenameConversationResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -2496,6 +2596,39 @@ extension Jarvis_V1_ConversationService.ClientProtocol {
             metadata: metadata
         )
         return try await self.listConversations(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "RenameConversation" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Changes only the title of one of the caller's own conversations; turns are never touched.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func renameConversation<Result>(
+        _ message: Jarvis_V1_RenameConversationRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_RenameConversationResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_RenameConversationRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.renameConversation(
             request: request,
             options: options,
             onResponse: handleResponse
