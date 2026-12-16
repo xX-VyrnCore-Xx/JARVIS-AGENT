@@ -10,6 +10,10 @@ struct GoalsView: View {
     @State private var actions: Set<String> = ["tool.fs.tree"]
     @State private var budget = 5
     @State private var scheduling: GoalRow?
+    @State private var steps: [StepSpec] = []
+    @State private var stepTool = "fs.tree"
+    @State private var stepArg = "."
+    @State private var stepCriterion = ""
 
     private static let choices: [(String, String)] = [
         ("tool.fs.tree", "Vedere la struttura dei file"), ("tool.fs.list", "Elencare cartelle"), ("tool.fs.search", "Cercare nei file"),
@@ -21,6 +25,7 @@ struct GoalsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.Space.m) {
                     killSwitch
+                    levelsCard
                     if let n = model.panelNote { Text(n).font(DS.Typeface.caption).foregroundStyle(DS.Palette.warning) }
                     HStack {
                         Text("Obiettivi").font(DS.Typeface.title)
@@ -39,7 +44,7 @@ struct GoalsView: View {
                     }
                     ForEach(model.triggerRows) { t in trigger(t) }
                     Text(
-                        "Quando una programmazione scatta, il Core registra l'avvio rispettando budget, orari di silenzio, limite giornaliero e interruttore. Eseguire in autonomia i passi dell'obiettivo non è ancora collegato: i conteggi mostrano solo gli avvii registrati."
+                        "Quando una programmazione scatta, il Core esegue da solo i passi dell'obiettivo, uno dopo l'altro, solo se lo strumento è «Autonomo» e solo in sola lettura. Si ferma al primo passo che fallisce o che non può partire, rispetta budget, orari di silenzio, limite giornaliero e interruttore, e un criterio collegato a un passo viene confermato solo da ciò che il Core ha osservato."
                     )
                     .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
                 }.frame(maxWidth: .infinity, alignment: .leading)
@@ -71,6 +76,58 @@ struct GoalsView: View {
         .background(RoundedRectangle(cornerRadius: DS.Radius.control).fill(DS.Palette.surface.opacity(0.6)))
     }
 
+    private var levelsCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Quanta autonomia concedi a ogni strumento").font(DS.Typeface.title)
+            Text("Un passo programmato parte da solo solo se lo strumento è almeno «Autonomo». Sono ammessi soltanto strumenti di sola lettura: una scrittura non può mai essere autonoma.")
+                .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+            ForEach(model.autonomyInfo?.levels ?? []) { l in
+                HStack {
+                    Text(l.id.replacingOccurrences(of: "tool.", with: "")).font(DS.Typeface.body)
+                    Spacer()
+                    Picker("", selection: Binding(get: { min(l.level, 3) }, set: { v in Task { await model.setLevel(l.id, v) } })) {
+                        Text("Osserva").tag(0); Text("Suggerisci").tag(1); Text("Chiedi").tag(2); Text("Autonomo").tag(3)
+                    }.labelsHidden().frame(width: 150)
+                }
+            }
+        }
+        .padding(DS.Space.m)
+        .background(RoundedRectangle(cornerRadius: DS.Radius.control).fill(DS.Palette.surface.opacity(0.6)))
+    }
+
+    private static let stepTools: [(String, String, String)] = [
+        ("fs.tree", "Struttura dei file", "path"), ("fs.list", "Elenco di una cartella", "path"), ("fs.search", "Cerca testo nei file", "query"),
+        ("fs.read", "Leggi un file", "path"), ("time.now", "Ora locale", ""), ("calc.eval", "Calcolo", "expression"),
+    ]
+
+    private var stepsEditor: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Passi eseguiti in autonomia (fissi dopo la creazione)").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+            ForEach(Array(steps.enumerated()), id: \.element.id) { i, st in
+                HStack {
+                    Text("\(i + 1). \(st.tool) \(st.args.values.joined(separator: " "))" + (st.criterion.isEmpty ? "" : " → \(st.criterion)")).font(DS.Typeface.body)
+                    Spacer()
+                    Button("Togli") { steps.remove(at: i) }.controlSize(.small)
+                }
+            }
+            HStack {
+                Picker("", selection: $stepTool) { ForEach(Self.stepTools, id: \.0) { Text($0.1).tag($0.0) } }.labelsHidden().frame(width: 190)
+                if let field = Self.stepTools.first(where: { $0.0 == stepTool })?.2, !field.isEmpty {
+                    TextField(field == "path" ? "percorso (. = tutta la cartella)" : field == "query" ? "testo da cercare" : "espressione", text: $stepArg).textFieldStyle(.roundedBorder)
+                }
+                Picker("", selection: $stepCriterion) {
+                    Text("nessun criterio").tag("")
+                    ForEach(Array(criteria.split(separator: "\n").enumerated()), id: \.offset) { i, _ in Text("conferma c\(i + 1)").tag("c\(i + 1)") }
+                }.labelsHidden().frame(width: 150)
+                Button("Aggiungi") {
+                    guard steps.count < 8, let spec = Self.stepTools.first(where: { $0.0 == stepTool }) else { return }
+                    steps.append(StepSpec(tool: stepTool, args: spec.2.isEmpty ? [:] : [spec.2: stepArg], criterion: stepCriterion))
+                    actions.insert("tool.\(stepTool)")
+                }
+            }
+        }
+    }
+
     private var form: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Cosa vuoi ottenere", text: $description).textFieldStyle(.roundedBorder)
@@ -81,12 +138,13 @@ struct GoalsView: View {
             ForEach(Self.choices, id: \.0) { c in
                 Toggle(c.1, isOn: Binding(get: { actions.contains(c.0) }, set: { if $0 { actions.insert(c.0) } else { actions.remove(c.0) } }))
             }
+            stepsEditor
             Stepper("Avvii consentiti: \(budget)", value: $budget, in: 1...100)
             Button("Crea bozza") {
                 let list = criteria.split(separator: "\n").map(String.init)
                 Task {
-                    if await model.createGoal(description: description, criteria: list, actions: Array(actions), budget: budget, priority: 3) {
-                        description = ""; criteria = ""; creating = false
+                    if await model.createGoal(description: description, criteria: list, actions: Array(actions), budget: budget, priority: 3, steps: steps) {
+                        description = ""; criteria = ""; steps = []; creating = false
                     }
                 }
             }.buttonStyle(.borderedProminent).tint(DS.Palette.cyan)
@@ -106,6 +164,22 @@ struct GoalsView: View {
             KeyValueRow(key: "Criteri verificati", value: "\(g.met) su \(g.total)")
             KeyValueRow(key: "Avvii", value: "\(g.runsStarted) su \(g.budgetRuns)")
             KeyValueRow(key: "Azioni", value: g.actions.map { $0.replacingOccurrences(of: "tool.", with: "") }.joined(separator: ", "))
+            if !g.steps.isEmpty {
+                ForEach(g.steps) { st in
+                    let low = (model.autonomyInfo?.levels.first { $0.id == "tool.\(st.tool)" }?.level ?? 0) < 3
+                    Text("Passo \(st.id): \(st.tool) \(st.args)" + (low ? " — livello troppo basso: non partirà" : "")).font(DS.Typeface.caption)
+                        .foregroundStyle(low ? DS.Palette.warning : DS.Palette.textSecondary)
+                }
+            }
+            ForEach(g.results.prefix(4)) { r in
+                HStack(alignment: .top, spacing: 6) {
+                    StatusDot(tone: r.state == "SUCCEEDED" ? .ok : r.state == "HELD" ? .warning : .failure)
+                    Text(
+                        "\(Date(timeIntervalSince1970: TimeInterval(r.at)).formatted(date: .omitted, time: .shortened)) · \(r.tool): \(r.state == "SUCCEEDED" ? "riuscito" : r.state == "HELD" ? "trattenuto" : "fallito") — \(r.detail.prefix(140))"
+                    )
+                    .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary).lineLimit(2)
+                }
+            }
             if g.needsReview { Text("In attesa della tua revisione.").font(DS.Typeface.caption).foregroundStyle(DS.Palette.warning) }
             if g.state == "ACTIVE" || g.state == "APPROVED" || g.state == "PAUSED" {
                 ForEach(Array(g.criteria.enumerated()), id: \.offset) { i, c in

@@ -610,8 +610,17 @@ impl Daemon {
                 // Autonomy runs inside the Core, never in a client: due triggers fire, expired goals
                 // pause, overlong autonomous runs stop. Every step is gated by the owner's policy.
                 let now = renewer.clock.now();
-                if let Err(e) = renewer.store.poll_triggers(now).await {
-                    warn!(error = %e, "trigger poll failed");
+                match renewer.store.poll_triggers(now).await {
+                    Ok(fired) => {
+                        for (_, outcome) in fired {
+                            if let jarvis_store::FireOutcome::Started(run) = outcome {
+                                // Each started run is carried out in its own task so a slow step never delays the loop.
+                                let d = renewer.clone();
+                                tokio::spawn(async move { d.run_goal_steps(run).await });
+                            }
+                        }
+                    }
+                    Err(e) => warn!(error = %e, "trigger poll failed"),
                 }
                 if let Err(e) = renewer.store.expire_goals(now).await {
                     warn!(error = %e, "goal expiry failed");

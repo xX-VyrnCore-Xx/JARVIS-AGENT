@@ -759,6 +759,19 @@ impl Store {
             let Some(slot) = t.latest_slot(now.unix_timestamp()) else {
                 continue;
             };
+            // A schedule starts from when it was created: a daily 09:00 trigger made at 10:00 waits for tomorrow.
+            let created: OffsetDateTime = {
+                let c = self.pool().get().await?;
+                c.query_one(
+                    "select created_at from core.trigger where trigger_id = $1",
+                    &[&id],
+                )
+                .await?
+                .get(0)
+            };
+            if slot < created.unix_timestamp() {
+                continue;
+            }
             out.push((
                 id,
                 self.fire_trigger(id, &format!("slot:{slot}"), now).await?,

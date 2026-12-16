@@ -96,7 +96,11 @@ async fn a_due_trigger_starts_a_run_with_no_client_connected_and_a_restart_never
         cooldown_secs: 0,
         expires_at: (t + time::Duration::days(1)).unix_timestamp(),
     };
-    store.create_trigger(goal, &trig, "owner", t).await.unwrap();
+    // Created two hours ago, so the current hour's slot lies after its creation (a schedule never fires a slot older than itself).
+    store
+        .create_trigger(goal, &trig, "owner", t - time::Duration::hours(2))
+        .await
+        .unwrap();
     // Quiet hours would hold the run; the default policy has none.
 
     let mut core = spawn_core(&cl, &sock, &keys);

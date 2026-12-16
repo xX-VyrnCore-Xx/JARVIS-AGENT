@@ -1718,6 +1718,68 @@ public nonisolated struct Jarvis_V1_GoalInfo: Sendable {
 
   public var criteria: [String] = []
 
+  public var steps: [Jarvis_V1_GoalStepInfo] = []
+
+  /// Newest first: what the last autonomous runs did.
+  public var results: [Jarvis_V1_StepResultInfo] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_GoalStepInfo: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var ord: Int32 = 0
+
+  public var tool: String = String()
+
+  public var args: String = String()
+
+  public var criterionKey: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_StepResultInfo: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var runID: String = String()
+
+  public var ord: Int32 = 0
+
+  public var tool: String = String()
+
+  public var state: String = String()
+
+  public var detail: String = String()
+
+  public var at: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_GoalStepSpec: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var tool: String = String()
+
+  public var args: Dictionary<String,String> = [:]
+
+  /// Criterion key (c1, c2, ...) that this step's success evidences.
+  public var criterionKey: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1765,6 +1827,9 @@ public nonisolated struct Jarvis_V1_CreateGoalRequest: Sendable {
   public var budgetRuns: Int32 = 0
 
   public var priority: Int32 = 0
+
+  /// Steps an autonomous run performs, in order. Read-only tools inside `actions`; fixed once the goal exists.
+  public var steps: [Jarvis_V1_GoalStepSpec] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1997,6 +2062,49 @@ public nonisolated struct Jarvis_V1_AutonomyResponse: Sendable {
   public var maxRunSecs: Int64 = 0
 
   public var starts24H: Int64 = 0
+
+  /// The autonomy level (0..5) per read-only capability; autonomous steps run only at 3 or above.
+  public var levels: [Jarvis_V1_CapabilityLevel] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_CapabilityLevel: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var capability: String = String()
+
+  public var level: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_SetLevelRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var principalID: String = String()
+
+  public var capability: String = String()
+
+  public var level: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_SetLevelResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -5722,7 +5830,7 @@ nonisolated extension Jarvis_V1_DecideAgentResponse: SwiftProtobuf.Message, Swif
 
 nonisolated extension Jarvis_V1_GoalInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GoalInfo"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}goal_id\0\u{1}description\0\u{1}state\0\u{1}priority\0\u{3}runs_started\0\u{3}budget_runs\0\u{3}criteria_met\0\u{3}criteria_total\0\u{3}needs_review\0\u{3}blocked_by\0\u{3}scope_actions\0\u{1}criteria\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}goal_id\0\u{1}description\0\u{1}state\0\u{1}priority\0\u{3}runs_started\0\u{3}budget_runs\0\u{3}criteria_met\0\u{3}criteria_total\0\u{3}needs_review\0\u{3}blocked_by\0\u{3}scope_actions\0\u{1}criteria\0\u{1}steps\0\u{1}results\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5742,6 +5850,8 @@ nonisolated extension Jarvis_V1_GoalInfo: SwiftProtobuf.Message, SwiftProtobuf._
       case 10: try { try decoder.decodeSingularStringField(value: &self.blockedBy) }()
       case 11: try { try decoder.decodeRepeatedStringField(value: &self.scopeActions) }()
       case 12: try { try decoder.decodeRepeatedStringField(value: &self.criteria) }()
+      case 13: try { try decoder.decodeRepeatedMessageField(value: &self.steps) }()
+      case 14: try { try decoder.decodeRepeatedMessageField(value: &self.results) }()
       default: break
       }
     }
@@ -5784,6 +5894,12 @@ nonisolated extension Jarvis_V1_GoalInfo: SwiftProtobuf.Message, SwiftProtobuf._
     if !self.criteria.isEmpty {
       try visitor.visitRepeatedStringField(value: self.criteria, fieldNumber: 12)
     }
+    if !self.steps.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.steps, fieldNumber: 13)
+    }
+    if !self.results.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.results, fieldNumber: 14)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -5800,6 +5916,148 @@ nonisolated extension Jarvis_V1_GoalInfo: SwiftProtobuf.Message, SwiftProtobuf._
     if lhs.blockedBy != rhs.blockedBy {return false}
     if lhs.scopeActions != rhs.scopeActions {return false}
     if lhs.criteria != rhs.criteria {return false}
+    if lhs.steps != rhs.steps {return false}
+    if lhs.results != rhs.results {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_GoalStepInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GoalStepInfo"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ord\0\u{1}tool\0\u{1}args\0\u{3}criterion_key\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt32Field(value: &self.ord) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.tool) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.args) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.criterionKey) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.ord != 0 {
+      try visitor.visitSingularInt32Field(value: self.ord, fieldNumber: 1)
+    }
+    if !self.tool.isEmpty {
+      try visitor.visitSingularStringField(value: self.tool, fieldNumber: 2)
+    }
+    if !self.args.isEmpty {
+      try visitor.visitSingularStringField(value: self.args, fieldNumber: 3)
+    }
+    if !self.criterionKey.isEmpty {
+      try visitor.visitSingularStringField(value: self.criterionKey, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_GoalStepInfo, rhs: Jarvis_V1_GoalStepInfo) -> Bool {
+    if lhs.ord != rhs.ord {return false}
+    if lhs.tool != rhs.tool {return false}
+    if lhs.args != rhs.args {return false}
+    if lhs.criterionKey != rhs.criterionKey {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_StepResultInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".StepResultInfo"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}run_id\0\u{1}ord\0\u{1}tool\0\u{1}state\0\u{1}detail\0\u{1}at\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.runID) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.ord) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.tool) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.state) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.detail) }()
+      case 6: try { try decoder.decodeSingularInt64Field(value: &self.at) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.runID.isEmpty {
+      try visitor.visitSingularStringField(value: self.runID, fieldNumber: 1)
+    }
+    if self.ord != 0 {
+      try visitor.visitSingularInt32Field(value: self.ord, fieldNumber: 2)
+    }
+    if !self.tool.isEmpty {
+      try visitor.visitSingularStringField(value: self.tool, fieldNumber: 3)
+    }
+    if !self.state.isEmpty {
+      try visitor.visitSingularStringField(value: self.state, fieldNumber: 4)
+    }
+    if !self.detail.isEmpty {
+      try visitor.visitSingularStringField(value: self.detail, fieldNumber: 5)
+    }
+    if self.at != 0 {
+      try visitor.visitSingularInt64Field(value: self.at, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_StepResultInfo, rhs: Jarvis_V1_StepResultInfo) -> Bool {
+    if lhs.runID != rhs.runID {return false}
+    if lhs.ord != rhs.ord {return false}
+    if lhs.tool != rhs.tool {return false}
+    if lhs.state != rhs.state {return false}
+    if lhs.detail != rhs.detail {return false}
+    if lhs.at != rhs.at {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_GoalStepSpec: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GoalStepSpec"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}tool\0\u{1}args\0\u{3}criterion_key\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.tool) }()
+      case 2: try { try decoder.decodeMapField(fieldType: SwiftProtobuf._ProtobufMap<SwiftProtobuf.ProtobufString,SwiftProtobuf.ProtobufString>.self, value: &self.args) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.criterionKey) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.tool.isEmpty {
+      try visitor.visitSingularStringField(value: self.tool, fieldNumber: 1)
+    }
+    if !self.args.isEmpty {
+      try visitor.visitMapField(fieldType: SwiftProtobuf._ProtobufMap<SwiftProtobuf.ProtobufString,SwiftProtobuf.ProtobufString>.self, value: self.args, fieldNumber: 2)
+    }
+    if !self.criterionKey.isEmpty {
+      try visitor.visitSingularStringField(value: self.criterionKey, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_GoalStepSpec, rhs: Jarvis_V1_GoalStepSpec) -> Bool {
+    if lhs.tool != rhs.tool {return false}
+    if lhs.args != rhs.args {return false}
+    if lhs.criterionKey != rhs.criterionKey {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -5867,7 +6125,7 @@ nonisolated extension Jarvis_V1_ListGoalsResponse: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Jarvis_V1_CreateGoalRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CreateGoalRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}principal_id\0\u{1}description\0\u{1}criteria\0\u{1}actions\0\u{3}budget_runs\0\u{1}priority\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}principal_id\0\u{1}description\0\u{1}criteria\0\u{1}actions\0\u{3}budget_runs\0\u{1}priority\0\u{1}steps\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5881,6 +6139,7 @@ nonisolated extension Jarvis_V1_CreateGoalRequest: SwiftProtobuf.Message, SwiftP
       case 4: try { try decoder.decodeRepeatedStringField(value: &self.actions) }()
       case 5: try { try decoder.decodeSingularInt32Field(value: &self.budgetRuns) }()
       case 6: try { try decoder.decodeSingularInt32Field(value: &self.priority) }()
+      case 7: try { try decoder.decodeRepeatedMessageField(value: &self.steps) }()
       default: break
       }
     }
@@ -5905,6 +6164,9 @@ nonisolated extension Jarvis_V1_CreateGoalRequest: SwiftProtobuf.Message, SwiftP
     if self.priority != 0 {
       try visitor.visitSingularInt32Field(value: self.priority, fieldNumber: 6)
     }
+    if !self.steps.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.steps, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -5915,6 +6177,7 @@ nonisolated extension Jarvis_V1_CreateGoalRequest: SwiftProtobuf.Message, SwiftP
     if lhs.actions != rhs.actions {return false}
     if lhs.budgetRuns != rhs.budgetRuns {return false}
     if lhs.priority != rhs.priority {return false}
+    if lhs.steps != rhs.steps {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -6426,7 +6689,7 @@ nonisolated extension Jarvis_V1_AutonomyRequest: SwiftProtobuf.Message, SwiftPro
 
 nonisolated extension Jarvis_V1_AutonomyResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AutonomyResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}suspended\0\u{3}quiet_start\0\u{3}quiet_end\0\u{3}tz_offset_min\0\u{3}max_runs_per_day\0\u{3}max_concurrent\0\u{3}max_run_secs\0\u{3}starts_24h\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}suspended\0\u{3}quiet_start\0\u{3}quiet_end\0\u{3}tz_offset_min\0\u{3}max_runs_per_day\0\u{3}max_concurrent\0\u{3}max_run_secs\0\u{3}starts_24h\0\u{1}levels\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6442,6 +6705,7 @@ nonisolated extension Jarvis_V1_AutonomyResponse: SwiftProtobuf.Message, SwiftPr
       case 6: try { try decoder.decodeSingularUInt32Field(value: &self.maxConcurrent) }()
       case 7: try { try decoder.decodeSingularInt64Field(value: &self.maxRunSecs) }()
       case 8: try { try decoder.decodeSingularInt64Field(value: &self.starts24H) }()
+      case 9: try { try decoder.decodeRepeatedMessageField(value: &self.levels) }()
       default: break
       }
     }
@@ -6472,6 +6736,9 @@ nonisolated extension Jarvis_V1_AutonomyResponse: SwiftProtobuf.Message, SwiftPr
     if self.starts24H != 0 {
       try visitor.visitSingularInt64Field(value: self.starts24H, fieldNumber: 8)
     }
+    if !self.levels.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.levels, fieldNumber: 9)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -6484,6 +6751,101 @@ nonisolated extension Jarvis_V1_AutonomyResponse: SwiftProtobuf.Message, SwiftPr
     if lhs.maxConcurrent != rhs.maxConcurrent {return false}
     if lhs.maxRunSecs != rhs.maxRunSecs {return false}
     if lhs.starts24H != rhs.starts24H {return false}
+    if lhs.levels != rhs.levels {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_CapabilityLevel: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CapabilityLevel"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}capability\0\u{1}level\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.capability) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.level) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.capability.isEmpty {
+      try visitor.visitSingularStringField(value: self.capability, fieldNumber: 1)
+    }
+    if self.level != 0 {
+      try visitor.visitSingularInt32Field(value: self.level, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_CapabilityLevel, rhs: Jarvis_V1_CapabilityLevel) -> Bool {
+    if lhs.capability != rhs.capability {return false}
+    if lhs.level != rhs.level {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_SetLevelRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetLevelRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}principal_id\0\u{1}capability\0\u{1}level\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.principalID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.capability) }()
+      case 3: try { try decoder.decodeSingularInt32Field(value: &self.level) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.principalID.isEmpty {
+      try visitor.visitSingularStringField(value: self.principalID, fieldNumber: 1)
+    }
+    if !self.capability.isEmpty {
+      try visitor.visitSingularStringField(value: self.capability, fieldNumber: 2)
+    }
+    if self.level != 0 {
+      try visitor.visitSingularInt32Field(value: self.level, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_SetLevelRequest, rhs: Jarvis_V1_SetLevelRequest) -> Bool {
+    if lhs.principalID != rhs.principalID {return false}
+    if lhs.capability != rhs.capability {return false}
+    if lhs.level != rhs.level {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_SetLevelResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetLevelResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_SetLevelResponse, rhs: Jarvis_V1_SetLevelResponse) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

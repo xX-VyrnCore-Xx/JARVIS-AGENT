@@ -4,10 +4,11 @@
 
 use jarvis_contracts::v1::{
     AddTriggerRequest, AddTriggerResponse, AttestRequest, AttestResponse, AutonomyRequest,
-    AutonomyResponse, AutonomySwitchRequest, AutonomySwitchResponse, CreateGoalRequest,
-    CreateGoalResponse, GoalInfo, ListGoalsRequest, ListGoalsResponse, ListTriggersRequest,
-    ListTriggersResponse, MoveGoalRequest, MoveGoalResponse, SetTriggerRequest, SetTriggerResponse,
-    TriggerInfo, automation_service_server::AutomationService,
+    AutonomyResponse, AutonomySwitchRequest, AutonomySwitchResponse, CapabilityLevel,
+    CreateGoalRequest, CreateGoalResponse, GoalInfo, GoalStepInfo, ListGoalsRequest,
+    ListGoalsResponse, ListTriggersRequest, ListTriggersResponse, MoveGoalRequest,
+    MoveGoalResponse, SetLevelRequest, SetLevelResponse, SetTriggerRequest, SetTriggerResponse,
+    StepResultInfo, TriggerInfo, automation_service_server::AutomationService,
 };
 use jarvis_domain::Scope;
 use jarvis_domain::autonomy::{GoalDraft, GoalState, Schedule, Trigger};
@@ -31,6 +32,55 @@ fn store_err(e: StoreError) -> Status {
     }
 }
 
+/// Steps an autonomous run may perform: read-only, low-risk tools named in the goal's own scope, with valid arguments, each
+/// tied (optionally) to a criterion the goal really has. Fixed once the goal exists.
+fn validate_steps(
+    specs: &[jarvis_contracts::v1::GoalStepSpec],
+    draft: &GoalDraft,
+) -> Result<Vec<jarvis_store::StepDef>, Status> {
+    use jarvis_domain::tool::{self, Risk, SideEffect};
+    if specs.len() > 8 {
+        return Err(Status::invalid_argument("at most 8 steps"));
+    }
+    let mut out = Vec::new();
+    for (i, sp) in specs.iter().enumerate() {
+        let m = tool::manifest(&sp.tool)
+            .ok_or_else(|| Status::invalid_argument("unknown tool in a step"))?;
+        if m.side_effect != SideEffect::None || m.risk != Risk::Low {
+            return Err(Status::invalid_argument(
+                "autonomous steps must be read-only tools",
+            ));
+        }
+        if !draft.scope.actions().contains(&format!("tool.{}", sp.tool)) {
+            return Err(Status::invalid_argument(
+                "a step uses a tool outside the goal's scope",
+            ));
+        }
+        let mut args: Vec<(String, String)> = sp
+            .args
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        args.sort();
+        tool::validate(m, &args)
+            .map_err(|_| Status::invalid_argument("a step has invalid arguments"))?;
+        if !sp.criterion_key.is_empty()
+            && !draft.criteria.iter().any(|(k, _)| *k == sp.criterion_key)
+        {
+            return Err(Status::invalid_argument(
+                "a step names a criterion the goal does not have",
+            ));
+        }
+        out.push(jarvis_store::StepDef {
+            ord: i16::try_from(i + 1).unwrap_or(1),
+            tool: sp.tool.clone(),
+            args,
+            criterion: (!sp.criterion_key.is_empty()).then(|| sp.criterion_key.clone()),
+        });
+    }
+    Ok(out)
+}
+
 fn id(s: &str, what: &'static str) -> Result<Uuid, Status> {
     Uuid::parse_str(s).map_err(|_| Status::invalid_argument(what))
 }
@@ -44,25 +94,61 @@ impl AutomationService for Svc {
         self.authorize_principal(&req, |r| r.principal_id.clone(), "goal.read")
             .await?;
         let goals = self.0.store.list_goals().await.map_err(store_err)?;
-        Ok(Response::new(ListGoalsResponse {
-            goals: goals
-                .into_iter()
-                .map(|g| GoalInfo {
-                    goal_id: g.goal_id.to_string(),
-                    description: g.description,
-                    state: g.state,
-                    priority: g.priority,
-                    runs_started: g.runs_started,
-                    budget_runs: g.budget_runs,
-                    criteria_met: g.criteria_met,
-                    criteria_total: g.criteria_total,
-                    needs_review: g.needs_review,
-                    blocked_by: g.blocked_by,
-                    scope_actions: g.scope_actions,
-                    criteria: g.criteria,
-                })
-                .collect(),
-        }))
+        let mut out = Vec::with_capacity(goals.len());
+        for g in goals {
+            let steps = self
+                .0
+                .store
+                .goal_steps(g.goal_id)
+                .await
+                .map_err(store_err)?;
+            let results = self
+                .0
+                .store
+                .goal_results(g.goal_id, 12)
+                .await
+                .map_err(store_err)?;
+            out.push(GoalInfo {
+                goal_id: g.goal_id.to_string(),
+                description: g.description,
+                state: g.state,
+                priority: g.priority,
+                runs_started: g.runs_started,
+                budget_runs: g.budget_runs,
+                criteria_met: g.criteria_met,
+                criteria_total: g.criteria_total,
+                needs_review: g.needs_review,
+                blocked_by: g.blocked_by,
+                scope_actions: g.scope_actions,
+                criteria: g.criteria,
+                steps: steps
+                    .into_iter()
+                    .map(|st| GoalStepInfo {
+                        ord: i32::from(st.ord),
+                        tool: st.tool,
+                        args: st
+                            .args
+                            .iter()
+                            .map(|(k, v)| format!("{k}={v}"))
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                        criterion_key: st.criterion.unwrap_or_default(),
+                    })
+                    .collect(),
+                results: results
+                    .into_iter()
+                    .map(|r| StepResultInfo {
+                        run_id: r.run_id.to_string(),
+                        ord: i32::from(r.ord),
+                        tool: r.tool,
+                        state: r.state,
+                        detail: r.detail,
+                        at: r.at,
+                    })
+                    .collect(),
+            });
+        }
+        Ok(Response::new(ListGoalsResponse { goals: out }))
     }
 
     async fn create_goal(
@@ -87,6 +173,7 @@ impl AutomationService for Svc {
             scope: Scope::new(r.actions.iter().map(|a| a.trim().to_owned()), String::new()),
             budget_runs: u32::try_from(r.budget_runs).unwrap_or(0),
         };
+        let steps = validate_steps(&r.steps, &draft)?;
         let goal = self
             .0
             .store
@@ -100,6 +187,23 @@ impl AutomationService for Svc {
             )
             .await
             .map_err(store_err)?;
+        if !steps.is_empty()
+            && let Err(e) = self.0.store.add_goal_steps(goal, &steps).await
+        {
+            // A goal whose steps could not be stored must not exist half-made.
+            let _ = self
+                .0
+                .store
+                .transition_goal(
+                    goal,
+                    GoalState::Cancelled,
+                    &principal,
+                    "steps not stored",
+                    self.0.clock.now(),
+                )
+                .await;
+            return Err(store_err(e));
+        }
         Ok(Response::new(CreateGoalResponse {
             goal_id: goal.to_string(),
         }))
@@ -245,10 +349,28 @@ impl AutomationService for Svc {
         &self,
         req: Request<AutonomyRequest>,
     ) -> Result<Response<AutonomyResponse>, Status> {
-        self.authorize_principal(&req, |r| r.principal_id.clone(), "autonomy.read")
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "autonomy.read")
             .await?;
         let (suspended, p) = self.0.store.autonomy_status().await.map_err(store_err)?;
         let since = self.0.clock.now() - time::Duration::hours(24);
+        let mut levels = Vec::new();
+        for m in jarvis_domain::tool::MANIFESTS.iter().filter(|m| {
+            m.side_effect == jarvis_domain::tool::SideEffect::None
+                && m.risk == jarvis_domain::tool::Risk::Low
+        }) {
+            let cap = format!("tool.{}", m.name);
+            let l = self
+                .0
+                .store
+                .autonomy_level(&principal, &cap)
+                .await
+                .map_err(store_err)?;
+            levels.push(CapabilityLevel {
+                capability: cap,
+                level: i32::from(l.as_u8()),
+            });
+        }
         Ok(Response::new(AutonomyResponse {
             suspended,
             quiet_start: p.quiet_start,
@@ -258,6 +380,7 @@ impl AutomationService for Svc {
             max_concurrent: p.max_concurrent,
             max_run_secs: p.max_run_secs,
             starts_24h: self.0.store.recent_fires(since).await.map_err(store_err)?,
+            levels,
         }))
     }
 
@@ -291,5 +414,45 @@ impl AutomationService for Svc {
                 unknown_effects: 0,
             }))
         }
+    }
+
+    async fn set_level(
+        &self,
+        req: Request<SetLevelRequest>,
+    ) -> Result<Response<SetLevelResponse>, Status> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "autonomy.control")
+            .await?;
+        let r = req.into_inner();
+        // Autonomy is only ever granted for read-only, low-risk tools; a write can never be made autonomous here.
+        let allowed = r
+            .capability
+            .strip_prefix("tool.")
+            .and_then(jarvis_domain::tool::manifest)
+            .is_some_and(|m| {
+                m.side_effect == jarvis_domain::tool::SideEffect::None
+                    && m.risk == jarvis_domain::tool::Risk::Low
+            });
+        if !allowed {
+            return Err(Status::invalid_argument(
+                "autonomy can only be granted for read-only tools",
+            ));
+        }
+        let level = u8::try_from(r.level)
+            .ok()
+            .and_then(jarvis_domain::autonomy::Level::from_u8)
+            .ok_or_else(|| Status::invalid_argument("level must be 0..5"))?;
+        self.0
+            .store
+            .set_autonomy_level(
+                &principal,
+                &r.capability,
+                level,
+                &principal,
+                self.0.clock.now(),
+            )
+            .await
+            .map_err(store_err)?;
+        Ok(Response::new(SetLevelResponse {}))
     }
 }

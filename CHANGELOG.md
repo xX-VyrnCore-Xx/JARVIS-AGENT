@@ -12,6 +12,14 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.4.5 — 2026-12-16 — Autonomous execution of goal steps (migration 0029)
+- Added: a goal can carry up to 8 fixed steps (read-only tools inside its own scope, arguments validated when it is written, immutable afterwards). When a schedule starts a run, the Core performs the steps itself, one after another, with no client present: policy and the owner's per-tool autonomy level (L3 «Autonomo») are re-checked at each step; a step that would change anything, is outside scope or below the level is HELD, never run; the run stops at the first failed or held step, when the kill switch cancels it, or at the owner's time limit. A step tied to a criterion records what the Core observed as verified evidence (success or failure).
+- Added: `SetLevel` RPC (read-only tools only; a write can never be made autonomous) and Obiettivi screen controls: autonomy level per tool, a steps editor, and the latest step results on each goal.
+- Fixed: runs started by a schedule stayed ACTIVE forever and counted against the concurrency limit, so after two starts every further start was held; runs now end SUCCEEDED or FAILED.
+- Fixed: a schedule fired a slot that lay before the trigger existed (a daily 09:00 trigger made at 10:00 ran at once); it now starts from its creation.
+- Tests: `automation.rs::an_approved_goal_runs_its_read_only_steps_on_schedule_and_never_beyond_its_level` (real Core, gRPC, PostgreSQL, real scheduler tick), store test for creation-relative slots.
+- Still not done: writes are never autonomous (by design); a Core restart mid-run leaves that run ACTIVE until the owner's time limit reaps it; not visually verified.
+
 ## 0.4.4 — 2026-12-16 — Sub-agents in chat, pathless tools, goals, automations, security, knowledge
 - Added: chat requests the sub-agents can serve («che ore sono», «panoramica del workspace», «cerca nei file X») are planned by the orchestrator and given, step by step and in waves, to the narrowest *approved* agent; the reply names who ran each step. Steps no approved agent may run are run by the Core and the reply says so. Read-only by construction. New built-in agent `clerk`.
 - Added: pathless tools `time.now` and `calc.eval` (no approval, no path; a path is refused).

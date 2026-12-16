@@ -96,7 +96,10 @@ async fn a_scheduled_task_completes_with_no_ui_connected_and_only_the_owner_can_
         cooldown_secs: 0,
         expires_at: (t + time::Duration::days(1)).unix_timestamp(),
     };
-    let tid = store.create_trigger(goal, &trig, "owner", t).await.unwrap();
+    let tid = store
+        .create_trigger(goal, &trig, "owner", t - time::Duration::hours(2))
+        .await
+        .unwrap();
     // Only the owner can attach a task to a trigger; a service principal cannot.
     let params = format!("{}\nscheduled-line\n0\n0", file.display());
     assert!(

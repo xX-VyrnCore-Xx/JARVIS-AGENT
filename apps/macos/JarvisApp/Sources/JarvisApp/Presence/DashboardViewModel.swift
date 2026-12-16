@@ -300,9 +300,9 @@ final class DashboardViewModel {
         } catch { panelNote = friendlyPanel(error) }
     }
 
-    func createGoal(description: String, criteria: [String], actions: [String], budget: Int, priority: Int) async -> Bool {
+    func createGoal(description: String, criteria: [String], actions: [String], budget: Int, priority: Int, steps: [StepSpec] = []) async -> Bool {
         guard let connection else { return false }
-        do { try await connection.createGoal(description: description, criteria: criteria, actions: actions, budget: budget, priority: priority) } catch {
+        do { try await connection.createGoal(description: description, criteria: criteria, actions: actions, budget: budget, priority: priority, steps: steps) } catch {
             panelNote = friendlyPanel(error); return false
         }
         await loadGoals(); return true
@@ -329,6 +329,12 @@ final class DashboardViewModel {
     func set(trigger: TriggerRow, enabled: Bool) async {
         guard let connection else { return }
         do { try await connection.set(trigger: trigger.id, enabled: enabled); panelNote = nil } catch { panelNote = friendlyPanel(error) }
+        await loadGoals()
+    }
+
+    func setLevel(_ capability: String, _ level: Int) async {
+        guard let connection else { return }
+        do { try await connection.setLevel(capability, level); panelNote = nil } catch { panelNote = friendlyPanel(error) }
         await loadGoals()
     }
 

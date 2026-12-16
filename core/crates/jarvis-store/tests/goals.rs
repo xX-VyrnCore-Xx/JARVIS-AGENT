@@ -485,7 +485,23 @@ async fn a_duplicate_event_or_a_restarted_clock_never_starts_a_second_run() {
         },
         ..event_trigger("schedule")
     };
-    let sch = s.create_trigger(g, &daily, "owner", t0()).await.unwrap();
+    // A schedule starts from its creation: made after today's 11:00 slot it must not fire that slot retroactively.
+    let late = s.create_trigger(g, &daily, "owner", t0()).await.unwrap();
+    assert!(
+        s.poll_triggers(t0())
+            .await
+            .unwrap()
+            .iter()
+            .all(|p| p.0 != late),
+        "a slot before the trigger existed never fires"
+    );
+    s.set_trigger_enabled(late, false, "owner", t0())
+        .await
+        .unwrap();
+    let sch = s
+        .create_trigger(g, &daily, "owner", t0() - Duration::days(1))
+        .await
+        .unwrap();
     let polled = s.poll_triggers(t0()).await.unwrap();
     let mine: Vec<_> = polled.iter().filter(|p| p.0 == sch).collect();
     assert!(matches!(mine[0].1, FireOutcome::Started(_)), "{mine:?}");

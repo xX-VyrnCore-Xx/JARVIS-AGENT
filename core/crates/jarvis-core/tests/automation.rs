@@ -8,9 +8,10 @@ use std::time::{Duration, Instant};
 use hyper_util::rt::TokioIo;
 use jarvis_contracts::v1::{
     AddTriggerRequest, AttestRequest, AuditRequest, AutonomyRequest, AutonomySwitchRequest,
-    CreateGoalRequest, DevicesRequest, ListGoalsRequest, ListTriggersRequest, MoveGoalRequest,
-    ReadyRequest, SetTriggerRequest, automation_service_client::AutomationServiceClient,
-    health_service_client::HealthServiceClient, security_service_client::SecurityServiceClient,
+    CreateGoalRequest, DevicesRequest, GoalStepSpec, ListGoalsRequest, ListTriggersRequest,
+    MoveGoalRequest, ReadyRequest, SetLevelRequest, SetTriggerRequest,
+    automation_service_client::AutomationServiceClient, health_service_client::HealthServiceClient,
+    security_service_client::SecurityServiceClient,
 };
 use jarvis_testkit::Cluster;
 use tokio::net::UnixStream;
@@ -24,7 +25,14 @@ fn spawn_core(cl: &Cluster, sock: &Path, keys: &Path, ws: &Path) -> Child {
         .arg(sock)
         .arg("--pg-socket-dir")
         .arg(cl.dir())
-        .args(["--pg-user", "jarvis", "--owner-principal", "owner"])
+        .args([
+            "--pg-user",
+            "jarvis",
+            "--owner-principal",
+            "owner",
+            "--lease-ttl-secs",
+            "2",
+        ])
         .arg("--key-file")
         .arg(keys)
         .arg("--workspace-root")
@@ -92,6 +100,7 @@ async fn goals_schedules_kill_switch_and_audit_work_end_to_end() {
             actions: vec!["tool.fs.tree".into()],
             budget_runs: 3,
             priority: 3,
+            steps: vec![],
         })
         .await
         .unwrap_err();
@@ -105,6 +114,7 @@ async fn goals_schedules_kill_switch_and_audit_work_end_to_end() {
             actions: vec!["tool.fs.tree".into()],
             budget_runs: 5,
             priority: 2,
+            steps: vec![],
         })
         .await
         .unwrap()
@@ -320,6 +330,214 @@ async fn goals_schedules_kill_switch_and_audit_work_end_to_end() {
             .devices
             .is_empty()
     );
+
+    core.kill().unwrap();
+    core.wait().unwrap();
+}
+
+fn step(tool: &str, args: &[(&str, &str)], criterion: &str) -> GoalStepSpec {
+    GoalStepSpec {
+        tool: tool.into(),
+        args: args
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect(),
+        criterion_key: criterion.into(),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_approved_goal_runs_its_read_only_steps_on_schedule_and_never_beyond_its_level() {
+    let cl = Cluster::start();
+    let sock = cl.dir().join("core.sock");
+    let keys = cl.dir().join("keys");
+    let ws = cl.dir().join("ws");
+    std::fs::create_dir_all(ws.join("notes")).unwrap();
+    std::fs::write(ws.join("notes/todo.txt"), "milk\n").unwrap();
+    std::fs::write(ws.join("secret.txt"), "hidden").unwrap();
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+            .arg("init-keys")
+            .arg(&keys)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut core = spawn_core(&cl, &sock, &keys, &ws);
+    let mut a = AutomationServiceClient::new(connect(&sock).await);
+    let o = "owner".to_owned();
+    let goal = |desc: &str, actions: &[&str], steps: Vec<GoalStepSpec>| CreateGoalRequest {
+        principal_id: "owner".into(),
+        description: desc.into(),
+        criteria: vec!["the listing was produced".into()],
+        actions: actions.iter().map(|x| (*x).to_owned()).collect(),
+        budget_runs: 5,
+        priority: 3,
+        steps,
+    };
+
+    // Steps are validated when the goal is written: no writes, nothing outside the goal's scope, no invented tools.
+    for bad in [
+        step(
+            "fs.write",
+            &[("path", "a.txt"), ("content", "x"), ("expected", "absent")],
+            "",
+        ),
+        step("fs.read", &[("path", "notes/todo.txt")], ""),
+        step("nope.tool", &[], ""),
+        step("fs.tree", &[("path", ".")], "c9"),
+        step("fs.tree", &[("wrong", "x")], ""),
+    ] {
+        let e = a
+            .create_goal(goal("bad", &["tool.fs.tree", "tool.fs.write"], vec![bad]))
+            .await
+            .unwrap_err();
+        assert_eq!(e.code(), Code::InvalidArgument, "{}", e.message());
+    }
+
+    // Goal A may run at the level the owner grants; goal B asks for a tool the owner never raised above L0.
+    let ga = a
+        .create_goal(goal(
+            "Keep a listing",
+            &["tool.fs.tree", "tool.time.now"],
+            vec![
+                step("fs.tree", &[("path", ".")], "c1"),
+                step("time.now", &[], ""),
+            ],
+        ))
+        .await
+        .unwrap()
+        .into_inner()
+        .goal_id;
+    let gb = a
+        .create_goal(goal(
+            "Read a note",
+            &["tool.fs.read"],
+            vec![step("fs.read", &[("path", "notes/todo.txt")], "c1")],
+        ))
+        .await
+        .unwrap()
+        .into_inner()
+        .goal_id;
+    let level = |cap: &str, level: i32| SetLevelRequest {
+        principal_id: "owner".into(),
+        capability: cap.into(),
+        level,
+    };
+    assert_eq!(
+        a.set_level(level("tool.fs.write", 3))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::InvalidArgument,
+        "a write can never be made autonomous"
+    );
+    assert_eq!(
+        a.set_level(SetLevelRequest {
+            principal_id: "stranger".into(),
+            capability: "tool.fs.tree".into(),
+            level: 3
+        })
+        .await
+        .unwrap_err()
+        .code(),
+        Code::PermissionDenied
+    );
+    a.set_level(level("tool.fs.tree", 3)).await.unwrap();
+    a.set_level(level("tool.time.now", 3)).await.unwrap();
+    for g in [&ga, &gb] {
+        for to in ["approved", "active"] {
+            a.move_goal(MoveGoalRequest {
+                principal_id: o.clone(),
+                goal_id: g.clone(),
+                to: to.into(),
+                note: String::new(),
+            })
+            .await
+            .unwrap();
+        }
+        a.add_trigger(AddTriggerRequest {
+            principal_id: o.clone(),
+            goal_id: g.clone(),
+            kind: "every".into(),
+            every_seconds: 60,
+            minute_of_day: 0,
+            tz_offset_min: 0,
+            valid_days: 7,
+        })
+        .await
+        .unwrap();
+    }
+    let lv = a
+        .autonomy(AutonomyRequest {
+            principal_id: o.clone(),
+        })
+        .await
+        .unwrap()
+        .into_inner()
+        .levels;
+    assert!(
+        lv.iter()
+            .any(|l| l.capability == "tool.fs.tree" && l.level == 3)
+    );
+    assert!(
+        lv.iter()
+            .any(|l| l.capability == "tool.fs.read" && l.level == 0)
+    );
+
+    // The next minute boundary starts both runs; wait for their results.
+    let start = Instant::now();
+    let (info_a, info_b) = loop {
+        let goals = a
+            .list_goals(ListGoalsRequest {
+                principal_id: o.clone(),
+            })
+            .await
+            .unwrap()
+            .into_inner()
+            .goals;
+        let pick = |id: &str| goals.iter().find(|g| g.goal_id == id).cloned().unwrap();
+        let (x, y) = (pick(&ga), pick(&gb));
+        if x.results.len() >= 2 && !y.results.is_empty() {
+            break (x, y);
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(150),
+            "no autonomous run finished: {x:?} {y:?}"
+        );
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    };
+    let mut ra = info_a.results.clone();
+    ra.sort_by_key(|r| r.ord);
+    assert_eq!(
+        (ra[0].tool.as_str(), ra[0].state.as_str()),
+        ("fs.tree", "SUCCEEDED")
+    );
+    assert!(ra[0].detail.contains("notes/todo.txt"), "{}", ra[0].detail);
+    assert_eq!(
+        (ra[1].tool.as_str(), ra[1].state.as_str()),
+        ("time.now", "SUCCEEDED")
+    );
+    assert!(ra[1].detail.contains("UTC"));
+    assert_eq!(
+        info_a.criteria_met, 1,
+        "the Core's own observation evidenced the criterion"
+    );
+    assert_eq!(info_b.results[0].state, "HELD");
+    assert!(
+        info_b.results[0].detail.contains("below L3"),
+        "{}",
+        info_b.results[0].detail
+    );
+    assert_eq!(info_b.criteria_met, 0, "a held step proves nothing");
+
+    // Runs end: they no longer occupy the concurrency allowance.
+    let again = a
+        .autonomy(AutonomyRequest { principal_id: o })
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(again.starts_24h >= 2);
 
     core.kill().unwrap();
     core.wait().unwrap();

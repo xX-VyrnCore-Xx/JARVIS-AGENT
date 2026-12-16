@@ -13,6 +13,7 @@ mod conversation;
 mod daemon;
 pub mod egress;
 pub mod gate;
+mod goal_exec;
 pub mod http;
 pub mod inference;
 mod memory;

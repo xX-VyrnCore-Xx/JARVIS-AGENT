@@ -43,12 +43,23 @@ struct AgentRow: Sendable, Equatable, Identifiable {
 struct GoalRow: Sendable, Equatable, Identifiable {
     var id: String, description: String, state: String, priority: Int, runsStarted: Int, budgetRuns: Int
     var met: Int, total: Int, needsReview: Bool, blockedBy: String, actions: [String], criteria: [String]
+    var steps: [StepInfo] = [], results: [StepResult] = []
 }
+struct StepInfo: Sendable, Equatable, Identifiable { var id: Int, tool: String, args: String, criterion: String }
+struct StepResult: Sendable, Equatable, Identifiable { var id: String, run: String, ord: Int, tool: String, state: String, detail: String, at: Int }
+struct StepSpec: Sendable, Equatable, Identifiable {
+    let id = UUID()
+    var tool: String
+    var args: [String: String]
+    var criterion: String
+}
+struct LevelRow: Sendable, Equatable, Identifiable { var id: String, level: Int }
 struct TriggerRow: Sendable, Equatable, Identifiable {
     var id: String, goalID: String, goal: String, kind: String, arg: Int, enabled: Bool, lastFire: Int, expires: Int, fires: Int
 }
 struct AutonomyInfo: Sendable, Equatable {
     var suspended: Bool, quietStart: Int, quietEnd: Int, maxPerDay: Int, maxConcurrent: Int, maxSeconds: Int, starts24h: Int
+    var levels: [LevelRow] = []
 }
 struct AuditLine: Sendable, Equatable, Identifiable { var id: Int, at: Int, actor: String, action: String, subject: String, outcome: String }
 struct AuditInfo: Sendable, Equatable { var intact: Bool, records: Int, problem: String, tail: [AuditLine] }
@@ -371,14 +382,19 @@ actor CoreConnection {
             GoalRow(
                 id: $0.goalID, description: $0.description_p, state: $0.state, priority: Int($0.priority), runsStarted: Int($0.runsStarted),
                 budgetRuns: Int($0.budgetRuns), met: Int($0.criteriaMet), total: Int($0.criteriaTotal), needsReview: $0.needsReview,
-                blockedBy: $0.blockedBy, actions: $0.scopeActions, criteria: $0.criteria)
+                blockedBy: $0.blockedBy, actions: $0.scopeActions, criteria: $0.criteria,
+                steps: $0.steps.map { StepInfo(id: Int($0.ord), tool: $0.tool, args: $0.args, criterion: $0.criterionKey) },
+                results: $0.results.map { StepResult(id: "\($0.runID)-\($0.ord)", run: $0.runID, ord: Int($0.ord), tool: $0.tool, state: $0.state, detail: $0.detail, at: Int($0.at)) })
         }
     }
 
-    func createGoal(description: String, criteria: [String], actions: [String], budget: Int, priority: Int) async throws {
+    func createGoal(description: String, criteria: [String], actions: [String], budget: Int, priority: Int, steps: [StepSpec] = []) async throws {
         var r = Jarvis_V1_CreateGoalRequest()
         r.principalID = ownerPrincipal; r.description_p = description; r.criteria = criteria; r.actions = actions
         r.budgetRuns = Int32(budget); r.priority = Int32(priority)
+        r.steps = steps.map {
+            var x = Jarvis_V1_GoalStepSpec(); x.tool = $0.tool; x.args = $0.args; x.criterionKey = $0.criterion; return x
+        }
         _ = try await Jarvis_V1_AutomationService.Client(wrapping: client).createGoal(r, options: shortOptions)
     }
 
@@ -418,7 +434,13 @@ actor CoreConnection {
         let a = try await Jarvis_V1_AutomationService.Client(wrapping: client).autonomy(r, options: shortOptions)
         return AutonomyInfo(
             suspended: a.suspended, quietStart: Int(a.quietStart), quietEnd: Int(a.quietEnd), maxPerDay: Int(a.maxRunsPerDay),
-            maxConcurrent: Int(a.maxConcurrent), maxSeconds: Int(a.maxRunSecs), starts24h: Int(a.starts24H))
+            maxConcurrent: Int(a.maxConcurrent), maxSeconds: Int(a.maxRunSecs), starts24h: Int(a.starts24H),
+            levels: a.levels.map { LevelRow(id: $0.capability, level: Int($0.level)) })
+    }
+
+    func setLevel(_ capability: String, _ level: Int) async throws {
+        var r = Jarvis_V1_SetLevelRequest(); r.principalID = ownerPrincipal; r.capability = capability; r.level = Int32(level)
+        _ = try await Jarvis_V1_AutomationService.Client(wrapping: client).setLevel(r, options: shortOptions)
     }
 
     func switchAutonomy(suspend: Bool) async throws -> Int {

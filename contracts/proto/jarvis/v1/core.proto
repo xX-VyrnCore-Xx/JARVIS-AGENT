@@ -654,6 +654,7 @@ service AutomationService {
   rpc SetTrigger(SetTriggerRequest) returns (SetTriggerResponse);
   rpc Autonomy(AutonomyRequest) returns (AutonomyResponse);
   rpc SetAutonomy(AutonomySwitchRequest) returns (AutonomySwitchResponse);
+  rpc SetLevel(SetLevelRequest) returns (SetLevelResponse);
 }
 
 message GoalInfo {
@@ -669,6 +670,29 @@ message GoalInfo {
   string blocked_by = 10;
   repeated string scope_actions = 11;
   repeated string criteria = 12;
+  repeated GoalStepInfo steps = 13;
+  // Newest first: what the last autonomous runs did.
+  repeated StepResultInfo results = 14;
+}
+message GoalStepInfo {
+  int32 ord = 1;
+  string tool = 2;
+  string args = 3;
+  string criterion_key = 4;
+}
+message StepResultInfo {
+  string run_id = 1;
+  int32 ord = 2;
+  string tool = 3;
+  string state = 4;
+  string detail = 5;
+  int64 at = 6;
+}
+message GoalStepSpec {
+  string tool = 1;
+  map<string, string> args = 2;
+  // Criterion key (c1, c2, ...) that this step's success evidences.
+  string criterion_key = 3;
 }
 message ListGoalsRequest { string principal_id = 1; }
 message ListGoalsResponse { repeated GoalInfo goals = 1; }
@@ -681,6 +705,8 @@ message CreateGoalRequest {
   repeated string actions = 4;
   int32 budget_runs = 5;
   int32 priority = 6;
+  // Steps an autonomous run performs, in order. Read-only tools inside `actions`; fixed once the goal exists.
+  repeated GoalStepSpec steps = 7;
 }
 message CreateGoalResponse { string goal_id = 1; }
 message MoveGoalRequest {
@@ -741,7 +767,19 @@ message AutonomyResponse {
   uint32 max_concurrent = 6;
   int64 max_run_secs = 7;
   int64 starts_24h = 8;
+  // The autonomy level (0..5) per read-only capability; autonomous steps run only at 3 or above.
+  repeated CapabilityLevel levels = 9;
 }
+message CapabilityLevel {
+  string capability = 1;
+  int32 level = 2;
+}
+message SetLevelRequest {
+  string principal_id = 1;
+  string capability = 2;
+  int32 level = 3;
+}
+message SetLevelResponse {}
 message AutonomySwitchRequest {
   string principal_id = 1;
   bool suspend = 2;
