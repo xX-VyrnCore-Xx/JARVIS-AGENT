@@ -716,9 +716,9 @@ cd services && uv run --all-packages pytest -q
 # Test first: it restores and generates the protobuf types that the format check needs on a clean clone.
 cd apps/windows/tests/Jarvis.Contracts.Tests && dotnet test --property:RestoreLockedMode=true
   Individuazione dei progetti da ripristinare...
-  /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/Jarvis.Contracts.Tests.csproj ripristinato (in 88 ms).
-  Jarvis.Contracts.Tests -> /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/bin/Debug/net10.0/Jarvis.Contracts.Tests.dll
-Esecuzione dei test per /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/bin/Debug/net10.0/Jarvis.Contracts.Tests.dll (.NETCoreApp,Version=v10.0)
+  <repo>/apps/windows/tests/Jarvis.Contracts.Tests/Jarvis.Contracts.Tests.csproj ripristinato (in 88 ms).
+  Jarvis.Contracts.Tests -> <repo>/apps/windows/tests/Jarvis.Contracts.Tests/bin/Debug/net10.0/Jarvis.Contracts.Tests.dll
+Esecuzione dei test per <repo>/apps/windows/tests/Jarvis.Contracts.Tests/bin/Debug/net10.0/Jarvis.Contracts.Tests.dll (.NETCoreApp,Version=v10.0)
 Un totale di 1 file di test corrisponde al criterio specificato.
 
 Superato!     - Non superati:     0. Superati:    21. Ignorati:     0. Totale:    21. Durata: 26 ms - Jarvis.Contracts.Tests.dll (net10.0)
@@ -726,11 +726,11 @@ cd apps/windows/tests/Jarvis.Contracts.Tests && dotnet format --verify-no-change
 # Device transport (identity, pinning, pairing) and its command-line device; both build warnings-as-errors.
 cd apps/windows/tests/Jarvis.Transport.Tests && dotnet test --property:RestoreLockedMode=true
   Individuazione dei progetti da ripristinare...
-  /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Transport.Tests/Jarvis.Transport.Tests.csproj ripristinato (in 86 ms).
-  /Users/matts/Documents/JARVIS/apps/windows/src/Jarvis.Transport/Jarvis.Transport.csproj ripristinato (in 86 ms).
-  Jarvis.Transport -> /Users/matts/Documents/JARVIS/apps/windows/src/Jarvis.Transport/bin/Debug/net10.0/Jarvis.Transport.dll
-  Jarvis.Transport.Tests -> /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Transport.Tests/bin/Debug/net10.0/Jarvis.Transport.Tests.dll
-Esecuzione dei test per /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Transport.Tests/bin/Debug/net10.0/Jarvis.Transport.Tests.dll (.NETCoreApp,Version=v10.0)
+  <repo>/apps/windows/tests/Jarvis.Transport.Tests/Jarvis.Transport.Tests.csproj ripristinato (in 86 ms).
+  <repo>/apps/windows/src/Jarvis.Transport/Jarvis.Transport.csproj ripristinato (in 86 ms).
+  Jarvis.Transport -> <repo>/apps/windows/src/Jarvis.Transport/bin/Debug/net10.0/Jarvis.Transport.dll
+  Jarvis.Transport.Tests -> <repo>/apps/windows/tests/Jarvis.Transport.Tests/bin/Debug/net10.0/Jarvis.Transport.Tests.dll
+Esecuzione dei test per <repo>/apps/windows/tests/Jarvis.Transport.Tests/bin/Debug/net10.0/Jarvis.Transport.Tests.dll (.NETCoreApp,Version=v10.0)
 Un totale di 1 file di test corrisponde al criterio specificato.
 [xUnit.net 00:00:01.56]     Jarvis.Transport.Tests.TransportTests.On_Windows_the_secret_on_disk_is_sealed_by_DPAPI_and_not_the_plain_key [SKIP]
   Ignorato Jarvis.Transport.Tests.TransportTests.On_Windows_the_secret_on_disk_is_sealed_by_DPAPI_and_not_the_plain_key [1 ms]
@@ -739,21 +739,21 @@ Superato!     - Non superati:     0. Superati:    10. Ignorati:     1. Totale:  
 cd apps/windows/tests/Jarvis.Transport.Tests && dotnet format --verify-no-changes --no-restore
 cd apps/windows/tests/Jarvis.Domain.Tests && dotnet test --property:RestoreLockedMode=true
   Individuazione dei progetti da ripristinare...
-  /Users/matts/Documents/JARVIS/apps/windows/src/Jarvis.Domain/Jarvis.Domain.csproj ripristinato (in 33 ms).
-  /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Domain.Tests/Jarvis.Domain.Tests.csproj ripristinato (in 75 ms).
-  Jarvis.Domain -> /Users/matts/Documents/JARVIS/apps/windows/src/Jarvis.Domain/bin/Debug/net10.0/Jarvis.Domain.dll
-  Jarvis.Domain.Tests -> /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Domain.Tests/bin/Debug/net10.0/Jarvis.Domain.Tests.dll
-Esecuzione dei test per /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Domain.Tests/bin/Debug/net10.0/Jarvis.Domain.Tests.dll (.NETCoreApp,Version=v10.0)
+  <repo>/apps/windows/src/Jarvis.Domain/Jarvis.Domain.csproj ripristinato (in 33 ms).
+  <repo>/apps/windows/tests/Jarvis.Domain.Tests/Jarvis.Domain.Tests.csproj ripristinato (in 75 ms).
+  Jarvis.Domain -> <repo>/apps/windows/src/Jarvis.Domain/bin/Debug/net10.0/Jarvis.Domain.dll
+  Jarvis.Domain.Tests -> <repo>/apps/windows/tests/Jarvis.Domain.Tests/bin/Debug/net10.0/Jarvis.Domain.Tests.dll
+Esecuzione dei test per <repo>/apps/windows/tests/Jarvis.Domain.Tests/bin/Debug/net10.0/Jarvis.Domain.Tests.dll (.NETCoreApp,Version=v10.0)
 Un totale di 1 file di test corrisponde al criterio specificato.
 
 Superato!     - Non superati:     0. Superati:    21. Ignorati:     0. Totale:    21. Durata: 21 ms - Jarvis.Domain.Tests.dll (net10.0)
 cd apps/windows/tests/Jarvis.Domain.Tests && dotnet format --verify-no-changes --no-restore
 cd apps/windows/src/Jarvis.Cli && dotnet build --property:RestoreLockedMode=true
   Individuazione dei progetti da ripristinare...
-  /Users/matts/Documents/JARVIS/apps/windows/src/Jarvis.Cli/Jarvis.Cli.csproj ripristinato (in 100 ms).
+  <repo>/apps/windows/src/Jarvis.Cli/Jarvis.Cli.csproj ripristinato (in 100 ms).
   1 di 2 progetti sono aggiornati per il ripristino.
-  Jarvis.Transport -> /Users/matts/Documents/JARVIS/apps/windows/src/Jarvis.Transport/bin/Debug/net10.0/Jarvis.Transport.dll
-  Jarvis.Cli -> /Users/matts/Documents/JARVIS/apps/windows/src/Jarvis.Cli/bin/Debug/net10.0/jarvis-device.dll
+  Jarvis.Transport -> <repo>/apps/windows/src/Jarvis.Transport/bin/Debug/net10.0/Jarvis.Transport.dll
+  Jarvis.Cli -> <repo>/apps/windows/src/Jarvis.Cli/bin/Debug/net10.0/jarvis-device.dll
 
 Compilazione completata.
     Avvisi: 0
@@ -763,7 +763,7 @@ Tempo trascorso 00:00:00.56
 cd apps/windows/src/Jarvis.Cli && dotnet format --verify-no-changes --no-restore
 bash scripts/audit.sh
     Fetching advisory database from `https://github.com/RustSec/advisory-db.git`
-      Loaded 1651 security advisories (from /Users/matts/.cargo/advisory-db)
+      Loaded 1651 security advisories (from <home>/.cargo/advisory-db)
     Updating crates.io index
     Scanning Cargo.lock for vulnerabilities (225 crate dependencies)
 WARNING:pip_audit._cli:--no-deps is supported, but users are encouraged to fully hash their pinned dependencies

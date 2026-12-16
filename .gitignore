@@ -27,3 +27,10 @@ configuration/*.local.*
 # Claude Code local state
 .claude/
 dist/
+
+# Signing material must never be committed
+*.pfx
+*.p12
+*.snk
+jarvis-signing/
+JARVIS_PFX_*
