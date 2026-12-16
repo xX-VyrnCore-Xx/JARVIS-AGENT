@@ -196,6 +196,8 @@ final class DashboardViewModel {
             if slow {
                 let o = try? await connection.overview(); if o != overview { overview = o }
                 let g = try? await connection.connectorStatus(); if g != google { google = g }
+                if let rows = try? await connection.agents(), rows != agentRows { agentRows = rows }
+                await refreshNextEvent()
             }
             if selected == .chat, let states = try? await connection.runStates(), states != runStates { runStates = states }
         } catch {
@@ -261,6 +263,36 @@ final class DashboardViewModel {
         do { try await connection.forget(memory: id); await loadMemories(query: query) } catch { memoryError = "Cancellazione non riuscita: \(error)" }
     }
 
+    // MARK: Live context shown in the navigation bar
+
+    struct NextEvent: Equatable { var title: String; var when: String }
+    private(set) var nextEvent: NextEvent?
+    private var lastEventCheck = Date.distantPast
+
+    /// The next calendar event, at most once every five minutes and only while Calendar is granted.
+    func refreshNextEvent() async {
+        guard let connection, let g = google, g.state == "CONNECTED", g.operations.contains("calendar.events.list"),
+            Date().timeIntervalSince(lastEventCheck) > 300
+        else {
+            if google?.operations.contains("calendar.events.list") != true, nextEvent != nil { nextEvent = nil }
+            return
+        }
+        lastEventCheck = Date()
+        guard let item = try? await connection.readGoogle(operation: "calendar.events.list", limit: 1).first else { nextEvent = nil; return }
+        nextEvent = NextEvent(title: String(item.title.prefix(40)), when: Self.shortWhen(item.when))
+    }
+
+    static func shortWhen(_ raw: String) -> String {
+        let iso = ISO8601DateFormatter()
+        if let d = iso.date(from: raw) {
+            return Calendar.current.isDateInToday(d)
+                ? d.formatted(.dateTime.hour().minute()) : d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
+        }
+        let day = DateFormatter(); day.dateFormat = "yyyy-MM-dd"
+        if let d = day.date(from: raw) { return d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) }
+        return raw
+    }
+
     // MARK: Agents and tools screens
 
     private(set) var agentRows: [AgentRow] = []
@@ -309,8 +341,34 @@ final class DashboardViewModel {
         await loadToolRuns()
     }
 
-    func importGoogleClient(json: String) async {
-        await runConnector { try await $0.importGoogleClient(json: json) }
+    /// Imports the owner's OAuth client file and, if it is accepted, goes straight on to the browser sign-in.
+    func importGoogleClient(json: String, thenSignIn: Bool = true) async {
+        guard let connection else { connectorMessage = "Il Core non è raggiungibile."; return }
+        do {
+            google = try await connection.importGoogleClient(json: json)
+            connectorMessage = nil
+        } catch {
+            connectorMessage = Self.importProblem(error)
+            return
+        }
+        if thenSignIn, google?.hasClient == true { await connectGoogle() }
+    }
+
+    /// Reads a dropped or chosen file and imports it. The file never leaves this Mac except into the Core's sealed store.
+    func importGoogleClient(file url: URL) async {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard url.pathExtension.lowercased() == "json" else { connectorMessage = "Serve il file .json scaricato da Google Cloud (credenziali OAuth, tipo «Desktop»)."; return }
+        guard let data = try? Data(contentsOf: url), data.count <= 8192, let text = String(data: data, encoding: .utf8) else {
+            connectorMessage = "Il file non è leggibile o è troppo grande per essere un client OAuth."; return
+        }
+        await importGoogleClient(json: text)
+    }
+
+    private static func importProblem(_ error: Error) -> String {
+        let t = "\(error)"
+        if t.contains("PermissionDenied") || t.contains("permission") { return "Il Core non ti ha dato il permesso di importare: riavvia JARVIS per aggiornare i permessi." }
+        return "Il file non è accettato: deve essere il JSON di un client OAuth di tipo «Desktop» (non «Web» né un account di servizio)."
     }
     /// Results of the owner's own test reads, by operation id; `googleReading` is the operation in flight.
     private(set) var googleResults: [String: [GoogleItem]] = [:]
@@ -440,6 +498,13 @@ final class DashboardViewModel {
 
     /// Microphone button: listens until the sentence ends, recognizes it locally and sends it as a chat message.
     /// Without the engine or a model it only meters the level, and says why.
+    /// Asks macOS for the microphone (shows the system prompt once) without starting to listen.
+    func requestMicAccess() async {
+        if MicLevelMonitor.access == .notDetermined { _ = await AVCaptureDevice.requestAccess(for: .audio) }
+        micAccess = MicLevelMonitor.access
+        refreshPresence()
+    }
+
     func toggleMic() async {
         stopSpeaking()
         if micCapturing {

@@ -17,8 +17,7 @@ struct DashboardHeaderView: View {
             HeaderWordmark()
             HStack(spacing: DS.Space.m) {
                 Color.clear.frame(width: 70, height: 1)  // room for the native window controls
-                Text("JARVIS").font(.system(size: 13, weight: .semibold)).foregroundStyle(DS.Palette.cyan)
-                Text("v\(Self.version)").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+                Text("v\(Self.version)").font(DS.Typeface.metric).foregroundStyle(DS.Palette.textSecondary)
                 LinkChip(state: model.linkState)
                 Spacer(minLength: 0)
                 actions

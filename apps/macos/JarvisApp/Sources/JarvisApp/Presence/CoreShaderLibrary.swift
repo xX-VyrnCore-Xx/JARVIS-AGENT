@@ -41,8 +41,13 @@ enum CoreShaderLibrary {
         float3x3 rotY(float a) { float c = cos(a), s = sin(a); return float3x3(float3(c,0,-s), float3(0,1,0), float3(s,0,c)); }
         float3x3 rotZ(float a) { float c = cos(a), s = sin(a); return float3x3(float3(c,s,0), float3(-s,c,0), float3(0,0,1)); }
 
-        float hash11(float n) { return fract(sin(n) * 43758.5453123); }
-        float hash21(float2 p) { return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453123); }
+        // Sine-free hashes: `fract(sin(x) * 43758)` loses precision for large arguments and shows up as rectangular seams in the noise.
+        float hash11(float n) { float x = fract(n * 0.1031); x *= x + 33.33; x *= x + x; return fract(x); }
+        float hash21(float2 p) {
+            float3 p3 = fract(float3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+        }
 
         float vnoise(float2 p) {
             float2 i = floor(p), f = fract(p);

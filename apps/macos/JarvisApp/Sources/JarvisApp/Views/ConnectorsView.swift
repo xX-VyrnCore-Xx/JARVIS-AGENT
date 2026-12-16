@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct ConnectorsView: View {
     let model: DashboardViewModel
     @State private var importing = false
+    @State private var dropping = false
     @State private var confirmDisconnect = false
 
     var body: some View {
@@ -30,7 +31,7 @@ struct ConnectorsView: View {
                     }
                     if let m = model.connectorMessage { Text(m).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary) }
                     Text(
-                        "Prerequisiti a carico tuo: un progetto Google Cloud, il consenso OAuth e un client di tipo «Desktop». JARVIS non crea account e non vede mai password o token: l'accesso avviene nel browser di sistema."
+                        "Trascina qui il file JSON del client OAuth «Desktop» (o sceglilo): JARVIS lo conserva cifrato e apre subito l'accesso Google nel browser di sistema. Servono un progetto Google Cloud con le API Gmail e Calendar abilitate e il tuo account tra gli utenti di test. JARVIS non vede mai password o token."
                     )
                     .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
                 }.frame(maxWidth: .infinity, alignment: .leading)
@@ -39,9 +40,20 @@ struct ConnectorsView: View {
         .frame(maxWidth: 760, maxHeight: .infinity).frame(maxWidth: .infinity)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { r in
             guard case .success(let url) = r else { return }
-            let scoped = url.startAccessingSecurityScopedResource(); defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url), data.count <= 8192, let text = String(data: data, encoding: .utf8) else { return }
-            Task { await model.importGoogleClient(json: text) }
+            Task { await model.importGoogleClient(file: url) }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let url = urls.first else { return false }
+            Task { await model.importGoogleClient(file: url) }
+            return true
+        } isTargeted: {
+            dropping = $0
+        }
+        .overlay {
+            if dropping {
+                RoundedRectangle(cornerRadius: DS.Radius.panel).stroke(DS.Palette.cyan, style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
+                    .background(DS.Palette.cyan.opacity(0.08)).allowsHitTesting(false)
+            }
         }
         .confirmationDialog("Scollegare Google?", isPresented: $confirmDisconnect) {
             Button("Scollega e revoca l'accesso") { Task { await model.disconnectGoogle(forgetClient: false) } }
@@ -54,7 +66,7 @@ struct ConnectorsView: View {
     @ViewBuilder private func actions(_ g: ConnectorInfo) -> some View {
         HStack(spacing: DS.Space.s) {
             if g.state == "UNCONFIGURED" || g.state == "DISCONNECTED" || g.state == "REVOKED" || g.state == "REAUTH_REQUIRED" {
-                Button("Importa client JSON…") { importing = true }
+                Button("Scegli il file JSON…") { importing = true }
             }
             if g.hasClient && ["DISCONNECTED", "REVOKED", "REAUTH_REQUIRED", "AUTHORIZING"].contains(g.state) {
                 Button(g.state == "AUTHORIZING" ? "Riapri l'accesso" : "Collega con Google") { Task { await model.connectGoogle() } }.buttonStyle(.borderedProminent).tint(DS.Palette.cyan)

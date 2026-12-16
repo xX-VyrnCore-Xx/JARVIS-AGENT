@@ -121,23 +121,7 @@ final class MetalCoreRenderer: NSObject, MTKViewDelegate {
 
         let size = view.drawableSize
         lastDrawableSize = size
-        let pulse = Float(current.pulse * (0.5 + 0.5 * sin(pulsePhase)))
-        var u = CoreUniforms()
-        u.a = SIMD4(Float(clock), Float(size.width), Float(size.height), Float(current.brightness))
-        u.b = SIMD4(angles.x, angles.y, angles.z, pulse)
-        u.c = SIMD4(Float(current.flow), Float(current.warm), Float(current.alert), Float(current.amber))
-        let scale = Float(view.window?.backingScaleFactor ?? 2)
-        u.d = SIMD4(Float(smoothedLevel), scale, reduceMotion ? 0.8 : 1.0, 0)
-
-        enc.setRenderPipelineState(fieldPipeline)
-        enc.setFragmentBytes(&u, length: MemoryLayout<CoreUniforms>.stride, index: 0)
-        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-
-        let count = particles.visibleCount(style: current, drawablePixels: Double(size.width * size.height), lowPower: lowPower, thermal: thermalPressure, reduceMotion: reduceMotion)
-        enc.setRenderPipelineState(particlePipeline)
-        enc.setVertexBytes(&u, length: MemoryLayout<CoreUniforms>.stride, index: 0)
-        enc.setVertexBuffer(particles.buffer, offset: 0, index: 1)
-        enc.drawPrimitives(type: .point, vertexStart: 0, vertexCount: count)
+        encodeScene(enc, size: size, scale: Float(view.window?.backingScaleFactor ?? 2))
         enc.endEncoding()
         cb.present(drawable)
         cb.addCompletedHandler { [weak self] buf in
@@ -154,5 +138,59 @@ final class MetalCoreRenderer: NSObject, MTKViewDelegate {
         stats.gpuMs.append(contentsOf: gpuSamples); gpuSamples.removeAll()
         gpuLock.unlock()
         if stats.gpuMs.count > statsCap { stats.gpuMs.removeFirst(stats.gpuMs.count - statsCap) }
+    }
+    /// Draws the field and the particles for the current style into an open encoder.
+    private func encodeScene(_ enc: MTLRenderCommandEncoder, size: CGSize, scale: Float) {
+        let pulse = Float(current.pulse * (0.5 + 0.5 * sin(pulsePhase)))
+        var u = CoreUniforms()
+        u.a = SIMD4(Float(clock), Float(size.width), Float(size.height), Float(current.brightness))
+        u.b = SIMD4(angles.x, angles.y, angles.z, pulse)
+        u.c = SIMD4(Float(current.flow), Float(current.warm), Float(current.alert), Float(current.amber))
+        u.d = SIMD4(Float(smoothedLevel), scale, reduceMotion ? 0.8 : 1.0, 0)
+
+        enc.setRenderPipelineState(fieldPipeline)
+        enc.setFragmentBytes(&u, length: MemoryLayout<CoreUniforms>.stride, index: 0)
+        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+
+        let count = particles.visibleCount(style: current, drawablePixels: Double(size.width * size.height), lowPower: lowPower, thermal: thermalPressure, reduceMotion: reduceMotion)
+        enc.setRenderPipelineState(particlePipeline)
+        enc.setVertexBytes(&u, length: MemoryLayout<CoreUniforms>.stride, index: 0)
+        enc.setVertexBuffer(particles.buffer, offset: 0, index: 1)
+        enc.drawPrimitives(type: .point, vertexStart: 0, vertexCount: count)
+    }
+
+    /// Renders one frame to a PNG without a window or a screen, for `--render-core`: the state is applied at once and `seconds`
+    /// of animation are simulated first, so the picture is what the live view shows after that long in that state.
+    func snapshotPNG(side: Int, state: CoreVisualState, audio: Double, seconds: Double) -> Data? {
+        target = VisualStyle.of(state); current = target
+        level = audio; smoothedLevel = audio
+        var t = 0.0
+        while t < seconds {
+            let dt = 1.0 / 60
+            clock += dt; pulsePhase += dt * current.pulseRate * 2 * .pi
+            angles += SIMD3<Float>(0.21, 0.33, 0.12) * Float(dt * current.rotation)
+            t += dt
+        }
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: side, height: side, mipmapped: false)
+        d.usage = [.renderTarget, .shaderRead]; d.storageMode = .shared
+        guard let tex = device.makeTexture(descriptor: d), let cb = queue.makeCommandBuffer() else { return nil }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = tex
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0.012, green: 0.035, blue: 0.063, alpha: 1)
+        pass.colorAttachments[0].storeAction = .store
+        guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+        encodeScene(enc, size: CGSize(width: side, height: side), scale: 2)
+        enc.endEncoding(); cb.commit(); cb.waitUntilCompleted()
+        var px = [UInt8](repeating: 0, count: side * side * 4)
+        tex.getBytes(&px, bytesPerRow: side * 4, from: MTLRegionMake2D(0, 0, side, side), mipmapLevel: 0)
+        for i in stride(from: 0, to: px.count, by: 4) { px.swapAt(i, i + 2); px[i + 3] = 255 }
+        guard
+            let ctx = CGContext(
+                data: &px, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ),
+            let img = ctx.makeImage()
+        else { return nil }
+        return NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])
     }
 }

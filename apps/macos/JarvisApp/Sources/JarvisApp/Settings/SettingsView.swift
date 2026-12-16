@@ -15,11 +15,12 @@ struct Scroller<Content: View>: View {
 }
 
 private enum Pane: String, CaseIterable, Identifiable {
-    case general, core, model, voice, models, data, about
+    case general, permissions, core, model, voice, models, data, about
     var id: String { rawValue }
     var title: String {
         switch self {
         case .general: "Generale"
+        case .permissions: "Permessi"
         case .core: "Core e controlli"
         case .model: "Modello"
         case .voice: "Voce"
@@ -31,6 +32,7 @@ private enum Pane: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: "slider.horizontal.3"
+        case .permissions: "hand.raised"
         case .core: "cpu"
         case .model: "sparkles"
         case .voice: "waveform"
@@ -63,6 +65,7 @@ struct SettingsView: View {
                     Text(pane.title).font(.system(size: 22, weight: .light)).foregroundStyle(DS.Palette.textPrimary)
                     switch pane {
                     case .general: GeneralPane(setup: setup, model: model)
+                    case .permissions: PermissionsPane(setup: setup, model: model)
                     case .core: CorePane(setup: setup, model: model)
                     case .model: ModelPane(setup: setup, model: model)
                     case .voice: VoicePane(model: model)
@@ -299,10 +302,51 @@ private struct ModelPane: View {
     }
 }
 
+private struct PermissionsPane: View {
+    let setup: SetupModel
+    @Bindable var model: DashboardViewModel
+
+    var body: some View {
+        Card(title: "Permessi di macOS", footer: "JARVIS chiede al sistema soltanto il microfono, e solo quando premi il pulsante. Non usa fotocamera, contatti, posizione né accesso al disco intero.")
+        {
+            switch model.micAccess {
+            case .authorized: Line(label: "Microfono", value: "consentito", tone: .ok)
+            case .denied: Line(label: "Microfono", value: "negato", tone: .failure)
+            case .restricted: Line(label: "Microfono", value: "limitato dal sistema", tone: .failure)
+            case .noInputDevice: Line(label: "Microfono", value: "nessun ingresso audio", tone: .warning)
+            case .notDetermined: Line(label: "Microfono", value: "non ancora richiesto", tone: .unavailable)
+            }
+            HStack {
+                if model.micAccess == .notDetermined { Button("Consenti il microfono") { Task { await model.requestMicAccess() } } }
+                Button("Apri Impostazioni di Sistema…") {
+                    if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") { NSWorkspace.shared.open(u) }
+                }
+            }
+        }
+        Card(title: "Cosa JARVIS può fare da solo", footer: "Ogni limite qui sotto è applicato dal Core, non dall'interfaccia: una richiesta fuori limite viene rifiutata e registrata.") {
+            Line(label: "Leggere file", value: "solo nella cartella di lavoro", tone: .ok)
+            Line(label: "Scrivere file", value: "solo dopo la tua approvazione", tone: .ok)
+            Line(label: "Seguire collegamenti simbolici", value: "mai", tone: .ok)
+            Line(label: "Sotto-agenti", value: "fermi finché non approvi il loro manifest", tone: .ok)
+            Line(label: "Gmail e Calendar", value: "sola lettura, solo se concessi a Google", tone: .ok)
+            Line(label: "Rete", value: model.core?.connectivityOnline == false ? "isolata" : "solo verso i servizi dichiarati", tone: model.core?.connectivityOnline == false ? .warning : .ok)
+            Line(label: "Approvazioni in attesa", value: "\(model.overview?.pendingApprovals ?? 0)")
+        }
+        Card(title: "Cartella di lavoro", footer: "È l'unico posto in cui gli strumenti possono leggere e scrivere. Si trova nei dati di JARVIS, non nelle tue cartelle personali.") {
+            Line(label: "Percorso", value: RuntimePaths.standard().workspace.path)
+            Button("Mostra nel Finder") { NSWorkspace.shared.activateFileViewerSelecting([RuntimePaths.standard().workspace]) }
+        }
+    }
+}
+
 private struct VoicePane: View {
     @Bindable var model: DashboardViewModel
     var body: some View {
-        Card(title: "Microfono", footer: "JARVIS misura il livello del microfono per mostrare che ti ascolta. L'audio non viene registrato né inviato. Non c'è ancora riconoscimento vocale.") {
+        Card(
+            title: "Microfono",
+            footer:
+                "Premi il microfono e parla: JARVIS ascolta finché fai una pausa, riconosce la frase sul Mac con il modello scaricato in «Modelli locali» e la invia in chat. L'audio non viene salvato né inviato."
+        ) {
             switch model.micAccess {
             case .authorized: Line(label: "Accesso", value: "autorizzato", tone: .ok)
             case .denied: Line(label: "Accesso", value: "negato", tone: .failure)

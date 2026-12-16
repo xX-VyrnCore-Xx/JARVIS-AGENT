@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import JarvisClientKit
 import JarvisCoreAPI
+import MetalKit
 import SwiftUI
 
 /// Opt-in measurement hook: `JARVIS_PERF_SECONDS=N` prints frame statistics after N seconds and quits,
@@ -120,6 +121,23 @@ struct JarvisApp: App {
         if CommandLine.arguments.contains("--backup-selftest") { exit(BackupSelfTest.run()) }
         if CommandLine.arguments.contains("--models-selftest") { exit(ModelSelfTest.run()) }
         if CommandLine.arguments.contains("--mic-selftest") { exit(MicSelfTest.run()) }
+        // `JARVIS --render-core <dir>`: draws the core offscreen in several states to PNG files (no window, no screen capture).
+        if let i = CommandLine.arguments.firstIndex(of: "--render-core"), i + 1 < CommandLine.arguments.count {
+            let dir = CommandLine.arguments[i + 1]
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            let ok: Bool = MainActor.assumeIsolated {
+                let view = MTKView()
+                guard let r = MetalCoreRenderer(view: view) else { print("render-core: no Metal renderer"); return false }
+                for (name, st, audio) in [
+                    ("standby", CoreVisualState.standby, 0.0), ("thinking", .thinking, 0.0), ("listening", .listening, 0.7), ("offline", .offline, 0.0), ("alert", .securityAlert, 0.0),
+                ] {
+                    guard let png = r.snapshotPNG(side: 900, state: st, audio: audio, seconds: 3) else { print("render-core: \(name) failed"); return false }
+                    try? png.write(to: URL(fileURLWithPath: "\(dir)/core-\(name).png"))
+                }
+                return true
+            }
+            exit(ok ? 0 : 1)
+        }
         if CommandLine.arguments.contains("--speech-selftest") { exit(SpeechSelfTest.run()) }
         // `JARVIS --render-setup <dir>`: renders each wizard step offscreen to PNG files (no screen capture).
         if let i = CommandLine.arguments.firstIndex(of: "--render-setup"), i + 1 < CommandLine.arguments.count {
@@ -174,7 +192,15 @@ struct JarvisApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
-        .commands { CommandGroup(replacing: .newItem) {} }
+        .commands {
+            CommandGroup(replacing: .newItem) {}
+            // The same sections as the navigation bar, reachable from the menu bar; the shortcuts live in the bar itself.
+            CommandMenu("Vai") {
+                ForEach(NavItem.allCases) { item in
+                    Button(item.title) { model.selected = item }
+                }
+            }
+        }
     }
 }
 

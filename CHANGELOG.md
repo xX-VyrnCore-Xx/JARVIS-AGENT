@@ -12,6 +12,15 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.4.3 — 2026-12-16 — Google file import, permissions, live context, navigation bar
+- Added: Connectors: drop (or choose) the OAuth client JSON; it is imported and the browser sign-in opens straight away. Clear messages for a wrong file type (Web, service account) and for missing permission.
+- Added: Settings → Permessi: microphone state with a request button, what the Core lets JARVIS do on its own, the workspace folder.
+- Added: Core: every model call now carries a situational note (identity, local date and time with zone, Core phase, network state) and an instruction not to invent news, weather or mail. Tests in `conversation.rs`.
+- Added: navigation bar under the header (the single place to pick sections, also in the new «Vai» menu, ⌘1…⌘8), with live chips: next calendar event (only if Calendar is granted), approvals waiting, active model, network, date and clock. Badges for agents to review.
+- Changed: removed the duplicated Chat/Search buttons from the voice dock, the duplicate clock in the status bar, the duplicate title in the header and the per-section back button (Esc still returns).
+- Fixed: the holographic core showed rectangular seams (precision loss in the sine-based noise hash); now sine-free hashes. `JARVIS --render-core <dir>` renders the core offscreen to PNG for checking without a screen capture.
+- Not verified: the live window, the Google sign-in with a real client, the new navigation bar on screen.
+
 ## 0.4.2 — 2026-12-16 — Agents, Tools and Analytics screens; clearer installer
 - Added: Agenti screen over a new `AgentService` (policy `agent.read`, `agent.decide`): review each proposed sub-agent (purpose, tools, data, limits, digest), approve, reject or revoke. The approval names the digest shown; a stale or different digest is refused by the Core.
 - Added: Strumenti screen: run `fs.list|tree|stat|read|search` at once, prepare an `fs.write` with its diff and approve it, see recent runs and output. Read tools may now name the workspace root as `.`; a write to the root is still refused.

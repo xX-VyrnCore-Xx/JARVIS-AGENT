@@ -6,12 +6,9 @@ struct VoiceControlDock: View {
     @State private var showMicNote = false
 
     var body: some View {
-        HStack(spacing: -6) {
-            DockSideButton(symbol: "bubble.left", title: "Chat", leading: true) { model.selected = .chat }
-            micButton.zIndex(1)
-            DockSideButton(symbol: "bolt", title: "Comando Rapido", leading: false) { model.showSearch = true }
-                .overlay(alignment: .top) { speechToggle.offset(y: -34) }
-        }
+        // One control: the microphone. Chat and search live in the navigation bar and the header, not here a second time.
+        micButton
+            .overlay(alignment: .top) { speechToggle.fixedSize().offset(y: -38) }
     }
 
     private var micButton: some View {

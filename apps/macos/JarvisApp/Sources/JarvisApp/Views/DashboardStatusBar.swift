@@ -21,9 +21,6 @@ struct DashboardStatusBar: View {
             Spacer()
             stat("point.3.connected.trianglepath.dotted", model.latencyHistory.last.map { String(format: "%.0f ms", $0) } ?? "— ms", "Latenza verso il Core")
             stat("server.rack", model.tasksPerMinute.map { String(format: "%.0f task/min", $0) } ?? "— task/min", "Task avviati dal Core al minuto. Richieste AI/min: non ancora esposte")
-            TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                stat("clock", ctx.date.formatted(date: .omitted, time: .shortened), "Ora locale")
-            }
         }
         .padding(.horizontal, DS.Space.xl)
         .frame(height: DS.Layout.statusBarHeight)

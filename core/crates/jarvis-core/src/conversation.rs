@@ -86,7 +86,53 @@ fn say(it: bool, italian_text: String, english_text: String) -> String {
     if it { italian_text } else { english_text }
 }
 
+/// Local date and time for a Unix timestamp, as the machine's own `date` prints it (its time zone, DST included). Falls back to UTC.
+fn local_time_text(unix: i64) -> String {
+    let arg = if cfg!(target_os = "macos") {
+        vec!["-r".to_owned(), unix.to_string()]
+    } else {
+        vec!["-d".to_owned(), format!("@{unix}")]
+    };
+    std::process::Command::new("/bin/date")
+        .args(&arg)
+        .arg("+%A %d %B %Y, %H:%M (%Z, UTC%z)")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|t| t.trim().to_owned())
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| format!("unix time {unix} (UTC)"))
+}
+
+/// What the assistant is told about itself and the present moment, on every request: identity, local time, and the state of
+/// the Core and its network. Only facts the Core really holds; it never claims more.
+fn situation_text(now_local: &str, phase: &str, online: bool) -> String {
+    format!(
+        "You are JARVIS, the private assistant of one owner, running on the owner's own computer. \
+         Current local date and time: {now_local}. Core state: {phase}. Network: {}. \
+         Answer in the language the owner writes in, briefly and plainly. You know the present only through this note, the \
+         remembered facts and tool results shown to you: never invent news, weather, calendar or mail contents.",
+        if online {
+            "connected"
+        } else {
+            "isolated (no outside calls)"
+        }
+    )
+}
+
 impl Daemon {
+    /// The situational note for the next model call.
+    fn situation(&self) -> String {
+        let s = self.status();
+        let phase = format!("{:?}", s.phase);
+        situation_text(
+            &local_time_text(self.clock.now().unix_timestamp()),
+            &phase,
+            s.connectivity == jarvis_contracts::v1::Connectivity::Online,
+        )
+    }
+
     /// Explicit memory requests ("ricorda che ...", "cosa ricordi di ...") go through the same policy
     /// and validation as `MemoryService`. Returns `None` when the text is not one.
     async fn memory_answer(
@@ -452,7 +498,10 @@ impl Daemon {
                 };
                 let label = DataClass::parse(class);
                 let known = self.memory_context(principal, conv, &user.content).await;
-                let mut messages: Vec<Message> = Vec::new();
+                let mut messages: Vec<Message> = vec![Message {
+                    role: "system",
+                    content: self.situation(),
+                }];
                 if !known.is_empty() {
                     messages.push(Message {
                         role: "system",
@@ -726,5 +775,35 @@ mod interruption_tests {
             heard_text("ok", Some(99)).starts_with("ok "),
             "never beyond the reply"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod situation_tests {
+    use super::*;
+
+    #[test]
+    fn the_note_carries_time_state_and_network_and_forbids_invention() {
+        let t = situation_text(
+            "Wednesday 16 December 2026, 08:41 (CET, UTC+0100)",
+            "Ready",
+            true,
+        );
+        assert!(
+            t.contains("Wednesday 16 December 2026, 08:41")
+                && t.contains("Ready")
+                && t.contains("connected")
+        );
+        assert!(t.contains("never invent"));
+        assert!(situation_text("x", "SafeMode", false).contains("isolated"));
+    }
+
+    #[test]
+    fn local_time_follows_the_machine_and_names_the_year() {
+        // 2026-12-16 00:00:00 UTC is the 15th or 16th depending on the zone, but always December 2026.
+        let t = local_time_text(1_797_379_200);
+        assert!(t.contains("December 2026"), "{t}");
+        assert!(t.contains(':') && t.contains("UTC"), "{t}");
     }
 }

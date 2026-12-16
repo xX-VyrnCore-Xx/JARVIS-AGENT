@@ -10,7 +10,8 @@ struct DashboardView: View {
             let size = geo.size
             let coreSide = max(260, min(size.height * 0.70, size.width * 0.42))
             // The core is centred on the WINDOW, not on the free space between panels.
-            let coreCenter = CGPoint(x: size.width / 2, y: DS.Layout.headerHeight + (size.height - DS.Layout.headerHeight - DS.Layout.statusBarHeight) * 0.43)
+            let coreCenter = CGPoint(
+                x: size.width / 2, y: DS.Layout.headerHeight + DS.Layout.navHeight + (size.height - DS.Layout.headerHeight - DS.Layout.navHeight - DS.Layout.statusBarHeight) * 0.43)
             let style = VisualStyle.of(model.visualState)
 
             ZStack {
@@ -33,6 +34,7 @@ struct DashboardView: View {
                 }
                 VStack(spacing: 0) {
                     DashboardHeaderView(model: model)
+                    NavigationBar(model: model)
                     HStack(alignment: .top, spacing: DS.Space.m) {
                         content()
                     }
@@ -52,16 +54,12 @@ struct DashboardView: View {
         .onAppear { model.start() }
     }
 
-    /// Sections other than the dashboard have no sidebar to return from: a single back button does it.
+    /// Sections are chosen in the navigation bar; Esc returns to the dashboard (no second, duplicate control).
     private func sectionFrame<V: View>(@ViewBuilder _ body: () -> V) -> some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
-            Button {
-                withAnimation(DS.Motion.select) { model.selected = .dashboard }
-            } label: {
-                Label("Dashboard", systemImage: "chevron.left").font(DS.Typeface.caption)
-            }
-            .buttonStyle(.plain).foregroundStyle(DS.Palette.cyan)
-            .keyboardShortcut(.escape, modifiers: [])
+            Button("") { withAnimation(DS.Motion.select) { model.selected = .dashboard } }
+                .keyboardShortcut(.escape, modifiers: [])
+                .frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
             body()
         }
     }
