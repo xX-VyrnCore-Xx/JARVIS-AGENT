@@ -40,12 +40,12 @@ jobs:
           JARVIS_PFX_PASSWORD: ${{ secrets.JARVIS_PFX_PASSWORD }}
           JARVIS_PUBLISHER: ${{ vars.JARVIS_PUBLISHER }}
         run: |
-          $msixArgs = @('-Output', "$env:RUNNER_TEMP/msix", '-Version', "$($env:VERSION).0")
-          if ($env:JARVIS_PUBLISHER) { $msixArgs += @('-Publisher', $env:JARVIS_PUBLISHER) }
+          $msixArgs = @{ Output = "$env:RUNNER_TEMP/msix"; Version = "$($env:VERSION).0" }
+          if ($env:JARVIS_PUBLISHER) { $msixArgs.Publisher = $env:JARVIS_PUBLISHER }
           if ($env:PFX_BASE64) {
             $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_BASE64))
-            $msixArgs += @('-PfxPath', $pfx)
+            $msixArgs.PfxPath = $pfx
             "signed=owner" | Out-File $env:GITHUB_ENV -Append
           } else {
             "signed=test" | Out-File $env:GITHUB_ENV -Append
@@ -59,7 +59,7 @@ jobs:
 
   macos-dmg:
     needs: version
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 90
     continue-on-error: true
     steps:

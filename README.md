@@ -30,6 +30,12 @@ just probe   # detect prerequisites (installs nothing)
 just ci      # full local gate: arch, requirements, contracts, Rust, Python, .NET, audit, secrets, Swift
 ```
 
+## Clients and releases
+
+* **Core** (Rust, PostgreSQL) and the **macOS client** (SwiftUI + Metal): implemented, see [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+* **Windows client** (`apps/windows`, C# / .NET 10 / WinUI 3 / DirectX 12): app shell, chat, dashboard, holographic core, voice (WASAPI, local Whisper, wake word «JARVIS»), Windows Hello lock, MSIX packaging. Windows 11 required (the Core accepts TLS 1.3 only). Build and test with `dotnet`; details and the honest list of what is **not** verified (no pairing with a real Core yet, no speech model run, MSIX never installed) are in [apps/windows/README.md](apps/windows/README.md).
+* **CI**: GitHub-hosted runners only, no self-hosted runner ([ADR-034](09-engineering/DECISIONS.md)). `.github/workflows/ci.yml` runs the gates; `.github/workflows/release.yml` builds the Windows MSIX and the macOS DMG on every push to `main` and publishes a release `v0.8.<run number>` with `SHA256SUMS`. The MSIX is signed with the owner's certificate from the repository secrets; it is self-signed, so Windows asks to trust the certificate first. Release workflows have only run on GitHub a few times; check the Actions tab for the current state.
+
 ## Complete document index
 
 ### Root
