@@ -18,13 +18,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - uses: taiki-e/install-action@just
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: global.json }
+      - run: brew install just uv protobuf bufbuild/buf/buf gitleaks
       - run: just ci
   windows-gate:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: taiki-e/install-action@just
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: global.json }
+      - run: choco install just -y --no-progress
       - run: just dotnet
       - run: just windows-app
