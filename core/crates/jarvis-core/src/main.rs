@@ -345,6 +345,34 @@ async fn main() -> std::process::ExitCode {
             }
         };
     }
+    if argv.first().map(String::as_str) == Some("ensure-identity") {
+        // Idempotent: keeps an existing identity (so paired devices keep trusting it), creates one otherwise.
+        let Some(dir) = argv.get(1) else {
+            eprintln!("usage: jarvis-core ensure-identity <dir>");
+            return std::process::ExitCode::from(2);
+        };
+        let dir = std::path::Path::new(dir);
+        let res = (|| -> Result<[u8; 32], jarvis_core::tls::TlsError> {
+            std::fs::create_dir_all(dir)?;
+            std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+            if dir.join("core.key.der").exists() {
+                return Ok(jarvis_core::tls::Identity::load(dir, "core")?.fingerprint());
+            }
+            let id = jarvis_core::tls::Identity::generate("jarvis-core")?;
+            id.save(dir, "core")?;
+            Ok(id.fingerprint())
+        })();
+        return match res {
+            Ok(fp) => {
+                println!("{}", jarvis_core::tls::fingerprint_hex(&fp));
+                std::process::ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                std::process::ExitCode::FAILURE
+            }
+        };
+    }
     if matches!(argv.first().map(String::as_str), Some("backup" | "restore")) {
         return backup_cli(&argv).await;
     }

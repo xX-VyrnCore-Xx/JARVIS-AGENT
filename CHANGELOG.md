@@ -12,6 +12,12 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.4.7 — 2026-12-16 — Remote listener switch and device pairing in the app
+- Added: Settings → Dispositivi remoti. The owner turns the opt-in listener on from the app: one private IPv4 address of this Mac (read at run time; wildcard and public addresses are never offered) and a port; the engine restarts with `--remote-listen` and an identity kept in the app's support directory. The Core fingerprint is shown for out-of-band comparison and a one-time pairing code (5 minutes, single use) is created from the app; paired devices appear in Sicurezza and can be revoked there.
+- Added: `jarvis-core ensure-identity <dir>` (idempotent: creates the TLS identity once, keeps it afterwards so paired devices keep trusting it, key 0600, directory 0700).
+- Tests: `remote.rs::the_app_creates_the_core_identity_once_and_never_replaces_it`; the existing mutual-TLS pairing, replay, throttling and revocation tests still pass.
+- Not verified: the listener from a second machine over a real network (only loopback is tested), the Settings pane on screen. There is still no client application for another device, so nothing can use the pairing code yet except a test client.
+
 ## 0.4.6 — 2026-12-16 — Restart recovery and editable autonomy limits
 - Added: when the Core starts, autonomous step-only runs still ACTIVE from a previous Core (whose executor is gone) are closed as FAILED and audited (`autonomy.run_interrupted`); they are never re-run. Runs carrying a worker task are left to that task.
 - Added: `SetPolicy` RPC (owner only, range-checked: 1-200 runs a day, 1-8 at once, 10-3600 s each) and, in Obiettivi, controls for quiet hours, daily limit, concurrency and maximum duration.

@@ -407,3 +407,6 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 
 ## 0.4.5 — autonomous goal steps
 - Scheduled goals now execute their read-only steps inside the Core under policy and per-tool autonomy levels, with results and evidence recorded. Writes are never autonomous. Restart recovery: runs interrupted by a restart are closed as failed at startup (0.4.6); the owner edits quiet hours and limits in the client.
+
+## 0.4.7 — remote listener switch
+- The macOS app can enable the opt-in remote listener (one private address, mutual TLS with pinned fingerprints) and create one-time pairing codes; devices are listed and revoked in Sicurezza. Not done: a client app for any other device, certificate rotation, verification across a real network.

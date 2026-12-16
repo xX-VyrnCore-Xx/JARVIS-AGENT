@@ -332,6 +332,12 @@ final class DashboardViewModel {
         await loadGoals()
     }
 
+    /// Asks the Core for a one-time pairing code; the code lives only in memory and is cleared by the caller.
+    func createPairingCode(device: String) async -> String? {
+        guard let connection else { return nil }
+        do { return try await connection.createPairing(device: device) } catch { panelNote = friendlyPanel(error); return nil }
+    }
+
     func setPolicy(_ p: AutonomyInfo) async {
         guard let connection else { return }
         do { try await connection.setPolicy(p); panelNote = "Limiti aggiornati." } catch { panelNote = friendlyPanel(error) }

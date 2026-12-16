@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import Darwin
 import Foundation
 import Observation
 
@@ -88,6 +89,7 @@ final class SetupModel {
 
     private(set) var engineBusy = false
     private(set) var settingsNote: String?
+    private(set) var remoteFingerprint: String?
     var providerKey = ""
     var providerModel = ""
     var providerAccepted = false
@@ -115,6 +117,40 @@ final class SetupModel {
         case .failure(let e): settingsNote = "Operazione non riuscita: \(e.localizedDescription)"
         }
     }
+
+    /// Private IPv4 addresses of this Mac the remote listener may bind to (never a wildcard). Read at run time, so a
+    /// different Mac or network just shows different choices.
+    nonisolated static func localAddresses() -> [String] {
+        var out: [String] = []
+        var head: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&head) == 0, let first = head else { return [] }
+        defer { freeifaddrs(head) }
+        for p in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            guard let sa = p.pointee.ifa_addr, sa.pointee.sa_family == UInt8(AF_INET), p.pointee.ifa_flags & UInt32(IFF_UP) != 0 else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(sa, socklen_t(sa.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            let ip = String(cString: host)
+            let o = ip.split(separator: ".").compactMap { Int($0) }
+            let isPrivate = o.count == 4 && (o[0] == 10 || (o[0] == 172 && (16...31).contains(o[1])) || (o[0] == 192 && o[1] == 168) || (o[0] == 100 && (64...127).contains(o[1])))
+            if isPrivate { out.append(ip) }
+        }
+        return Array(Set(out)).sorted()
+    }
+
+    /// Turns the remote listener on (bound to one chosen private address) or off, and restarts the engine.
+    func applyRemote(enabled: Bool, address: String, port: Int) async {
+        if enabled, !Self.localAddresses().contains(address) { settingsNote = "Scegli un indirizzo di rete privata di questo Mac."; return }
+        guard (1024...65535).contains(port) else { settingsNote = "La porta deve essere tra 1024 e 65535."; return }
+        await withEngineRestart(
+            enabled ? "Listener remoto attivo su \(address):\(port). Solo dispositivi abbinati possono usarlo." : "Listener remoto spento.",
+            { _, _ in },
+            mutate: {
+                $0.remoteEnabled = enabled; $0.remoteAddress = enabled ? address : nil; $0.remotePort = port
+            })
+        remoteFingerprint = enabled ? runtime.identityFingerprint() : nil
+    }
+
+    func loadRemoteFingerprint() { remoteFingerprint = state.remoteEnabled ? runtime.identityFingerprint() : nil }
 
     func restartEngine() async {
         await withEngineRestart("Motore riavviato.", { _, _ in }, mutate: { _ in })

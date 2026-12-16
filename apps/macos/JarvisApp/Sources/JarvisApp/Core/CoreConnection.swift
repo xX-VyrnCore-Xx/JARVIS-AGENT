@@ -319,6 +319,13 @@ actor CoreConnection {
         return (Self.phase(r.phase), r.connectivity == .online, r.unknownEffects)
     }
 
+    /// A one-time pairing code (valid five minutes) for a new remote device. Shown once; the Core never logs it.
+    func createPairing(device: String) async throws -> String {
+        var req = Jarvis_V1_ControlRequest(); req.action = .createPairing; req.principalID = device; req.reason = "owner pairs a device"
+        var options = CallOptions.defaults; options.timeout = .seconds(5)
+        return try await Jarvis_V1_ControlService.Client(wrapping: client).apply(req, options: options).pairingCode
+    }
+
     /// Everything the Core holds about the owner's memories, with provenance and history, as JSON.
     func exportMemories() async throws -> (json: String, disclosure: String) {
         var req = Jarvis_V1_MemoryExportRequest(); req.principalID = ownerPrincipal

@@ -464,3 +464,43 @@ async fn the_remote_listener_refuses_wildcards_and_survives_garbage() {
         assert!(!t.is_finished());
     }
 }
+
+#[test]
+fn the_app_creates_the_core_identity_once_and_never_replaces_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("jarvis-ident-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let run = || {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+            .args(["ensure-identity", dir.to_str().unwrap()])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    let first = run();
+    assert_eq!(first.len(), 64, "a SHA-256 fingerprint in hex");
+    assert_eq!(
+        run(),
+        first,
+        "a second call keeps the identity paired devices already pin"
+    );
+    let mode = |p: &str| std::fs::metadata(dir.join(p)).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode("core.key.der"), 0o600, "the private key is owner-only");
+    assert_eq!(
+        std::fs::metadata(&dir).unwrap().permissions().mode() & 0o077,
+        0,
+        "the directory is private"
+    );
+    // The identity it wrote is the one the listener loads.
+    let loaded = Identity::load(&dir, "core").unwrap();
+    assert_eq!(
+        jarvis_core::tls::fingerprint_hex(&loaded.fingerprint()),
+        first
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

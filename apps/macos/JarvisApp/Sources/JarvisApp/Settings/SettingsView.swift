@@ -15,13 +15,14 @@ struct Scroller<Content: View>: View {
 }
 
 private enum Pane: String, CaseIterable, Identifiable {
-    case general, permissions, core, model, voice, models, data, about
+    case general, permissions, core, remote, model, voice, models, data, about
     var id: String { rawValue }
     var title: String {
         switch self {
         case .general: "Generale"
         case .permissions: "Permessi"
         case .core: "Core e controlli"
+        case .remote: "Dispositivi remoti"
         case .model: "Modello"
         case .voice: "Voce"
         case .models: "Modelli locali"
@@ -34,6 +35,7 @@ private enum Pane: String, CaseIterable, Identifiable {
         case .general: "slider.horizontal.3"
         case .permissions: "hand.raised"
         case .core: "cpu"
+        case .remote: "iphone.and.arrow.forward"
         case .model: "sparkles"
         case .voice: "waveform"
         case .models: "square.and.arrow.down"
@@ -67,6 +69,7 @@ struct SettingsView: View {
                     case .general: GeneralPane(setup: setup, model: model)
                     case .permissions: PermissionsPane(setup: setup, model: model)
                     case .core: CorePane(setup: setup, model: model)
+                    case .remote: RemotePane(setup: setup, model: model)
                     case .model: ModelPane(setup: setup, model: model)
                     case .voice: VoicePane(model: model)
                     case .models: ModelsPane(store: models)
@@ -494,6 +497,69 @@ private struct AboutPane: View {
             Button("Pagina delle release su GitHub") {
                 if let u = URL(string: "https://github.com/xX-VyrnCore-Xx/JARVIS-AGENT/releases") { NSWorkspace.shared.open(u) }
             }
+        }
+    }
+}
+
+/// Opt-in access for other devices: the Core listens on ONE private address of this Mac with mutual TLS and pinned
+/// certificates; only a device that redeems a one-time code can call anything, and it can be revoked in Sicurezza.
+private struct RemotePane: View {
+    @Bindable var setup: SetupModel
+    @Bindable var model: DashboardViewModel
+    @State private var address = ""
+    @State private var port = 7443
+    @State private var deviceName = ""
+    @State private var code: String?
+    @State private var addresses: [String] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.m) {
+            Text(
+                "Di serie il Core ascolta solo su questo Mac. Qui puoi aprire una porta su un solo indirizzo di rete privata: la connessione è cifrata (TLS 1.3) e riconosce solo i dispositivi che abbini con un codice monouso. Non viene mai aperto un indirizzo pubblico."
+            )
+            .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+            if !setup.runtime.isBundled {
+                Text("Build di sviluppo: il motore non è gestito dall'app, quindi il listener si configura da riga di comando.").font(DS.Typeface.body).foregroundStyle(DS.Palette.warning)
+            } else if addresses.isEmpty {
+                Text("Nessuna rete privata attiva su questo Mac: collega il Wi-Fi o la rete locale.").font(DS.Typeface.body).foregroundStyle(DS.Palette.warning)
+            } else {
+                Picker("Indirizzo", selection: $address) { ForEach(addresses, id: \.self) { Text($0).tag($0) } }.frame(maxWidth: 320)
+                Stepper("Porta: \(port)", value: $port, in: 1024...65535).frame(maxWidth: 320)
+                HStack {
+                    if setup.state.remoteEnabled {
+                        KeyValueRow(key: "Stato", value: "attivo su \(setup.state.remoteAddress ?? "?"):\(setup.state.remotePort)", tone: .ok)
+                        Button("Spegni") { Task { await setup.applyRemote(enabled: false, address: address, port: port) } }.disabled(setup.engineBusy)
+                    }
+                    Button(setup.state.remoteEnabled ? "Applica e riavvia" : "Attiva e riavvia il motore") {
+                        Task { await setup.applyRemote(enabled: true, address: address, port: port) }
+                    }.disabled(setup.engineBusy || address.isEmpty)
+                }
+            }
+            if let note = setup.settingsNote { Text(note).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary) }
+            if setup.state.remoteEnabled, let fp = setup.remoteFingerprint {
+                Text("Impronta del Core (confrontala sul nuovo dispositivo prima di fidarti)").font(DS.Typeface.title).padding(.top, DS.Space.s)
+                Text(fp).font(DS.Typeface.metric).textSelection(.enabled)
+                Text("Abbina un dispositivo").font(DS.Typeface.title).padding(.top, DS.Space.s)
+                HStack {
+                    TextField("Nome del dispositivo (lettere, numeri, trattino)", text: $deviceName).textFieldStyle(.roundedBorder).frame(maxWidth: 320)
+                    Button("Crea codice monouso") {
+                        let name = deviceName.trimmingCharacters(in: .whitespaces)
+                        Task { code = await model.createPairingCode(device: name) }
+                    }.disabled(deviceName.trimmingCharacters(in: .whitespaces).range(of: "^[A-Za-z0-9._-]{2,64}$", options: .regularExpression) == nil)
+                }
+                if let code {
+                    Text(code).font(.system(size: 22, weight: .medium, design: .monospaced)).textSelection(.enabled)
+                    Text("Vale 5 minuti e una sola volta. Inseriscilo sul nuovo dispositivo insieme all'impronta qui sopra; poi lo trovi in Sicurezza, dove puoi revocarlo.")
+                        .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+                    Button("Nascondi") { self.code = nil }
+                }
+            }
+        }
+        .onAppear {
+            addresses = SetupModel.localAddresses()
+            address = setup.state.remoteAddress ?? addresses.first ?? ""
+            port = setup.state.remotePort
+            setup.loadRemoteFingerprint()
         }
     }
 }

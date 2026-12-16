@@ -14,6 +14,7 @@ struct RuntimePaths: Sendable {
     var coreSocket: URL { run.appendingPathComponent("core.sock") }
     var pgSocketDir: URL { run.appendingPathComponent("pg") }
     var nimKey: URL { secrets.appendingPathComponent("nim.key") }
+    var identity: URL { support.appendingPathComponent("identity") }
     var corePID: URL { support.appendingPathComponent("core.pid") }
 
     static func standard() -> RuntimePaths {
@@ -35,6 +36,10 @@ struct SetupState: Codable, Sendable, Equatable {
     var nimModel = "nvidia/nemotron-3.5-lightning-30b-a3b"
     /// Database the Core serves. nil means the default one; a restored backup lives in its own database.
     var database: String?
+    /// Opt-in listener for paired remote devices. The address is one specific local interface (never a wildcard).
+    var remoteEnabled = false
+    var remoteAddress: String?
+    var remotePort = 7443
 }
 
 enum RuntimeError: Error, LocalizedError {
@@ -152,6 +157,10 @@ struct LocalRuntime: Sendable {
             "--key-file", paths.keys.path, "--owner-principal", "local-owner", "--workspace-root", paths.workspace.path,
         ]
         if let db = state.database { args += ["--pg-db", db] }
+        if state.remoteEnabled, let ip = state.remoteAddress, !ip.isEmpty {
+            _ = try run(coreBin, ["ensure-identity", paths.identity.path], step: "Identità del Core")
+            args += ["--remote-listen", "\(ip):\(state.remotePort)", "--identity-dir", paths.identity.path]
+        }
         if state.nimEnabled, FileManager.default.fileExists(atPath: paths.nimKey.path) {
             args += ["--nim-key-file", paths.nimKey.path, "--nim-model", state.nimModel, "--nim-accept-notice"]
         }
@@ -185,6 +194,12 @@ struct LocalRuntime: Sendable {
         if let pgBin {
             _ = try? run(pgBin.appendingPathComponent("pg_ctl"), ["-D", paths.pgdata.path, "-m", "fast", "-w", "stop"], step: "stop", allowFailure: true)
         }
+    }
+
+    /// SHA-256 fingerprint of the Core's identity, to be compared by the device out of band. Creates the identity if missing.
+    func identityFingerprint() -> String? {
+        guard let coreBin else { return nil }
+        return (try? run(coreBin, ["ensure-identity", paths.identity.path], step: "Identità del Core"))?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func removeNIMKey() { try? FileManager.default.removeItem(at: paths.nimKey) }
