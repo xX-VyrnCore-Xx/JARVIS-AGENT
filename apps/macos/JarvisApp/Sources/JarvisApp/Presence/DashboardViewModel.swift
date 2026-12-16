@@ -76,6 +76,7 @@ final class DashboardViewModel {
     private(set) var core: CoreSample?
     private(set) var overview: OverviewSample?
     private(set) var chatTurns: [ChatTurn] = []
+    private(set) var conversations: [ConversationInfo] = []
     private(set) var runStates: [String: String] = [:]
     private(set) var runNotes: [String: String] = [:]
     private(set) var chatBusy = false
@@ -549,12 +550,37 @@ final class DashboardViewModel {
         do { google = try await op(connection); connectorMessage = nil } catch { connectorMessage = "Il Core ha rifiutato: \(error)" }
     }
 
+    /// Loads the history list from the Core. With no conversation chosen on this device (a new install, or a second device paired
+    /// with the owner), the most recent one is adopted: the Core, not the device, holds the history.
     func loadChat() async {
-        guard let connection, let id = conversationID else { return }
+        guard let connection else { return }
+        if let list = try? await connection.conversations() {
+            conversations = list
+            if conversationID == nil, let newest = list.first { select(newest.id) }
+        }
+        guard let id = conversationID else { return }
         do { chatTurns = try await connection.turns(conversation: id); chatError = nil } catch {
             conversationID = nil; UserDefaults.standard.removeObject(forKey: "jarvis.conversation.id"); chatTurns = []
         }
     }
+
+    private func select(_ id: String) {
+        conversationID = id
+        UserDefaults.standard.set(id, forKey: "jarvis.conversation.id")
+    }
+
+    /// Opens an older conversation from the Core's history.
+    func openConversation(_ id: String) async {
+        select(id); chatTurns = []; chatError = nil
+        await loadChat()
+    }
+
+    /// Starts a new conversation on the next message.
+    func startNewConversation() {
+        conversationID = nil; UserDefaults.standard.removeObject(forKey: "jarvis.conversation.id"); chatTurns = []
+    }
+
+    var currentConversationID: String? { conversationID }
 
     /// Sends one message. The Core answers (or says it cannot); nothing is invented here. The
     /// `clientTurnID` makes a retry after a lost reply return the stored answer, not a second one.
@@ -596,7 +622,7 @@ final class DashboardViewModel {
             if let existing = conversationID {
                 id = existing
             } else {
-                id = try await connection.createConversation(title: "Conversazione")
+                id = try await connection.createConversation(title: String(text.prefix(48)))
                 conversationID = id
                 UserDefaults.standard.set(id, forKey: "jarvis.conversation.id")
             }

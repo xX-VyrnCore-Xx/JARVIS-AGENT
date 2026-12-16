@@ -1900,6 +1900,19 @@ public enum Jarvis_V1_ConversationService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "ListConversations" metadata.
+        public enum ListConversations: Sendable {
+            /// Request type for "ListConversations".
+            public typealias Input = Jarvis_V1_ListConversationsRequest
+            /// Response type for "ListConversations".
+            public typealias Output = Jarvis_V1_ListConversationsResponse
+            /// Descriptor for "ListConversations".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ConversationService"),
+                method: "ListConversations",
+                type: .unary
+            )
+        }
         /// Namespace for "MarkDelivered" metadata.
         public enum MarkDelivered: Sendable {
             /// Request type for "MarkDelivered".
@@ -1918,6 +1931,7 @@ public enum Jarvis_V1_ConversationService: Sendable {
             Create.descriptor,
             Ask.descriptor,
             List.descriptor,
+            ListConversations.descriptor,
             MarkDelivered.descriptor
         ]
     }
@@ -1998,6 +2012,29 @@ extension Jarvis_V1_ConversationService {
             deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ListTurnsResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ListTurnsResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "ListConversations" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > The principal's own conversations, newest activity first: what a second device needs to show the same history.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ListConversationsRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ListConversationsRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ListConversationsResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func listConversations<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ListConversationsRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ListConversationsRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ListConversationsResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ListConversationsResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "MarkDelivered" method.
@@ -2135,6 +2172,40 @@ extension Jarvis_V1_ConversationService {
             )
         }
 
+        /// Call the "ListConversations" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > The principal's own conversations, newest activity first: what a second device needs to show the same history.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ListConversationsRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ListConversationsRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ListConversationsResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func listConversations<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ListConversationsRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ListConversationsRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ListConversationsResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ListConversationsResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_ConversationService.Method.ListConversations.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
         /// Call the "MarkDelivered" method.
         ///
         /// > Source IDL Documentation:
@@ -2244,6 +2315,35 @@ extension Jarvis_V1_ConversationService.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_ListTurnsRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ListTurnsResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ListConversations" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > The principal's own conversations, newest activity first: what a second device needs to show the same history.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_ListConversationsRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func listConversations<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_ListConversationsRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ListConversationsResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.listConversations(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_ListConversationsRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ListConversationsResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -2363,6 +2463,39 @@ extension Jarvis_V1_ConversationService.ClientProtocol {
             metadata: metadata
         )
         return try await self.list(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ListConversations" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > The principal's own conversations, newest activity first: what a second device needs to show the same history.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func listConversations<Result>(
+        _ message: Jarvis_V1_ListConversationsRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ListConversationsResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_ListConversationsRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.listConversations(
             request: request,
             options: options,
             onResponse: handleResponse

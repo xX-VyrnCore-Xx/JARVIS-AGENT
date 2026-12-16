@@ -134,10 +134,12 @@ struct JarvisApp: App {
             let ok: Bool = MainActor.assumeIsolated {
                 let view = MTKView()
                 guard let r = MetalCoreRenderer(view: view) else { print("render-core: no Metal renderer"); return false }
-                for (name, st, audio) in [
-                    ("standby", CoreVisualState.standby, 0.0), ("thinking", .thinking, 0.0), ("listening", .listening, 0.7), ("offline", .offline, 0.0), ("alert", .securityAlert, 0.0),
+                for (name, st, audio, secs) in [
+                    ("standby", CoreVisualState.standby, 0.0, 3.0), ("thinking", .thinking, 0.0, 3.0), ("listening", .listening, 0.7, 3.0), ("offline", .offline, 0.0, 3.0),
+                    ("alert", .securityAlert, 0.0, 3.0), ("speaking", .speaking, 0.8, 3.0),
+                    ("wave-0.5s", .thinking, 0.0, 0.5),
                 ] {
-                    guard let png = r.snapshotPNG(side: 900, state: st, audio: audio, seconds: 3) else { print("render-core: \(name) failed"); return false }
+                    guard let png = r.snapshotPNG(side: 900, state: st, audio: audio, seconds: secs) else { print("render-core: \(name) failed"); return false }
                     try? png.write(to: URL(fileURLWithPath: "\(dir)/core-\(name).png"))
                 }
                 return true

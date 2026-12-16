@@ -10,6 +10,7 @@ struct ChatView: View {
     var body: some View {
         GlassPanel(title: "Chat", symbol: "bubble.left.and.bubble.right") {
             VStack(spacing: DS.Space.s) {
+                historyBar
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: DS.Space.s) {
@@ -54,6 +55,28 @@ struct ChatView: View {
         .task {
             await model.loadChat(); focused = true
         }
+    }
+
+    /// History held by the Core: the same on every paired device.
+    private var historyBar: some View {
+        HStack {
+            Menu {
+                ForEach(model.conversations) { c in
+                    Button {
+                        Task { await model.openConversation(c.id) }
+                    } label: {
+                        Text("\(c.id == model.currentConversationID ? "✓ " : "")\(c.title) · \(c.lastActivity.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "—")")
+                    }
+                }
+            } label: {
+                Label("Cronologia (\(model.conversations.count))", systemImage: "clock.arrow.circlepath")
+            }
+            .menuStyle(.borderlessButton).fixedSize().disabled(model.conversations.isEmpty)
+            Spacer()
+            Button("Nuova", systemImage: "plus") { model.startNewConversation() }
+                .buttonStyle(.plain).foregroundStyle(DS.Palette.cyan)
+        }
+        .font(DS.Typeface.caption)
     }
 
     private var canSend: Bool { model.linkState == .online }

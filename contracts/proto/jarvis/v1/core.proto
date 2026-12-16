@@ -220,6 +220,8 @@ service ConversationService {
   rpc Create(CreateConversationRequest) returns (CreateConversationResponse);
   rpc Ask(AskRequest) returns (AskResponse);
   rpc List(ListTurnsRequest) returns (ListTurnsResponse);
+  // The principal's own conversations, newest activity first: what a second device needs to show the same history.
+  rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
   // The owner interrupted a spoken reply: records how much was actually heard (REQ-CNV-004).
   rpc MarkDelivered(MarkDeliveredRequest) returns (MarkDeliveredResponse);
 }
@@ -281,6 +283,29 @@ message AskResponse {
   Turn assistant_turn = 2;
   // True when this was a retry and nothing new was executed.
   bool duplicate = 3;
+}
+
+message ListConversationsRequest {
+  string principal_id = 1;
+  // 0 means the default (50); capped at 200.
+  uint32 limit = 2;
+  // Only conversations whose last activity is older than this instant (RFC 3339); empty means from the newest. The previous
+  // page's last `last_activity` is the cursor.
+  string before = 3;
+}
+
+message ConversationSummary {
+  string conversation_id = 1;
+  string title = 2;
+  string classification = 3;
+  string created_at = 4;
+  // Time of the latest turn, or of creation when there is none.
+  string last_activity = 5;
+  uint64 turn_count = 6;
+}
+
+message ListConversationsResponse {
+  repeated ConversationSummary conversations = 1;
 }
 
 message ListTurnsRequest {

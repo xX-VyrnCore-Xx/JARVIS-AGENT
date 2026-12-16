@@ -48,6 +48,8 @@ final class MetalCoreRenderer: NSObject, MTKViewDelegate {
     private var lastFrame: CFTimeInterval = 0
     private var level: Double = 0
     private var smoothedLevel: Double = 0
+    private var shownState = CoreVisualState.offline
+    private var stateAge: Double = 10
 
     var lowPower = false
     var thermalPressure = false
@@ -93,7 +95,10 @@ final class MetalCoreRenderer: NSObject, MTKViewDelegate {
     }
 
     func resetStats() { stats = FrameStats() }
-    func setState(_ s: CoreVisualState) { target = VisualStyle.of(s) }
+    func setState(_ s: CoreVisualState) {
+        if s != shownState { shownState = s; stateAge = 0 }
+        target = VisualStyle.of(s)
+    }
     func setAudioLevel(_ v: Double) { level = max(0, min(1, v)) }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -111,6 +116,7 @@ final class MetalCoreRenderer: NSObject, MTKViewDelegate {
         smoothedLevel += (level - smoothedLevel) * min(1, dt * 12)
         let motion = reduceMotion ? 0.3 : 1.0
         clock += dt * motion
+        stateAge = min(10, stateAge + dt)
         pulsePhase += dt * current.pulseRate * 2 * .pi * motion
         let spin = Float(dt * current.rotation * motion)
         angles += SIMD3<Float>(0.21, 0.33, 0.12) * spin
@@ -146,7 +152,7 @@ final class MetalCoreRenderer: NSObject, MTKViewDelegate {
         u.a = SIMD4(Float(clock), Float(size.width), Float(size.height), Float(current.brightness))
         u.b = SIMD4(angles.x, angles.y, angles.z, pulse)
         u.c = SIMD4(Float(current.flow), Float(current.warm), Float(current.alert), Float(current.amber))
-        u.d = SIMD4(Float(smoothedLevel), scale, reduceMotion ? 0.8 : 1.0, 0)
+        u.d = SIMD4(Float(smoothedLevel), scale, reduceMotion ? 0.8 : 1.0, Float(reduceMotion ? 10 : stateAge))
 
         enc.setRenderPipelineState(fieldPipeline)
         enc.setFragmentBytes(&u, length: MemoryLayout<CoreUniforms>.stride, index: 0)
@@ -162,7 +168,8 @@ final class MetalCoreRenderer: NSObject, MTKViewDelegate {
     /// Renders one frame to a PNG without a window or a screen, for `--render-core`: the state is applied at once and `seconds`
     /// of animation are simulated first, so the picture is what the live view shows after that long in that state.
     func snapshotPNG(side: Int, state: CoreVisualState, audio: Double, seconds: Double) -> Data? {
-        target = VisualStyle.of(state); current = target
+        target = VisualStyle.of(state); current = target; shownState = state
+        stateAge = min(10, max(0, seconds))
         level = audio; smoothedLevel = audio
         var t = 0.0
         while t < seconds {

@@ -38,7 +38,7 @@ pub use alerts::{AlertKind, AlertOutcome, Closure, Incident, Severity};
 pub use audit::{Anchor, AuditEvent, AuditReport};
 pub use connector_account::AccountRow;
 pub use connectors::{Connector, notice_digest};
-pub use conversation::{Reply, StoredTurn};
+pub use conversation::{ConversationSummaryRow, Reply, StoredTurn};
 pub use delivery::{OutboxItem, RecoveryReport};
 pub use execute::{CommandOutcome, Executed};
 pub use extensions::Activation;

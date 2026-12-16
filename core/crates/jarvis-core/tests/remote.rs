@@ -599,3 +599,102 @@ async fn the_dotnet_device_transport_pairs_with_the_real_core_and_is_pinned() {
         t.abort();
     }
 }
+
+/// A second device paired as the owner sees the owner's conversations (history sync), newest first and paged; a device
+/// paired as someone else sees none of them and cannot name the owner as itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_paired_as_the_owner_lists_the_same_conversations_and_a_stranger_sees_none() {
+    use jarvis_contracts::v1::{
+        CreateConversationRequest, ListConversationsRequest,
+        conversation_service_client::ConversationServiceClient,
+    };
+    let e = boot().await;
+    let now = OffsetDateTime::now_utc();
+    let code = pairing_code(&e, "sync-owner").await;
+    let win = Identity::generate("windows").unwrap();
+    assert_eq!(pair(&e, &win, &code).await.unwrap(), "sync-owner");
+    let code2 = pairing_code(&e, "sync-other").await;
+    let stranger = Identity::generate("stranger").unwrap();
+    pair(&e, &stranger, &code2).await.unwrap();
+    for (p, a) in [
+        ("sync-owner", "conversation.create"),
+        ("sync-owner", "conversation.read"),
+        ("sync-other", "conversation.read"),
+    ] {
+        e.store.add_rule(p, a, Effect::Allow, now).await.unwrap();
+    }
+    let mut local = ConversationServiceClient::new(owner(&e.sock).await);
+    for t in ["uno", "due", "tre"] {
+        local
+            .create(CreateConversationRequest {
+                principal_id: "sync-owner".into(),
+                title: t.into(),
+                classification: "internal".into(),
+            })
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(15)).await;
+    }
+    let mut remote_c =
+        ConversationServiceClient::new(remote(e.addr, &win, e.server_fp).await.unwrap());
+    let req = |limit, before: &str| ListConversationsRequest {
+        principal_id: "sync-owner".into(),
+        limit,
+        before: before.into(),
+    };
+    let all = remote_c
+        .list_conversations(req(0, ""))
+        .await
+        .unwrap()
+        .into_inner()
+        .conversations;
+    assert_eq!(
+        all.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(),
+        ["tre", "due", "uno"],
+        "newest first"
+    );
+    let first = remote_c
+        .list_conversations(req(2, ""))
+        .await
+        .unwrap()
+        .into_inner()
+        .conversations;
+    assert_eq!(first.len(), 2);
+    let next = remote_c
+        .list_conversations(req(2, &first[1].last_activity))
+        .await
+        .unwrap()
+        .into_inner()
+        .conversations;
+    assert_eq!(
+        next.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(),
+        ["uno"]
+    );
+    // The same device cannot claim to be somebody else.
+    let spoof = remote_c
+        .list_conversations(ListConversationsRequest {
+            principal_id: "sync-other".into(),
+            limit: 0,
+            before: String::new(),
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(spoof.code(), tonic::Code::PermissionDenied);
+    // A device paired as another principal sees an empty list, not the owner's.
+    let mut sc =
+        ConversationServiceClient::new(remote(e.addr, &stranger, e.server_fp).await.unwrap());
+    let none = sc
+        .list_conversations(ListConversationsRequest {
+            principal_id: "sync-other".into(),
+            limit: 0,
+            before: String::new(),
+        })
+        .await
+        .unwrap()
+        .into_inner()
+        .conversations;
+    assert!(none.is_empty());
+    for t in e.tasks {
+        t.abort();
+    }
+}

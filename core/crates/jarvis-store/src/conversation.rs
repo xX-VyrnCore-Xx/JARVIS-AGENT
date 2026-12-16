@@ -16,6 +16,23 @@ fn reject(class: ErrorClass, code: &'static str, message: &'static str) -> Store
     })
 }
 
+/// One conversation as a list entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConversationSummaryRow {
+    /// Conversation.
+    pub conversation_id: Uuid,
+    /// Title given at creation.
+    pub title: String,
+    /// public | internal | sensitive.
+    pub classification: String,
+    /// Creation time.
+    pub created_at: OffsetDateTime,
+    /// Time of the latest turn, or creation time when there is none.
+    pub last_activity: OffsetDateTime,
+    /// Number of turns.
+    pub turn_count: i64,
+}
+
 /// A finalized turn.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredTurn {
@@ -137,6 +154,40 @@ impl Store {
         .await
         .map_err(|_| reject(ErrorClass::InvalidArgument, "conversation.invalid", "invalid conversation"))?;
         Ok(id)
+    }
+
+    /// The owner's conversations, most recent activity first. `before` pages by the previous page's last activity.
+    pub async fn list_conversations(
+        &self,
+        owner: &str,
+        before: Option<OffsetDateTime>,
+        limit: i64,
+    ) -> Result<Vec<ConversationSummaryRow>, StoreError> {
+        let c = self.pool().get().await?;
+        let rows = c
+            .query(
+                "select c.conversation_id, c.title, c.classification, c.created_at,
+                        coalesce(t.last, c.created_at) as last_activity, coalesce(t.n, 0) as turn_count
+                   from core.conversation c
+                   left join lateral (select max(created_at) as last, count(*) as n
+                                        from core.turn where conversation_id = c.conversation_id) t on true
+                  where c.owner = $1 and ($2::timestamptz is null or coalesce(t.last, c.created_at) < $2)
+                  order by last_activity desc, c.conversation_id
+                  limit $3",
+                &[&owner, &before, &limit],
+            )
+            .await?;
+        Ok(rows
+            .iter()
+            .map(|r| ConversationSummaryRow {
+                conversation_id: r.get(0),
+                title: r.get(1),
+                classification: r.get(2),
+                created_at: r.get(3),
+                last_activity: r.get(4),
+                turn_count: r.get(5),
+            })
+            .collect())
     }
 
     /// Whether `owner` owns the conversation, and its classification.

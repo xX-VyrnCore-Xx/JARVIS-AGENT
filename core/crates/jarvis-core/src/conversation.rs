@@ -8,7 +8,8 @@
 use std::sync::Arc;
 
 use jarvis_contracts::v1::{
-    AskRequest, AskResponse, CreateConversationRequest, CreateConversationResponse,
+    AskRequest, AskResponse, ConversationSummary, CreateConversationRequest,
+    CreateConversationResponse, ListConversationsRequest, ListConversationsResponse,
     ListTurnsRequest, ListTurnsResponse, MarkDeliveredRequest, MarkDeliveredResponse, Turn,
     conversation_service_server::ConversationService,
 };
@@ -808,6 +809,46 @@ impl ConversationService for Svc {
             user_turn: Some(to_proto(&user, None)),
             assistant_turn: Some(to_proto(&reply, None)),
             duplicate: !created,
+        }))
+    }
+
+    async fn list_conversations(
+        &self,
+        req: Request<ListConversationsRequest>,
+    ) -> Result<Response<ListConversationsResponse>, GrpcStatus> {
+        use time::format_description::well_known::Rfc3339;
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "conversation.read")
+            .await?;
+        let r = req.into_inner();
+        let before = if r.before.is_empty() {
+            None
+        } else {
+            Some(
+                time::OffsetDateTime::parse(&r.before, &Rfc3339)
+                    .map_err(|_| GrpcStatus::invalid_argument("before must be RFC 3339"))?,
+            )
+        };
+        let limit = i64::from(if r.limit == 0 { 50 } else { r.limit.min(200) });
+        let rows = self
+            .0
+            .store
+            .list_conversations(&principal, before, limit)
+            .await
+            .map_err(|_| GrpcStatus::unavailable("conversation store unavailable"))?;
+        let fmt = |t: time::OffsetDateTime| t.format(&Rfc3339).unwrap_or_default();
+        Ok(Response::new(ListConversationsResponse {
+            conversations: rows
+                .into_iter()
+                .map(|c| ConversationSummary {
+                    conversation_id: c.conversation_id.to_string(),
+                    title: c.title,
+                    classification: c.classification,
+                    created_at: fmt(c.created_at),
+                    last_activity: fmt(c.last_activity),
+                    turn_count: u64::try_from(c.turn_count).unwrap_or(0),
+                })
+                .collect(),
         }))
     }
 

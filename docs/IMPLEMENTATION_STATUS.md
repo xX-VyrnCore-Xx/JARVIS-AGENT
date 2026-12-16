@@ -427,3 +427,7 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 * Delivered and tested against a real Core and PostgreSQL: chat with tools and sub-agents, memory, knowledge (lexical), goals/automations with autonomous read-only steps (schedule, file-change, run-now), security/audit/devices, connectors (Google import and sign-in code path), remote listener and pairing, in-app updates, portable backup, local voice (system TTS, Whisper STT).
 * Not verified by a person on screen (no screen capture by policy): every view's appearance; real Google sign-in; live microphone; the update from one release to the next against GitHub.
 * Out of reach from this Mac: notarization (no Developer ID), second-host verification, ~176 requirements still NOT_RUN for lack of recorded evidence.
+
+## 0.5.0 — history across devices
+* Core: `ListConversations`; remote devices paired as the owner. Test: real PostgreSQL + TLS listener. Not done: goals, memory, connectors and settings are still local-socket only, so a Windows device sees chat history now and the rest in later slices (ADR-029).
+* Core view: voice ripples (driven by the measured playback level) and a state-change shock wave; offscreen renders reviewed, not a live screen.

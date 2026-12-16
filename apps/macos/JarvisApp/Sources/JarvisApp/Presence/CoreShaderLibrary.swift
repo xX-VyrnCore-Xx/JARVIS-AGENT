@@ -20,7 +20,7 @@ enum CoreShaderLibrary {
             float4 a;   // time, width, height, brightness
             float4 b;   // rotX, rotY, rotZ, pulse (0.. ~1.4)
             float4 c;   // flow, warm, alert, amber
-            float4 d;   // audio level, point scale, ringBoost, unused
+            float4 d;   // audio level, point scale, ringBoost, seconds since the state last changed
         };
 
         struct VOut { float4 pos [[position]]; float2 uv; };
@@ -170,15 +170,34 @@ enum CoreShaderLibrary {
 
             // --- Energy filaments: ridged noise streaks flowing outwards from the centre.
             float ang = atan2(uv.y, uv.x);
-            float2 pf2 = float2(ang * 1.4, r * 3.2 - t * 0.35 * flow);
-            float n1 = fbm(pf2 * float2(3.0, 1.4) + float2(0.0, t * 0.05));
+            // Sampled on a radial coordinate (direction x distance), not on the angle itself: atan2 jumps at ±pi and left a seam.
+            float2 dir = uv / max(r, 1e-4);
+            float rad = max(r * 3.2 - t * 0.35 * flow, -2.0) + 3.0;
+            float n1 = fbm(dir * rad * 1.9 + float2(0.0, t * 0.05));
             float ridge = pow(1.0 - abs(n1 * 2.0 - 1.0), 9.0);
             float radial = smoothstep(0.12, 0.3, r) * smoothstep(0.98, 0.5, r);
             acc += mix(tint, white, 0.25) * ridge * radial * (0.55 + 0.5 * flow);
 
             // --- Radial arcs bursting from the core.
             float rays = pow(abs(sin(ang * 9.0 + t * 0.25 * flow + n1 * 3.0)), 30.0);
-            acc += tint * rays * exp(-r * 3.4) * (0.5 + 0.5 * pulse);
+            acc += tint * rays * exp(-r * 3.4) * (0.5 + 0.5 * pulse + 0.6 * level);
+
+            // --- Voice ripples: rings leave the core while sound is really playing; their strength is the measured level.
+            float lv = smoothstep(0.02, 0.2, level);
+            for (int k = 0; k < 3; k++) {
+                float ph = fract(t * 0.8 + float(k) / 3.0);
+                float rr = 0.16 + ph * 0.72;
+                acc += mix(tint, white, 0.35) * lineGlow(r - rr, 0.008 + 0.022 * ph) * (1.0 - ph) * (1.0 - ph) * lv * (0.5 + level) * 1.3;
+            }
+
+            // --- State change: one shock wave travels out from the core and fades, so a change is felt rather than jumped to.
+            float age = U.d.w;
+            if (age < 2.6) {
+                float front = age * 0.85;
+                float wave = lineGlow(r - front, 0.012 + 0.03 * age) * exp(-age * 1.7);
+                acc += mix(tint, white, 0.5) * wave * 1.1;
+                acc += tint * exp(-r2 * 9.0) * exp(-age * 3.0) * 0.6;
+            }
 
             // --- Outer HUD arcs (screen-space, partial, counter-rotating).
             for (int k = 0; k < 4; k++) {

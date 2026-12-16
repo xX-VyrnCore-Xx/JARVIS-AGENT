@@ -104,6 +104,14 @@ struct MemoryItem: Sendable, Equatable, Identifiable {
     var score: Double?
 }
 
+/// One conversation in the Core's history.
+struct ConversationInfo: Sendable, Equatable, Identifiable {
+    var id: String
+    var title: String
+    var lastActivity: Date?
+    var turnCount: UInt64
+}
+
 struct ChatTurn: Sendable, Equatable, Identifiable {
     var id: String
     var seq: UInt64
@@ -225,6 +233,17 @@ actor CoreConnection {
         _ = try await Jarvis_V1_ConversationService.Client(wrapping: client).markDelivered(req, options: options)
     }
 
+    /// The owner's conversations held by the Core, newest activity first: the same list on every paired device.
+    func conversations(limit: UInt32 = 50) async throws -> [ConversationInfo] {
+        var req = Jarvis_V1_ListConversationsRequest()
+        req.principalID = ownerPrincipal; req.limit = limit
+        var options = CallOptions.defaults; options.timeout = .seconds(5)
+        let r = try await Jarvis_V1_ConversationService.Client(wrapping: client).listConversations(req, options: options)
+        return r.conversations.map {
+            ConversationInfo(id: $0.conversationID, title: $0.title, lastActivity: ISO8601DateFormatter().date(from: $0.lastActivity), turnCount: $0.turnCount)
+        }
+    }
+
     func turns(conversation: String) async throws -> [ChatTurn] {
         var req = Jarvis_V1_ListTurnsRequest()
         req.principalID = ownerPrincipal; req.conversationID = conversation; req.limit = 200
@@ -336,7 +355,7 @@ actor CoreConnection {
 
     /// A one-time pairing code (valid five minutes) for a new remote device. Shown once; the Core never logs it.
     func createPairing(device: String) async throws -> String {
-        var req = Jarvis_V1_ControlRequest(); req.action = .createPairing; req.principalID = device; req.reason = "owner pairs a device"
+        var req = Jarvis_V1_ControlRequest(); req.action = .createPairing; req.principalID = ownerPrincipal; req.reason = "owner pairs the device \(device.prefix(60))"
         var options = CallOptions.defaults; options.timeout = .seconds(5)
         return try await Jarvis_V1_ControlService.Client(wrapping: client).apply(req, options: options).pairingCode
     }
