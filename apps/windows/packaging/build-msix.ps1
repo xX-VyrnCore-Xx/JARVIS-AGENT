@@ -19,8 +19,10 @@ $stage = Join-Path $Output 'layout'
 if (Test-Path $Output) { Remove-Item $Output -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
 
-dotnet publish (Join-Path $root 'src/Jarvis.App/Jarvis.App.csproj') -c Release -p:Platform=x64 -r win-x64 --self-contained -p:RestorePackagesWithLockFile=false -p:RestoreLockedMode=false -o $stage
+dotnet publish (Join-Path $root 'src/Jarvis.App/Jarvis.App.csproj') -c Release -p:Platform=x64 -r win-x64 --self-contained -p:RestoreLockedMode=false -o $stage
 if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
+# A runtime-specific restore rewrites the lock files; put them back so a local run leaves the tree clean.
+if (Test-Path (Join-Path $root '../../.git')) { git -C $root checkout -- '*packages.lock.json' 2>$null }
 
 $packages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget/packages' }
 $tools = Get-ChildItem (Join-Path $packages 'microsoft.windows.sdk.buildtools/*/bin/*/x64') -Directory -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
