@@ -24,6 +24,21 @@ public static class ItalianLabels
         _ => s.ToString(),
     };
 
+    public static string Of(CoreVisualState s) => s switch
+    {
+        CoreVisualState.Standby => "A riposo",
+        CoreVisualState.Listening => "In ascolto",
+        CoreVisualState.Thinking => "Sta elaborando",
+        CoreVisualState.Speaking => "Sta parlando",
+        CoreVisualState.Executing => "Sta eseguendo",
+        CoreVisualState.AwaitingApproval => "In attesa di approvazione",
+        CoreVisualState.Degraded => "Funzionamento ridotto",
+        CoreVisualState.Suspended => "Sospeso",
+        CoreVisualState.SecurityAlert => "Allarme sicurezza",
+        CoreVisualState.Error => "Errore",
+        _ => "Non collegato",
+    };
+
     public static string Of(LinkKind k) => k switch
     {
         LinkKind.Connecting => "Connessione in corso",

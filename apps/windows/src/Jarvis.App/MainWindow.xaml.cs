@@ -41,6 +41,9 @@ public sealed partial class MainWindow : Window
         _tick.Start();
         RefreshLink();
 
+        Dashboard.CoreView.SetSource(() => PresenceSignals.From(_link.State, _dashboard?.Facts));
+        Dashboard.CoreView.Active = true;
+
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jarvis");
         var identityDir = Path.Combine(dir, "identity");
         var config = ConnectionConfig.Load(identityDir);
@@ -108,6 +111,7 @@ public sealed partial class MainWindow : Window
             PageTitle.Text = ItalianLabels.Of(s);
             Chat.Visibility = s == Section.Conversations ? Visibility.Visible : Visibility.Collapsed;
             Dashboard.Visibility = s == Section.Overview ? Visibility.Visible : Visibility.Collapsed;
+            Dashboard.CoreView.Active = s == Section.Overview;
             PageTitle.Visibility = s is Section.Conversations or Section.Overview ? Visibility.Collapsed : Visibility.Visible;
         }
     }

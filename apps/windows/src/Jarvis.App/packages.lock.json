@@ -55,13 +55,83 @@
         "resolved": "1.0.2651.64",
         "contentHash": "f5sc/vcAoTCTEW7Nqzp4galAuTRguZViw8ksn+Nx2uskEBPm0/ubzy6gVjvXS/P96jLS89C8T9I0hPc417xpNg=="
       },
+      "SharpGen.Runtime": {
+        "type": "Transitive",
+        "resolved": "2.4.2-beta",
+        "contentHash": "niTtWAUov1F7wZGAlVeEvW+Tnqvg5yTmhI7rxmYu2Utoyu2TbC9tWWpUpMs0PQg5lu5svoYpCAztNjxCqMFP/w=="
+      },
+      "SharpGen.Runtime.COM": {
+        "type": "Transitive",
+        "resolved": "2.4.2-beta",
+        "contentHash": "9lxDFMiepqo3lJQzMSjECCIONeCc2f3Drokgj6HtrTLZcJSftNgcLbD6/iXYj2iphkwgrZb1oLsDOZxoFZkawQ==",
+        "dependencies": {
+          "SharpGen.Runtime": "2.4.2-beta"
+        }
+      },
       "System.Security.Cryptography.ProtectedData": {
         "type": "Transitive",
         "resolved": "10.0.0",
         "contentHash": "qy6C3gQRTrfhFfuiIYU1jNwWfFdJpBVo1BARW7jgMm1zTEm3LRzLLyOLJGaAuKE+nZCGkEP71y4rj9NWjqLGdQ=="
       },
+      "Vortice.D3DCompiler": {
+        "type": "Transitive",
+        "resolved": "3.9.0",
+        "contentHash": "HjfDqs3a9nBg4ym9o9Cv13cAsOtH+7zOA75sLBsio5vQ4oHLC0unGnLUpFcxvdOLb3+WdzlLYiB3/mYxXWVGLQ==",
+        "dependencies": {
+          "SharpGen.Runtime": "2.4.2-beta",
+          "Vortice.DirectX": "3.9.0"
+        }
+      },
+      "Vortice.Direct3D12": {
+        "type": "Transitive",
+        "resolved": "3.9.0",
+        "contentHash": "5zzlY+B4TH+N+fDDw6Cp09mhb890WJlk+jTCrrXhlO9EkQiQlITr1bVNT5LHW7Jp4LmW/SwInmNob5PmKiBLLw==",
+        "dependencies": {
+          "SharpGen.Runtime": "2.4.2-beta",
+          "Vortice.DXGI": "3.9.0"
+        }
+      },
+      "Vortice.DirectX": {
+        "type": "Transitive",
+        "resolved": "3.9.0",
+        "contentHash": "SPJGnYtCowOBZ1fapulKOkon6Q6mMfut52H86rSPiqCgao9m4rL5RLrvhzh0vlcXtJHaAT78KDB615zZNkFPpQ==",
+        "dependencies": {
+          "SharpGen.Runtime": "2.4.2-beta",
+          "SharpGen.Runtime.COM": "2.4.2-beta",
+          "Vortice.Mathematics": "2.1.0"
+        }
+      },
+      "Vortice.DXGI": {
+        "type": "Transitive",
+        "resolved": "3.9.0",
+        "contentHash": "pbXmU1W/ta7SuKmLnGjrFCbhUSqLSZEFwpCblCWdb82b8OqVi38ndUYeyyOYT4ULdpoYx00gaxMmpo6zE0CLTA==",
+        "dependencies": {
+          "SharpGen.Runtime": "2.4.2-beta",
+          "Vortice.DirectX": "3.9.0"
+        }
+      },
+      "Vortice.Mathematics": {
+        "type": "Transitive",
+        "resolved": "2.1.0",
+        "contentHash": "KK+SjNSuKdP+zbavekubi+vaeb1Jo4k87ZF6CMkVWjr6RjJwc8peVtmgzXXDIMy4ZC3ZISyk3llY3q65ISOkBQ=="
+      },
       "jarvis.domain": {
         "type": "Project"
+      },
+      "jarvis.presence": {
+        "type": "Project",
+        "dependencies": {
+          "Jarvis.Domain": "[1.0.0, )"
+        }
+      },
+      "jarvis.presence.d3d12": {
+        "type": "Project",
+        "dependencies": {
+          "Jarvis.Presence": "[1.0.0, )",
+          "Vortice.D3DCompiler": "[3.9.0, )",
+          "Vortice.DXGI": "[3.9.0, )",
+          "Vortice.Direct3D12": "[3.9.0, )"
+        }
       },
       "jarvis.transport": {
         "type": "Project",

@@ -42,11 +42,15 @@ dotnet:
     cd apps/windows/tests/Jarvis.Transport.Tests && dotnet format --verify-no-changes --no-restore
     cd apps/windows/tests/Jarvis.Domain.Tests && dotnet test --property:RestoreLockedMode=true
     cd apps/windows/tests/Jarvis.Domain.Tests && dotnet format --verify-no-changes --no-restore
+    cd apps/windows/tests/Jarvis.Presence.Tests && dotnet test --property:RestoreLockedMode=true
+    cd apps/windows/tests/Jarvis.Presence.Tests && dotnet format --verify-no-changes --no-restore
     cd apps/windows/src/Jarvis.Cli && dotnet build --property:RestoreLockedMode=true
     cd apps/windows/src/Jarvis.Cli && dotnet format --verify-no-changes --no-restore
 
 # Windows only (WinUI 3 needs a Windows host; not part of `ci` so macOS/Linux gates keep working).
 windows-app:
+    cd apps/windows/tests/Jarvis.Presence.D3D12.Tests && dotnet test --property:RestoreLockedMode=true
+    cd apps/windows/tests/Jarvis.Presence.D3D12.Tests && dotnet format --verify-no-changes --no-restore
     cd apps/windows/src/Jarvis.App && dotnet build -p:Platform=x64 --property:RestoreLockedMode=true
     cd apps/windows/src/Jarvis.App && dotnet format --verify-no-changes --no-restore
 

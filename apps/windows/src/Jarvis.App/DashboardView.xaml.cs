@@ -13,6 +13,8 @@ public sealed partial class DashboardView : UserControl
         Note.Text = "Nessun dato: dispositivo non associato al Core.";
     }
 
+    public PresenceView CoreView => Core;
+
     public void Attach(DashboardSession? session, string? unavailableReason)
     {
         _session = session;

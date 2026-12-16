@@ -24,6 +24,8 @@
   <ItemGroup>
     <ProjectReference Include="../Jarvis.Domain/Jarvis.Domain.csproj" />
     <ProjectReference Include="../Jarvis.Transport/Jarvis.Transport.csproj" />
+    <ProjectReference Include="../Jarvis.Presence/Jarvis.Presence.csproj" />
+    <ProjectReference Include="../Jarvis.Presence.D3D12/Jarvis.Presence.D3D12.csproj" />
   </ItemGroup>
 
 </Project>

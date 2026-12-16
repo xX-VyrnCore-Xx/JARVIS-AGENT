@@ -88,4 +88,24 @@ public class DashboardTests
         Assert.Equal(LinkKind.Connecting, link.State);
         Assert.Empty(s.Tiles);
     }
+
+    [Fact]
+    public void Presence_follows_only_what_the_core_reported()
+    {
+        static DashboardFacts Idle(bool dbOk = true, uint pending = 0, uint inFlight = 0)
+        {
+            var f = Facts(dbOk: dbOk, pending: pending);
+            return f with { Inference = f.Inference with { InFlight = inFlight } };
+        }
+
+        Assert.Equal(CoreVisualState.Offline, Presence.Derive(PresenceSignals.From(LinkKind.Offline, Idle())));
+        Assert.Equal(CoreVisualState.Offline, Presence.Derive(PresenceSignals.From(LinkKind.Connecting, null)));
+        Assert.Equal(CoreVisualState.Standby, Presence.Derive(PresenceSignals.From(LinkKind.Online, Idle())));
+        Assert.Equal(CoreVisualState.Standby, Presence.Derive(PresenceSignals.From(LinkKind.Online, null)));
+        Assert.Equal(CoreVisualState.Error, Presence.Derive(PresenceSignals.From(LinkKind.Online, Idle(dbOk: false))));
+        Assert.Equal(CoreVisualState.AwaitingApproval, Presence.Derive(PresenceSignals.From(LinkKind.Online, Idle(pending: 1))));
+        Assert.Equal(CoreVisualState.Thinking, Presence.Derive(PresenceSignals.From(LinkKind.Online, Idle(inFlight: 2))));
+        Assert.Equal(CoreVisualState.Speaking, Presence.Derive(PresenceSignals.From(LinkKind.Online, Idle(), speechPlaying: true)));
+        Assert.Equal(CoreVisualState.Listening, Presence.Derive(PresenceSignals.From(LinkKind.Online, Idle(), micCapturing: true)));
+    }
 }
