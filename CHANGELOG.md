@@ -12,6 +12,11 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.4.10 — 2026-12-16 — Run a goal now
+- Added: `RunGoalNow` RPC and an «Esegui ora» button on active goals that have steps. The owner starts one run immediately; it passes the same gate as an automatic start (autonomy switch, quiet hours, daily and concurrent limits, the goal's run budget) plus a one-minute cooldown between manual runs, uses the same step executor and levels, and is counted and audited like any other start. The refusal reason is shown in plain words.
+- Changed: the workspace is only scanned for file events when a `file.changed` trigger exists (a manual trigger no longer counts).
+- Tests: `automation.rs` file-event test extended (manual start runs, an immediate second one is held, a stranger is refused).
+
 ## 0.4.9 — 2026-12-16 — File-change triggers
 - Added: event triggers now have a real source. While an enabled event trigger exists, the Core looks at the workspace on every scheduler tick (no dotfiles, no symlinks, depth 6, at most 5000 files) and raises `file.changed` for files created or modified since its last look (the first look is only a baseline). A trigger can be limited to one workspace folder; at most one run a minute per trigger, at most 20 events per tick. Runs started this way pass the same gate (budget, quiet hours, concurrency, kill switch) and the same step executor and autonomy levels as scheduled ones.
 - Added: «Se un file cambia» in the Programma sheet of Obiettivi; `AddTrigger.kind = "event"` with `event_dir` (refuses absolute paths, `..`).

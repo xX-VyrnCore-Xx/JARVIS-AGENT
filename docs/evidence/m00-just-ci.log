@@ -38,7 +38,7 @@ cd core && cargo clippy --workspace --all-targets --locked -- -D warnings
     Checking jarvis-store v0.0.0 (/Users/matts/Documents/JARVIS/core/crates/jarvis-store)
     Checking jarvis-core v0.0.0 (/Users/matts/Documents/JARVIS/core/crates/jarvis-core)
     Checking jarvis-eval v0.0.0 (/Users/matts/Documents/JARVIS/core/crates/jarvis-eval)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.63s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.51s
 cd core && cargo test --workspace --locked
    Compiling jarvis-domain v0.0.0 (/Users/matts/Documents/JARVIS/core/crates/jarvis-domain)
    Compiling jarvis-store v0.0.0 (/Users/matts/Documents/JARVIS/core/crates/jarvis-store)
@@ -46,7 +46,7 @@ cd core && cargo test --workspace --locked
    Compiling jarvis-eval v0.0.0 (/Users/matts/Documents/JARVIS/core/crates/jarvis-eval)
    Compiling jarvis-core v0.0.0 (/Users/matts/Documents/JARVIS/core/crates/jarvis-core)
    Compiling jarvis-contracts v0.0.0 (/Users/matts/Documents/JARVIS/core/crates/jarvis-contracts)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.22s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.43s
      Running unittests src/lib.rs (target/debug/deps/jarvis_contracts-f63e709a066ab5e6)
 
 running 0 tests
@@ -60,8 +60,8 @@ test conversation::situation_tests::the_note_carries_time_state_and_network_and_
 test conversation::interruption_tests::unheard_text_is_cut_and_marked_so_it_is_never_taken_as_delivered ... ok
 test http::tests::debug_never_shows_the_key ... ok
 test inference::tests::only_complete_objects_with_required_keys_validate ... ok
-test tool_cap::tests::a_token_works_once_for_exactly_what_it_was_issued_for ... ok
 test http::tests::sse_splits_across_arbitrary_boundaries_and_ignores_other_fields ... ok
+test tool_cap::tests::a_token_works_once_for_exactly_what_it_was_issued_for ... ok
 test tool_cap::tests::missing_malformed_forged_misdirected_and_expired_tokens_are_refused ... ok
 test conversation::situation_tests::local_time_follows_the_machine_and_names_the_year ... ok
 test tools::capability_tests::the_adapter_does_nothing_without_a_valid_token_whatever_the_caller_claims ... ok
@@ -77,111 +77,111 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests/agents.rs (target/debug/deps/agents-dca3730a30ec98cd)
 
 running 1 test
-keyring written to /tmp/jpgSWjeeK/keys (mode 0600); back it up separately
+keyring written to /tmp/jpg5wQWUY/keys (mode 0600); back it up separately
 test the_owner_approves_a_reviewed_digest_and_can_revoke ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.20s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.28s
 
      Running tests/automation.rs (target/debug/deps/automation-f0836818bf4d12ba)
 
 running 3 tests
-keyring written to /tmp/jpgFeptbQ/keys (mode 0600); back it up separately
-keyring written to /tmp/jpgDikrE3/keys (mode 0600); back it up separately
-keyring written to /tmp/jpgHRQSZ4/keys (mode 0600); back it up separately
+keyring written to /tmp/jpg3jMrID/keys (mode 0600); back it up separately
+keyring written to /tmp/jpgXE9Fk0/keys (mode 0600); back it up separately
+keyring written to /tmp/jpgWU3r1b/keys (mode 0600); back it up separately
 test goals_schedules_kill_switch_and_audit_work_end_to_end ... ok
 test a_file_change_in_the_chosen_folder_starts_the_goal_once_and_other_folders_do_not ... ok
 test an_approved_goal_runs_its_read_only_steps_on_schedule_and_never_beyond_its_level ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 31.16s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 59.39s
 
      Running tests/backup.rs (target/debug/deps/backup-e9f4f20df2037b7b)
 
 running 9 tests
 test export_and_deletion_controls_work_and_active_runs_cannot_be_deleted ... ok
-test a_restored_database_does_not_inherit_the_lease_of_the_core_that_was_running ... ok
-test encrypted_backup_restores_without_any_plaintext_artifact_and_data_is_intact ... ok
 test a_migration_restores_goals_and_memory_without_repeating_executed_work ... ok
+test a_restored_database_does_not_inherit_the_lease_of_the_core_that_was_running ... ok
 test a_migration_seals_the_source_keeps_ids_and_leaves_exactly_one_authoritative_core ... ok
+test encrypted_backup_restores_without_any_plaintext_artifact_and_data_is_intact ... ok
 test tampered_truncated_and_wrong_key_backups_fail_and_leave_no_database ... ok
-test restoring_an_old_backup_reapplies_deletions_so_obsolete_records_do_not_resurface ... ok
 test a_forgotten_memory_does_not_come_back_from_an_old_backup ... ok
+test restoring_an_old_backup_reapplies_deletions_so_obsolete_records_do_not_resurface ... ok
 test key_rotation_keeps_old_backups_restorable_until_the_old_key_is_retired ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.40s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.30s
 
      Running tests/chat_tools.rs (target/debug/deps/chat_tools-72a2e43641e9d1c1)
 
 running 2 tests
-keyring written to /tmp/jpgJENp7Y/keys (mode 0600); back it up separately
-keyring written to /tmp/jpgSSJk2k/keys (mode 0600); back it up separately
+keyring written to /tmp/jpg4tv0A5/keys (mode 0600); back it up separately
+keyring written to /tmp/jpgqI3hNV/keys (mode 0600); back it up separately
 test a_prompt_injection_suite_in_file_content_triggers_no_side_effect ... ok
 test chat_reads_at_once_and_proposes_writes_that_wait_for_approval ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.93s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
 
      Running tests/cognition.rs (target/debug/deps/cognition-074e82c538ea6e0f)
 
 running 5 tests
-test a_model_generated_tool_request_cannot_bypass_policy_or_execute_directly ... ok
-test ambiguous_destructive_commands_never_execute_and_clear_ones_need_an_exact_approval ... ok
+test a_malicious_persona_instruction_changes_style_only_never_authorization ... ok
 test injected_instructions_in_retrieved_content_cannot_escalate_privileges ... ok
 test reflection_is_redacted_and_improvements_need_a_reviewed_regression_test ... ok
-test a_malicious_persona_instruction_changes_style_only_never_authorization ... ok
+test a_model_generated_tool_request_cannot_bypass_policy_or_execute_directly ... ok
+test ambiguous_destructive_commands_never_execute_and_clear_ones_need_an_exact_approval ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.93s
 
      Running tests/connectors.rs (target/debug/deps/connectors-ef2c4b685e86c513)
 
 running 3 tests
-keyring written to /tmp/jpgR1TYkw/keys (mode 0600); back it up separately
-keyring written to /tmp/jpgImlYrh/keys (mode 0600); back it up separately
+keyring written to /tmp/jpgv0r8Y4/keys (mode 0600); back it up separately
+keyring written to /tmp/jpgmIz8ZD/keys (mode 0600); back it up separately
 test a_duplicate_external_event_is_ingested_once_and_the_cursor_survives ... ok
 test the_owner_reads_mail_and_events_only_for_granted_scopes ... ok
 test google_connector_lifecycle_against_a_scripted_token_endpoint ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.95s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.99s
 
      Running tests/conversation.rs (target/debug/deps/conversation-fd53e1bdb2c1daec)
 
 running 1 test
-keyring written to /tmp/jpgYiDncY/keys (mode 0600); back it up separately
+keyring written to /tmp/jpgokpqnm/keys (mode 0600); back it up separately
 test two_clients_share_one_ordered_ledger_across_a_core_restart_without_duplicates ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.96s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.09s
 
      Running tests/daemon.rs (target/debug/deps/daemon-d016d29100f5cfdc)
 
 running 28 tests
-test built_in_sub_agents_are_proposed_once_and_never_self_approved ... ok
-test every_decision_is_audited_without_payloads_and_the_chain_verifies ... ok
 test emergency_stop_works_with_the_database_down ... ok
-test allowed_command_applies_once_replays_and_revocation_takes_effect_immediately ... ok
 test a_gap_in_the_log_is_never_skipped ... ok
+test every_decision_is_audited_without_payloads_and_the_chain_verifies ... ok
+test allowed_command_applies_once_replays_and_revocation_takes_effect_immediately ... ok
+test built_in_sub_agents_are_proposed_once_and_never_self_approved ... ok
 test expired_or_impossible_cursors_trigger_resync ... ok
-test metrics_count_outcomes_without_identifiers ... ok
-test controls_reject_foreign_peers_and_unspecified_actions ... ok
 test health_reports_real_state_and_degrades_with_the_database ... ok
-test only_ready_phase_accepts_work_and_invalid_envelopes_are_typed_errors ... ok
+test metrics_count_outcomes_without_identifiers ... ok
 test network_isolation_blocks_egress_and_restore_needs_ready ... ok
-test another_core_taking_the_lease_means_safe_mode_and_it_ends_when_that_core_is_gone ... ok
-test peer_with_a_foreign_uid_is_unauthenticated ... ok
+test only_ready_phase_accepts_work_and_invalid_envelopes_are_typed_errors ... ok
+test controls_reject_foreign_peers_and_unspecified_actions ... ok
 test graceful_shutdown_is_not_blocked_by_open_streams ... ok
-test policy_unavailable_fails_closed ... ok
+test peer_with_a_foreign_uid_is_unauthenticated ... ok
+test another_core_taking_the_lease_means_safe_mode_and_it_ends_when_that_core_is_gone ... ok
 test revoke_control_takes_effect_on_the_next_command_and_is_audited ... ok
+test policy_unavailable_fails_closed ... ok
 test second_core_on_the_same_database_is_refused_until_the_first_releases ... ok
 test snapshot_then_resume_recovers_missed_state_and_expired_cursors_resync_via_snapshot ... ok
 test socket_is_owner_only_and_removed_on_shutdown ... ok
 test storage_failures_surface_as_typed_errors_without_internal_details ... ok
 test stream_requires_authorization_and_leaks_no_events ... ok
-test suspension_and_emergency_stop_stop_new_dispatch_and_cancel_records_uncertainty ... ok
 test unknown_or_unauthorized_principals_are_denied_before_any_side_effect ... ok
-test a_lapsed_own_lease_after_sleep_is_taken_back_without_entering_safe_mode ... ok
+test suspension_and_emergency_stop_stop_new_dispatch_and_cancel_records_uncertainty ... ok
 test a_safe_mode_requested_by_the_owner_is_never_undone_by_the_lease_loop ... ok
+test a_lapsed_own_lease_after_sleep_is_taken_back_without_entering_safe_mode ... ok
 test stream_replays_tails_live_and_resumes_from_a_cursor ... ok
 test slow_consumer_does_not_block_writers_and_loses_nothing ... ok
 test suspend_and_safe_mode_stop_work_and_resume_restores_it ... ok
 
-test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.44s
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.50s
 
      Running tests/egress.rs (target/debug/deps/egress-a4c7ba043ad40292)
 
@@ -191,31 +191,31 @@ test disallowed_data_never_reaches_the_wire_and_secrets_are_redacted_in_allowed_
 test isolation_suspension_registry_outage_and_non_loopback_all_fail_closed ... ok
 test redirects_are_reported_and_never_followed ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.08s
 
      Running tests/inference.rs (target/debug/deps/inference-797a89ed7fc32b8b)
 
 running 10 tests
-test complex_task_streams_from_the_remote_model_with_secrets_removed_and_usage_recorded ... ok
-test swapping_the_model_preserves_the_approved_identity_block_byte_for_byte ... ok
 test restricted_or_unclassified_context_never_reaches_a_remote_provider ... ok
+test swapping_the_model_preserves_the_approved_identity_block_byte_for_byte ... ok
 test a_429_degrades_to_local_or_reports_unavailable_without_a_retry_storm_or_paid_fallback ... ok
-test a_total_provider_outage_leaves_deterministic_workflows_running ... ok
 test every_attempt_of_concurrent_agents_with_retries_is_accounted_exactly_once ... ok
+test a_total_provider_outage_leaves_deterministic_workflows_running ... ok
+test complex_task_streams_from_the_remote_model_with_secrets_removed_and_usage_recorded ... ok
 test claude_runs_only_after_opt_in_with_atomic_reservations_and_exact_settlement ... ok
 test without_a_free_alternative_the_result_is_explicitly_unavailable_not_paid_not_fabricated ... ok
 test bounded_concurrency_serves_by_priority_and_never_starves_background_work ... ok
 test broken_malformed_stalled_cancelled_and_redirected_streams_are_explicit_never_complete ... ok
 
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.07s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.03s
 
      Running tests/interruption.rs (target/debug/deps/interruption-d52748f673f1a2d8)
 
 running 1 test
-keyring written to /tmp/jpgxidrfh/keys (mode 0600); back it up separately
+keyring written to /tmp/jpgHEHMKb/keys (mode 0600); back it up separately
 test an_interrupted_reply_keeps_its_boundary_and_repeats_nothing ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.87s
 
      Running tests/live_chat.rs (target/debug/deps/live_chat-51941e314ea93e9c)
 
@@ -235,58 +235,58 @@ test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
      Running tests/memory.rs (target/debug/deps/memory-cc1578592f7a1b7e)
 
 running 2 tests
-keyring written to /tmp/jpgkqUq85/keys (mode 0600); back it up separately
-keyring written to /tmp/jpgQ72E9e/keys (mode 0600); back it up separately
+keyring written to /tmp/jpgWlv3Qp/keys (mode 0600); back it up separately
+keyring written to /tmp/jpgEMvK1Q/keys (mode 0600); back it up separately
 test chat_remembers_and_recalls_under_the_same_policy ... ok
 test memory_is_gated_filtered_durable_correctable_and_deletable ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.15s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.16s
 
      Running tests/remote.rs (target/debug/deps/remote-f2e3c603b5eae34c)
 
 running 8 tests
 test the_app_creates_the_core_identity_once_and_never_replaces_it ... ok
+test unpaired_device_can_do_nothing_and_a_wrong_pin_cannot_even_connect ... ok
+test a_paired_device_can_revoke_itself ... ok
 test the_remote_listener_refuses_wildcards_and_survives_garbage ... ok
 test pairing_binds_the_certificate_to_a_principal_that_stays_default_deny_until_granted ... ok
-test a_paired_device_can_revoke_itself ... ok
-test unpaired_device_can_do_nothing_and_a_wrong_pin_cannot_even_connect ... ok
 test a_pairing_code_cannot_be_replayed_by_another_device_or_reused ... ok
 test pairing_attempts_are_throttled_per_certificate ... ok
 test revocation_closes_a_remote_stream_within_the_enforcement_interval ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.23s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.26s
 
      Running tests/restart.rs (target/debug/deps/restart-f7676c5d2490fec7)
 
 running 3 tests
-keyring written to /tmp/jpg2QMbXq/keys (mode 0600); back it up separately
-keyring written to /tmp/jpghkEiW1/keys (mode 0600); back it up separately
-keyring written to /tmp/jpgJDR2O9/keys (mode 0600); back it up separately
+keyring written to /tmp/jpgzYKy7k/keys (mode 0600); back it up separately
+keyring written to /tmp/jpgG5CVaU/keys (mode 0600); back it up separately
+keyring written to /tmp/jpgZ6DvCY/keys (mode 0600); back it up separately
 test canary_payload_never_reaches_logs_or_storage_but_authorized_readers_get_it ... ok
 test sigkill_with_an_effect_in_flight_is_reconciled_without_a_repeat ... ok
 test core_survives_sigkill_restart_and_stays_default_deny ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.18s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.17s
 
      Running tests/retention.rs (target/debug/deps/retention-b47967bd40ffb963)
 
 running 1 test
 test expired_memories_are_removed_with_their_history_and_the_rest_stay ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.77s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
 
      Running tests/scheduler.rs (target/debug/deps/scheduler-67e7d0ab9b9d1f2a)
 
 running 1 test
-keyring written to /tmp/jpgzWv5uH/keys (mode 0600); back it up separately
+keyring written to /tmp/jpge5ygPt/keys (mode 0600); back it up separately
 test a_due_trigger_starts_a_run_with_no_client_connected_and_a_restart_never_repeats_the_slot ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.99s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.00s
 
      Running tests/tool_stop.rs (target/debug/deps/tool_stop-0bf601fa40e07cd9)
 
 running 1 test
-keyring written to /tmp/jpgt4SKRp/keys (mode 0600); back it up separately
+keyring written to /tmp/jpgrupuaZ/keys (mode 0600); back it up separately
 test suspension_and_emergency_stop_block_dispatch_and_report_unknown_effects ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
@@ -294,7 +294,7 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests/tools.rs (target/debug/deps/tools-f62b4b7fd1fadc48)
 
 running 1 test
-keyring written to /tmp/jpgezNEWR/keys (mode 0600); back it up separately
+keyring written to /tmp/jpgdvtQOU/keys (mode 0600); back it up separately
 test authorized_file_workflow_with_diff_approval_and_postcondition ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.90s
@@ -303,44 +303,44 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 9 tests
 test tests::purposes_use_independent_keys ... ok
-test tests::rotation_keeps_old_data_readable_until_rewrapped ... ok
 test tests::round_trip_and_nonce_uniqueness ... ok
 test tests::wrong_key_purpose_or_context_fail_identically ... ok
+test tests::rotation_keeps_old_data_readable_until_rewrapped ... ok
 test keyring::tests::corrupt_files_are_rejected_and_active_key_cannot_be_retired ... ok
 test tests::every_single_byte_flip_fails_authentication ... ok
 test keyring::tests::save_load_round_trip_and_permission_gate ... ok
 test stream::tests::truncation_reordering_tampering_and_wrong_purpose_are_detected ... ok
 test stream::tests::roundtrips_around_chunk_boundaries ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.67s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.69s
 
      Running unittests src/lib.rs (target/debug/deps/jarvis_domain-6d3713e0e4a67f1f)
 
 running 103 tests
 test autonomy::tests::goal_states_move_only_along_the_machine ... ok
-test autonomy::tests::no_level_bypasses_policy_and_destructive_effects_always_need_approval ... ok
 test agent::tests::states_follow_the_lifecycle_and_nothing_leaves_a_terminal_state ... ok
+test autonomy::tests::no_level_bypasses_policy_and_destructive_effects_always_need_approval ... ok
 test autonomy::tests::progress_counts_only_verified_successes ... ok
-test autonomy::tests::events_match_on_source_and_predicate ... ok
 test agent::tests::a_manifest_must_be_complete_known_and_within_hard_limits ... ok
+test autonomy::tests::events_match_on_source_and_predicate ... ok
 test agent::tests::governance_stops_loops_failure_streaks_and_unauthorized_asks ... ok
-test autonomy::tests::slots_depend_only_on_the_schedule_so_a_restart_finds_the_same_one ... ok
 test autonomy::tests::the_gate_holds_for_quiet_hours_budget_concurrency_cooldown_expiry_and_suspension ... ok
-test capability::tests::covers_is_exact_on_actions_and_segment_aware_on_resources ... ok
-test capability::tests::intersection_only_narrows_and_never_widens ... ok
+test autonomy::tests::slots_depend_only_on_the_schedule_so_a_restart_finds_the_same_one ... ok
 test agent::tests::a_child_gets_the_intersection_the_earlier_deadline_and_bounded_depth_and_fan_out ... ok
+test capability::tests::covers_is_exact_on_actions_and_segment_aware_on_resources ... ok
 test autonomy::tests::a_goal_needs_criteria_scope_and_budget ... ok
+test capability::tests::intersection_only_narrows_and_never_widens ... ok
 test context::tests::untrusted_text_stays_fenced_and_cannot_forge_the_boundary ... ok
+test agent::tests::the_digest_changes_with_any_content_and_ignores_list_order ... ok
 test context::tests::budget_truncates_untrusted_first_and_class_is_the_maximum ... ok
 test egress::tests::deny_by_default_in_every_uncertain_case ... ok
-test agent::tests::the_digest_changes_with_any_content_and_ignores_list_order ... ok
 test egress::tests::ordinary_text_is_not_mangled ... ok
 test egress::tests::secrets_are_redacted_before_anything_leaves ... ok
 test extension::tests::tampering_and_cycles_are_detected ... ok
-test extension::tests::a_valid_manifest_passes_and_each_defect_is_named ... ok
 test graph::tests::the_ontology_rejects_wrong_endpoints_and_unknown_relations ... ok
 test graph::tests::validity_is_half_open_and_overlap_is_symmetric ... ok
 test extension::tests::the_sample_extension_passes_conformance_and_defective_ones_fail ... ok
+test extension::tests::a_valid_manifest_passes_and_each_defect_is_named ... ok
 test identity::tests::block_is_deterministic_order_independent_and_carries_the_honesty_clause ... ok
 test inference::tests::backoff_honors_retry_after_stays_bounded_and_the_cap_is_below_forty ... ok
 test inference::tests::claude_needs_opt_in_budgets_known_price_and_a_cap_that_fits ... ok
@@ -350,13 +350,13 @@ test inference::tests::simple_prefers_local_complex_prefers_nim_and_claude_is_ne
 test inference::tests::unknown_unavailable_or_incompatible_models_cannot_be_selected ... ok
 test intent::tests::destructive_or_ambiguous_requests_never_run_automatically ... ok
 test intent::tests::memory_requests_are_recognised_in_both_languages ... ok
-test intent::tests::file_requests_are_recognised_in_both_languages_and_never_guessed ... ok
 test intent::tests::supported_intents_in_both_languages ... ok
+test intent::tests::file_requests_are_recognised_in_both_languages_and_never_guessed ... ok
 test memory::tests::excerpts_respect_character_boundaries ... ok
 test memory::tests::records_without_provenance_or_scope_are_refused ... ok
 test memory::tests::sensitive_secret_and_inferred_candidates_need_the_owner ... ok
-test memory::tests::ranking_prefers_relevant_confirmed_recent_and_stays_in_budget ... ok
 test oauth::tests::a_valid_desktop_client_is_accepted_and_never_printed ... ok
+test memory::tests::ranking_prefers_relevant_confirmed_recent_and_stays_in_budget ... ok
 test oauth::tests::authorization_url_carries_pkce_state_and_a_loopback_redirect ... ok
 test oauth::tests::connector_content_is_sensitive_and_a_canary_never_leaves_toward_an_internal_destination ... ok
 test oauth::tests::callbacks_reject_mismatch_replay_expiry_and_denial ... ok
@@ -364,8 +364,8 @@ test oauth::tests::lifecycle_moves_only_along_allowed_edges ... ok
 test oauth::tests::partial_grants_expose_only_verified_operations ... ok
 test oauth::tests::pkce_follows_rfc7636 ... ok
 test oauth::tests::provider_failures_are_classified_never_turned_into_success ... ok
-test oauth::tests::malformed_web_service_account_and_injected_hosts_are_refused ... ok
 test oauth::tests::unknown_endpoints_operations_and_traversal_are_blocked ... ok
+test oauth::tests::malformed_web_service_account_and_injected_hosts_are_refused ... ok
 test orchestrator::tests::a_sub_agent_never_outlives_its_parent ... ok
 test orchestrator::tests::a_step_nobody_approved_is_refused_not_given_to_someone_broader ... ok
 test orchestrator::tests::each_step_goes_to_the_narrowest_agent_and_writes_keep_their_approval ... ok
@@ -376,10 +376,10 @@ test orchestrator::tests::waves_follow_dependencies_and_never_exceed_the_fan_out
 test parse::tests::instructions_embedded_in_content_are_just_text ... ok
 test parse::tests::ambiguous_destructive_and_underspecified_requests_ask_instead_of_guessing ... ok
 test parse::tests::multiple_intents_keep_their_source_spans ... ok
-test plan::tests::a_failed_branch_is_replanned_without_repeating_completed_siblings ... ok
 test parse::tests::risk_hints_come_from_manifests_and_corrections_are_flagged ... ok
-test plan::tests::any_change_after_approval_changes_the_consent_digest ... ok
+test plan::tests::a_failed_branch_is_replanned_without_repeating_completed_siblings ... ok
 test plan::tests::cycles_missing_dependencies_duplicates_and_bad_steps_are_rejected ... ok
+test plan::tests::any_change_after_approval_changes_the_consent_digest ... ok
 test plan::tests::order_is_deterministic_and_respects_dependencies ... ok
 test plan::tests::risk_comes_from_the_manifest_not_from_the_plan ... ok
 test policy::tests::allow_requires_active_principal ... ok
@@ -401,8 +401,8 @@ test reason::tests::success_without_matching_state_is_unverified_or_contradicted
 test reason::tests::expressions_are_found_inside_italian_and_english_sentences ... ok
 test reference::tests::a_unique_recent_target_resolves_a_pronoun_and_two_candidates_ask ... ok
 test reference::tests::corrections_replace_the_target_of_the_last_actionable_request ... ok
-test reference::tests::intent_ids_in_assistant_messages_are_not_mistaken_for_files ... ok
 test retry::tests::delay_grows_then_stays_at_the_cap ... ok
+test reference::tests::intent_ids_in_assistant_messages_are_not_mistaken_for_files ... ok
 test retry::tests::jitter_is_deterministic_and_spreads_tasks ... ok
 test retry::tests::the_deadline_and_the_cap_on_attempts_end_the_retries ... ok
 test runtime::tests::active_offline_work_is_representable_and_only_ready_accepts_work ... ok
@@ -427,8 +427,8 @@ test result: ok. 103 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fi
 
 running 3 tests
 test aggregate_id_must_be_uuid_when_present ... ok
-test command_cases ... ok
 test event_cases ... ok
+test command_cases ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -462,36 +462,36 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests/agents.rs (target/debug/deps/agents-a2d081fca66f12aa)
 
 running 6 tests
-test parallel_children_cannot_exceed_the_shared_budget ... ok
 test children_get_the_intersection_a_bounded_tree_and_recursion_terminates ... ok
 test an_agent_stays_inactive_until_the_owner_approves_exactly_its_manifest ... ok
-test governance_pauses_loops_quarantines_unauthorized_asks_and_audits_both ... ok
+test parallel_children_cannot_exceed_the_shared_budget ... ok
 test durable_runs_survive_a_restart_but_a_revoked_agent_is_never_resurrected ... ok
+test governance_pauses_loops_quarantines_unauthorized_asks_and_audits_both ... ok
 test states_are_audited_conflicts_are_caught_and_lineage_is_traceable_without_secrets ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.02s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
 
      Running tests/alerts.rs (target/debug/deps/alerts-d326bafaaac83625)
 
 running 4 tests
 test gauges_report_real_values_and_unknown_when_there_is_no_sample ... ok
-test a_critical_alert_opens_an_incident_deterministically_and_closure_needs_evidence_and_signoff ... ok
 test repeated_failures_trigger_one_alert_and_renotify_only_after_the_cooldown ... ok
 test concurrent_identical_alerts_collapse_to_one ... ok
+test a_critical_alert_opens_an_incident_deterministically_and_closure_needs_evidence_and_signoff ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s
 
      Running tests/assurance.rs (target/debug/deps/assurance-c2744708d88062ff)
 
 running 6 tests
-test an_incorrect_output_hash_prevents_success ... ok
-test invalid_transitions_and_expired_lease_mutations_fail_and_revisions_only_grow ... ok
-test the_profile_keeps_explicit_corrections_excludes_unapproved_sensitive_inferences_and_obeys_the_switch ... ok
-test a_retry_resumes_from_the_last_committed_checkpoint_and_a_stale_worker_cannot_move_it ... ok
 test a_contradictory_fact_is_flagged_and_never_silently_overwritten ... ok
+test invalid_transitions_and_expired_lease_mutations_fail_and_revisions_only_grow ... ok
+test a_retry_resumes_from_the_last_committed_checkpoint_and_a_stale_worker_cannot_move_it ... ok
+test an_incorrect_output_hash_prevents_success ... ok
+test the_profile_keeps_explicit_corrections_excludes_unapproved_sensitive_inferences_and_obeys_the_switch ... ok
 test an_exported_memory_round_trips_into_another_installation_with_ids_classification_and_history ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.71s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.72s
 
      Running tests/extensions.rs (target/debug/deps/extensions-08a1f01ba8b6dda2)
 
@@ -500,31 +500,31 @@ test incompatible_tampered_and_cyclic_extensions_are_rejected_at_staging ... ok
 test an_upgrade_that_asks_for_new_permissions_stays_pending_until_the_owner_grants_them ... ok
 test a_failed_upgrade_is_quarantined_leases_end_and_the_previous_version_returns_when_data_is_safe ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.81s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
 
      Running tests/goals.rs (target/debug/deps/goals-f053ffec0f11c3e0)
 
 running 7 tests
-test autonomy_levels_are_per_capability_owner_set_and_destructive_effects_always_ask ... ok
-test the_gate_pauses_dispatch_for_quiet_hours_budget_concurrency_cooldown_and_goal_budget ... ok
-test progress_counts_verified_evidence_only_and_a_failed_step_never_counts ... ok
-test a_duplicate_event_or_a_restarted_clock_never_starts_a_second_run ... ok
 test expiry_and_scope_changes_need_owner_review_and_an_agent_cannot_raise_its_budget ... ok
+test progress_counts_verified_evidence_only_and_a_failed_step_never_counts ... ok
+test autonomy_levels_are_per_capability_owner_set_and_destructive_effects_always_ask ... ok
 test a_goal_needs_criteria_and_scope_and_follows_its_state_machine_with_history ... ok
+test a_duplicate_event_or_a_restarted_clock_never_starts_a_second_run ... ok
+test the_gate_pauses_dispatch_for_quiet_hours_budget_concurrency_cooldown_and_goal_budget ... ok
 test the_owner_suspends_autonomy_without_a_model_and_cancels_live_autonomous_runs ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.15s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.10s
 
      Running tests/grants.rs (target/debug/deps/grants-32ed6928b8f5edf9)
 
 running 7 tests
-test approvals_expire_and_are_invalidated_by_policy_changes_or_revocation ... ok
-test an_approval_is_bound_to_exact_parameters_and_consumed_once ... ok
-test origin_restrictions_apply_through_the_whole_chain ... ok
 test delegation_is_intersection_only_and_revocation_cascades ... ok
+test origin_restrictions_apply_through_the_whole_chain ... ok
+test approvals_expire_and_are_invalidated_by_policy_changes_or_revocation ... ok
 test capability_checks_are_cross_scope_safe_and_expire ... ok
 test concurrent_consumption_has_exactly_one_winner ... ok
 test a_capability_never_widens_rbac_and_deny_overrides_it ... ok
+test an_approval_is_bound_to_exact_parameters_and_consumed_once ... ok
 
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.13s
 
@@ -534,7 +534,7 @@ running 2 tests
 test identity_is_owner_approved_versioned_and_identical_for_every_provider_and_client ... ok
 test the_store_implements_the_authorizer_port ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
 
      Running tests/inference.rs (target/debug/deps/inference-d036c96f2d82d72e)
 
@@ -544,7 +544,7 @@ test parallel_claude_reservations_cannot_overshoot_and_a_key_alone_enables_nothi
 test a_429_with_retry_after_does_not_cause_a_retry_storm ... ok
 test one_hundred_concurrent_requests_never_exceed_the_cap_in_any_rolling_minute ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.91s
 
      Running tests/integrity.rs (target/debug/deps/integrity-4352c061c96b4dc3)
 
@@ -564,57 +564,57 @@ test graph_expansion_is_bounded_and_never_leaks_through_unauthorised_edges ... o
 test a_failed_run_cannot_become_a_capability_and_generated_code_stays_inert_until_approved ... ok
 test versions_track_dependencies_and_rollback_and_a_revoked_dependency_blocks_activation ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.17s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.19s
 
      Running tests/runs.rs (target/debug/deps/runs-777b1854249add64)
 
 running 11 tests
+test killing_a_run_stops_dispatch_and_records_uncertain_effects ... ok
+test forced_shutdown_reconciliation_revokes_every_active_lease ... ok
+test a_crash_after_the_effect_was_sent_is_never_blindly_repeated ... ok
+test an_effect_observed_as_done_is_skipped_on_the_next_attempt ... ok
 test a_stale_worker_cannot_commit_after_its_lease_expired_and_the_task_was_reassigned ... ok
 test a_revoked_principal_cannot_obtain_new_execution_leases ... ok
-test a_task_past_its_deadline_is_failed_not_dispatched_and_a_retry_that_cannot_finish_in_time_is_dropped ... ok
-test an_effect_observed_as_done_is_skipped_on_the_next_attempt ... ok
-test concurrent_workers_never_share_a_task_and_tokens_are_unique ... ok
-test forced_shutdown_reconciliation_revokes_every_active_lease ... ok
 test permanent_failure_does_not_retry_and_transient_failure_stops_at_the_cap ... ok
-test a_crash_after_the_effect_was_sent_is_never_blindly_repeated ... ok
+test concurrent_workers_never_share_a_task_and_tokens_are_unique ... ok
 test a_transient_failure_waits_out_a_growing_capped_backoff ... ok
-test killing_a_run_stops_dispatch_and_records_uncertain_effects ... ok
+test a_task_past_its_deadline_is_failed_not_dispatched_and_a_retry_that_cannot_finish_in_time_is_dropped ... ok
 test success_requires_confirmed_effects_and_failure_with_an_effect_in_flight_is_unknown ... ok
 
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.02s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.09s
 
      Running tests/store.rs (target/debug/deps/store-985de96a7f98c24b)
 
 running 27 tests
-test apply_then_replay_returns_recorded_outcome ... ok
+test concurrent_audit_appends_keep_a_valid_chain ... ok
+test audit_log_is_append_only_for_ordinary_sql ... ok
 test command_id_reuse_with_different_content_conflicts ... ok
 test authorize_errors_when_policy_store_is_down ... ok
-test audit_log_is_append_only_for_ordinary_sql ... ok
+test apply_then_replay_returns_recorded_outcome ... ok
 test audit_chain_verifies_and_policy_changes_are_audited ... ok
-test concurrent_audit_appends_keep_a_valid_chain ... ok
-test concurrent_distinct_commands_serialize_into_gapless_sequence ... ok
 test authorization_is_default_deny_with_revocation_and_deny_override ... ok
 test concurrent_duplicates_apply_exactly_once ... ok
 test concurrent_claimers_never_share_a_live_claim ... ok
+test concurrent_distinct_commands_serialize_into_gapless_sequence ... ok
 test core_lease_is_exclusive_fenced_and_expires ... ok
 test database_roles_enforce_write_ownership ... ok
 test plaintext_tcp_is_refused ... ok
-test migrations_are_idempotent_and_tamper_evident ... ok
 test invalid_envelope_has_no_side_effects ... ok
+test migrations_are_idempotent_and_tamper_evident ... ok
 test key_rotation_keeps_history_readable_and_new_writes_use_the_new_key ... ok
 test outbox_is_at_least_once_redelivers_after_expired_claim_and_inbox_deduplicates ... ok
-test global_cursor_is_gapless_and_unaffected_by_rollbacks_and_rejections ... ok
 test pairing_code_is_single_use_expiring_and_grants_nothing ... ok
-test payloads_are_encrypted_at_rest_and_decrypted_on_read ... ok
+test global_cursor_is_gapless_and_unaffected_by_rollbacks_and_rejections ... ok
 test crash_mid_flight_loses_no_acknowledged_event ... ok
+test payloads_are_encrypted_at_rest_and_decrypted_on_read ... ok
 test ping_fails_when_database_is_down ... ok
-test schema_enforces_unique_aggregate_sequence ... ok
 test recovery_reports_what_the_outbox_still_owes ... ok
+test schema_enforces_unique_aggregate_sequence ... ok
 test stale_revision_is_conflict_recorded_and_replayable ... ok
 test tampered_swapped_or_wrong_key_ciphertext_is_rejected ... ok
 test superuser_tampering_is_detected_by_chain_and_by_anchor ... ok
 
-test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.57s
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.33s
 
      Running unittests src/lib.rs (target/debug/deps/jarvis_testkit-cbc989c9633abe9c)
 
@@ -639,19 +639,19 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 6 tests
 test metrics_expose_real_gauges_and_containment_blocks_new_effects_and_keeps_evidence ... ok
 test a_worker_can_reach_only_the_worker_service_and_only_with_a_grant ... ok
-test a_run_is_traceable_across_core_and_worker_and_the_export_leaks_nothing ... ok
 test a_worker_process_completes_a_task_and_the_effect_happens_once ... ok
-test killing_a_worker_after_the_effect_never_repeats_it ... ok
+test a_run_is_traceable_across_core_and_worker_and_the_export_leaks_nothing ... ok
 test killing_a_worker_before_the_effect_leaves_the_core_up_and_a_retry_performs_it_once ... ok
+test killing_a_worker_after_the_effect_never_repeats_it ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.67s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.72s
 
      Running tests/scheduled.rs (target/debug/deps/scheduled-623d4a164a3ebe3f)
 
 running 1 test
 test a_scheduled_task_completes_with_no_ui_connected_and_only_the_owner_can_attach_it ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.91s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.92s
 
    Doc-tests jarvis_contracts
 
@@ -703,7 +703,7 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 cd core && cargo run -q --locked -p jarvis-eval -- run ../eval --out ../docs/evidence/eval-report.json > /dev/null
 cd services && uv sync --all-packages --frozen && uv run --all-packages python ../scripts/gen_contracts_py.py
-Checked 11 packages in 2ms
+Checked 11 packages in 3ms
 generated 3 proto files into services/jarvis-contracts-py/src/jarvis_contracts/gen
 cd services && uv run --all-packages ruff check . ../scripts
 All checks passed!
@@ -711,11 +711,11 @@ cd services && uv run --all-packages ruff format --check . ../scripts
 7 files already formatted
 cd services && uv run --all-packages pytest -q
 ......................                                                   [100%]
-22 passed in 0.05s
+22 passed in 0.06s
 # Test first: it restores and generates the protobuf types that the format check needs on a clean clone.
 cd apps/windows/tests/Jarvis.Contracts.Tests && dotnet test --property:RestoreLockedMode=true
   Individuazione dei progetti da ripristinare...
-  /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/Jarvis.Contracts.Tests.csproj ripristinato (in 96 ms).
+  /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/Jarvis.Contracts.Tests.csproj ripristinato (in 2,43 sec).
   Jarvis.Contracts.Tests -> /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/bin/Debug/net10.0/Jarvis.Contracts.Tests.dll
 Esecuzione dei test per /Users/matts/Documents/JARVIS/apps/windows/tests/Jarvis.Contracts.Tests/bin/Debug/net10.0/Jarvis.Contracts.Tests.dll (.NETCoreApp,Version=v10.0)
 Un totale di 1 file di test corrisponde al criterio specificato.
@@ -733,17 +733,17 @@ No known vulnerabilities found
 ok: no known vulnerabilities (Rust, Python, .NET)
 bash scripts/test_secret_scan.sh
 ok: scanner detects planted canary
-11:43AM INF scanned ~51652886 bytes (51.65 MB) in 7.37s
-11:43AM INF no leaks found
+12:05PM INF scanned ~51708321 bytes (51.71 MB) in 7.29s
+12:05PM INF no leaks found
 ok: repository working tree is clean
 # Formatting and lint of hand-written Swift (generated bindings are excluded and checked by gen_swift_contracts --check).
 cd apps/macos && swift format lint --strict -r --configuration .swift-format JarvisClientKit/Sources JarvisClientKit/Tests JarvisApp/Sources JarvisContracts/Tests
 cd apps/macos/JarvisContracts && swift test
 Building for debugging...
 [1 / 5]
-Build complete! (0,36 s)
-Test Suite 'All tests' started at 2026-12-16 11:43:02.661.
-Test Suite 'All tests' passed at 2026-12-16 11:43:02.662.
+Build complete! (0,55 s)
+Test Suite 'All tests' started at 2026-12-16 12:05:26.604.
+Test Suite 'All tests' passed at 2026-12-16 12:05:26.604.
 	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
 ◇ Test run started.
 ↳ Testing Library Version: 2503
@@ -759,105 +759,105 @@ cd apps/macos/JarvisClientKit && swift test
 Building for debugging...
 [1 / 5]
 Build complete! (0,28 s)
-Test Suite 'All tests' started at 2026-12-16 11:43:03.901.
-Test Suite 'All tests' passed at 2026-12-16 11:43:03.901.
+Test Suite 'All tests' started at 2026-12-16 12:05:27.495.
+Test Suite 'All tests' passed at 2026-12-16 12:05:27.495.
 	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
 ◇ Test run started.
 ↳ Testing Library Version: 2503
 ↳ Target Platform: arm64e-apple-macos14.0
-◇ Suite FramePacerTests started.
-◇ Suite SectionTests started.
 ◇ Suite PresenceTests started.
-◇ Suite ConnectionTests started.
 ◇ Suite "Endpointing and transcripts" started.
-◇ Suite PresenceStatesTests started.
-◇ Suite LocalSpeechTests started.
 ◇ Suite PlaybackGateTests started.
+◇ Suite SectionTests started.
+◇ Suite LocalSpeechTests started.
+◇ Suite ConnectionTests started.
+◇ Suite PresenceStatesTests started.
 ◇ Suite "English voice choice" started.
-◇ Test slowFramesStepTheTierDownAndSustainedSpeedRecoversSlowly() started.
-◇ Suite ReplicaTests started.
-◇ Test eachRealSignalMapsToItsState() started.
-◇ Test theEnvironmentCapsTheTierWhateverTheSpeed() started.
-◇ Test everySectionIsClassifiedAndUnimplementedOnesSayWhy() started.
 ◇ Test anUnreachableCoreIsAlwaysOfflineWhateverElseIsClaimed() started.
 ◇ Test offlineIsDimmerAndSlowerThanEveryLiveState() started.
-◇ Test failuresOutrankActivityAndApprovalOutranksSpeech() started.
-◇ Test idleCoreIsStandbyNeverThinking() started.
+◇ Suite ReplicaTests started.
 ◇ Test particleBudgetShrinksUnderPowerPressureAndReduceMotion() started.
-◇ Test opensAsConnectingNeverOnline() started.
-◇ Test p95IsReportedOnlyOnEnoughSamples() started.
-◇ Test styleBlendingConvergesWithoutOvershoot() started.
-◇ Test silenceAloneGivesUpAndNeverTranscribes() started.
-◇ Test pausesInsideASentenceDoNotEndIt() started.
-◇ Test degradedShowsOnlyWhenNothingMoreImportantIsHappening() started.
-◇ Test aNeverEndingUtteranceIsCutAtTheLimit() started.
-◇ Test onlyAConfirmedReadyIsOnlineAndItGoesStaleThenOffline() started.
-◇ Test everyStateHasADistinctStyleAndAlertsAreVisiblyLouder() started.
-◇ Test transportFailureIsOfflineImmediately() started.
-◇ Test securityAlertAndSuspensionAreDerivedAndOutrankDecoration() started.
+◇ Suite FramePacerTests started.
 ◇ Test noiseTokensAreNotSpeech() started.
-◇ Test steadyNoiseIsNotTakenForSpeech() started.
-◇ Test languageIsDetectedFromTheText() started.
-◇ Test aSentenceEndsAfterTheTrailingSilence() started.
-◇ Test everyLinkStateHasAGlyphAndLabelNotJustAColour() started.
-◇ Test theSystemVoiceProducesRealNonSilentAudioWithoutPlayingIt() started.
-◇ Test aBritishMaleSystemVoiceIsPreferredWhenInstalled() started.
-◇ Test deliveredBoundaryIsProportionalAndBounded() started.
-◇ Test emptyTextIsRefusedNotSynthesizedAsSilence() started.
-◇ Test amplitudeComesOnlyFromPlayedChunksAndSilenceEndsSpeaking() started.
+◇ Test failuresOutrankActivityAndApprovalOutranksSpeech() started.
+◇ Test styleBlendingConvergesWithoutOvershoot() started.
 ◇ Test bargeInDropsQueuedAudioRefusesStaleChunksAndReportsTheHeardBoundary() started.
+◇ Test aNeverEndingUtteranceIsCutAtTheLimit() started.
+◇ Test eachRealSignalMapsToItsState() started.
+◇ Test amplitudeComesOnlyFromPlayedChunksAndSilenceEndsSpeaking() started.
+◇ Test aSentenceEndsAfterTheTrailingSilence() started.
+◇ Test pausesInsideASentenceDoNotEndIt() started.
+◇ Test steadyNoiseIsNotTakenForSpeech() started.
+◇ Test idleCoreIsStandbyNeverThinking() started.
+◇ Test deliveredBoundaryIsProportionalAndBounded() started.
 ◇ Test mutedPlaybackNeverShowsSpeakingOrAmplitude() started.
-◇ Test aRetriedMessageKeepsItsClientTurnIdSoReconnectCannotDuplicateIt() started.
-◇ Test aMissingPageIsDetectedAsAGap() started.
-◇ Test eachNewMessageGetsADistinctId() started.
+◇ Test silenceAloneGivesUpAndNeverTranscribes() started.
+◇ Test emptyTextIsRefusedNotSynthesizedAsSilence() started.
+◇ Test everySectionIsClassifiedAndUnimplementedOnesSayWhy() started.
+◇ Test theSystemVoiceProducesRealNonSilentAudioWithoutPlayingIt() started.
+◇ Test languageIsDetectedFromTheText() started.
+◇ Test transportFailureIsOfflineImmediately() started.
+◇ Test everyLinkStateHasAGlyphAndLabelNotJustAColour() started.
+◇ Test onlyAConfirmedReadyIsOnlineAndItGoesStaleThenOffline() started.
+◇ Test opensAsConnectingNeverOnline() started.
+◇ Test securityAlertAndSuspensionAreDerivedAndOutrankDecoration() started.
+◇ Test aBritishMaleSystemVoiceIsPreferredWhenInstalled() started.
+◇ Test everyStateHasADistinctStyleAndAlertsAreVisiblyLouder() started.
 ◇ Test replaysOverlapsAndShuffledPagesLeaveOneOrderedCopy() started.
-✔ Test eachRealSignalMapsToItsState() passed after 0.001 seconds.
+◇ Test degradedShowsOnlyWhenNothingMoreImportantIsHappening() started.
+◇ Test eachNewMessageGetsADistinctId() started.
+◇ Test aMissingPageIsDetectedAsAGap() started.
+◇ Test aRetriedMessageKeepsItsClientTurnIdSoReconnectCannotDuplicateIt() started.
+◇ Test p95IsReportedOnlyOnEnoughSamples() started.
+◇ Test theEnvironmentCapsTheTierWhateverTheSpeed() started.
+◇ Test slowFramesStepTheTierDownAndSustainedSpeedRecoversSlowly() started.
 ✔ Test failuresOutrankActivityAndApprovalOutranksSpeech() passed after 0.001 seconds.
-✔ Test anUnreachableCoreIsAlwaysOfflineWhateverElseIsClaimed() passed after 0.001 seconds.
-✔ Test slowFramesStepTheTierDownAndSustainedSpeedRecoversSlowly() passed after 0.001 seconds.
-✔ Test offlineIsDimmerAndSlowerThanEveryLiveState() passed after 0.001 seconds.
-✔ Test theEnvironmentCapsTheTierWhateverTheSpeed() passed after 0.001 seconds.
-✔ Test everySectionIsClassifiedAndUnimplementedOnesSayWhy() passed after 0.001 seconds.
-✔ Test pausesInsideASentenceDoNotEndIt() passed after 0.001 seconds.
-✔ Test degradedShowsOnlyWhenNothingMoreImportantIsHappening() passed after 0.001 seconds.
-✔ Test opensAsConnectingNeverOnline() passed after 0.001 seconds.
-✔ Test idleCoreIsStandbyNeverThinking() passed after 0.001 seconds.
-✔ Test silenceAloneGivesUpAndNeverTranscribes() passed after 0.001 seconds.
+✔ Test eachRealSignalMapsToItsState() passed after 0.001 seconds.
 ✔ Test particleBudgetShrinksUnderPowerPressureAndReduceMotion() passed after 0.001 seconds.
-✔ Test onlyAConfirmedReadyIsOnlineAndItGoesStaleThenOffline() passed after 0.001 seconds.
-✔ Test p95IsReportedOnlyOnEnoughSamples() passed after 0.001 seconds.
-✔ Test securityAlertAndSuspensionAreDerivedAndOutrankDecoration() passed after 0.001 seconds.
-✔ Test aNeverEndingUtteranceIsCutAtTheLimit() passed after 0.001 seconds.
-✔ Test everyStateHasADistinctStyleAndAlertsAreVisiblyLouder() passed after 0.001 seconds.
+✔ Test offlineIsDimmerAndSlowerThanEveryLiveState() passed after 0.001 seconds.
+✔ Test aSentenceEndsAfterTheTrailingSilence() passed after 0.001 seconds.
+✔ Test anUnreachableCoreIsAlwaysOfflineWhateverElseIsClaimed() passed after 0.001 seconds.
+✔ Test bargeInDropsQueuedAudioRefusesStaleChunksAndReportsTheHeardBoundary() passed after 0.001 seconds.
+✔ Test amplitudeComesOnlyFromPlayedChunksAndSilenceEndsSpeaking() passed after 0.001 seconds.
 ✔ Test steadyNoiseIsNotTakenForSpeech() passed after 0.001 seconds.
 ✔ Test styleBlendingConvergesWithoutOvershoot() passed after 0.001 seconds.
+✔ Test idleCoreIsStandbyNeverThinking() passed after 0.001 seconds.
 ✔ Test deliveredBoundaryIsProportionalAndBounded() passed after 0.001 seconds.
-✔ Test aSentenceEndsAfterTheTrailingSilence() passed after 0.001 seconds.
-✔ Test amplitudeComesOnlyFromPlayedChunksAndSilenceEndsSpeaking() passed after 0.001 seconds.
-✔ Test bargeInDropsQueuedAudioRefusesStaleChunksAndReportsTheHeardBoundary() passed after 0.001 seconds.
+✔ Test aNeverEndingUtteranceIsCutAtTheLimit() passed after 0.001 seconds.
 ✔ Test mutedPlaybackNeverShowsSpeakingOrAmplitude() passed after 0.001 seconds.
+✔ Test pausesInsideASentenceDoNotEndIt() passed after 0.001 seconds.
+✔ Test silenceAloneGivesUpAndNeverTranscribes() passed after 0.001 seconds.
+✔ Test everySectionIsClassifiedAndUnimplementedOnesSayWhy() passed after 0.001 seconds.
 ✔ Test transportFailureIsOfflineImmediately() passed after 0.001 seconds.
-✔ Test eachNewMessageGetsADistinctId() passed after 0.001 seconds.
 ✔ Test everyLinkStateHasAGlyphAndLabelNotJustAColour() passed after 0.001 seconds.
+✔ Test opensAsConnectingNeverOnline() passed after 0.001 seconds.
+✔ Test securityAlertAndSuspensionAreDerivedAndOutrankDecoration() passed after 0.001 seconds.
+✔ Test onlyAConfirmedReadyIsOnlineAndItGoesStaleThenOffline() passed after 0.001 seconds.
+✔ Test everyStateHasADistinctStyleAndAlertsAreVisiblyLouder() passed after 0.001 seconds.
+✔ Test degradedShowsOnlyWhenNothingMoreImportantIsHappening() passed after 0.001 seconds.
+✔ Test eachNewMessageGetsADistinctId() passed after 0.001 seconds.
+✔ Test aRetriedMessageKeepsItsClientTurnIdSoReconnectCannotDuplicateIt() passed after 0.001 seconds.
+✔ Test theEnvironmentCapsTheTierWhateverTheSpeed() passed after 0.001 seconds.
+✔ Suite PresenceTests passed after 0.001 seconds.
 ✔ Test aMissingPageIsDetectedAsAGap() passed after 0.001 seconds.
 ✔ Suite SectionTests passed after 0.001 seconds.
-✔ Suite FramePacerTests passed after 0.001 seconds.
-✔ Test aRetriedMessageKeepsItsClientTurnIdSoReconnectCannotDuplicateIt() passed after 0.001 seconds.
 ✔ Test replaysOverlapsAndShuffledPagesLeaveOneOrderedCopy() passed after 0.001 seconds.
-✔ Suite PresenceTests passed after 0.001 seconds.
+✔ Test p95IsReportedOnlyOnEnoughSamples() passed after 0.001 seconds.
 ✔ Suite ConnectionTests passed after 0.001 seconds.
 ✔ Suite PlaybackGateTests passed after 0.001 seconds.
-✔ Suite PresenceStatesTests passed after 0.001 seconds.
+✔ Test slowFramesStepTheTierDownAndSustainedSpeedRecoversSlowly() passed after 0.001 seconds.
 ✔ Suite ReplicaTests passed after 0.001 seconds.
+✔ Suite PresenceStatesTests passed after 0.001 seconds.
+✔ Suite FramePacerTests passed after 0.001 seconds.
 ✔ Test noiseTokensAreNotSpeech() passed after 0.001 seconds.
 ✔ Suite "Endpointing and transcripts" passed after 0.001 seconds.
-✔ Test languageIsDetectedFromTheText() passed after 0.006 seconds.
-✔ Test emptyTextIsRefusedNotSynthesizedAsSilence() passed after 0.143 seconds.
-✔ Test aBritishMaleSystemVoiceIsPreferredWhenInstalled() passed after 0.145 seconds.
-✔ Suite "English voice choice" passed after 0.146 seconds.
-✔ Test theSystemVoiceProducesRealNonSilentAudioWithoutPlayingIt() passed after 1.737 seconds.
-✔ Suite LocalSpeechTests passed after 1.737 seconds.
-✔ Test run with 36 tests in 10 suites passed after 1.737 seconds.
+✔ Test languageIsDetectedFromTheText() passed after 0.005 seconds.
+✔ Test emptyTextIsRefusedNotSynthesizedAsSilence() passed after 0.138 seconds.
+✔ Test aBritishMaleSystemVoiceIsPreferredWhenInstalled() passed after 0.140 seconds.
+✔ Suite "English voice choice" passed after 0.141 seconds.
+✔ Test theSystemVoiceProducesRealNonSilentAudioWithoutPlayingIt() passed after 1.733 seconds.
+✔ Suite LocalSpeechTests passed after 1.733 seconds.
+✔ Test run with 36 tests in 10 suites passed after 1.733 seconds.
 scripts/gen_swift_contracts.sh --check
 Swift contracts up to date
 just-ci-exit=0

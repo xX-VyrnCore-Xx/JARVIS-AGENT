@@ -5318,6 +5318,19 @@ public enum Jarvis_V1_AutomationService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "RunGoalNow" metadata.
+        public enum RunGoalNow: Sendable {
+            /// Request type for "RunGoalNow".
+            public typealias Input = Jarvis_V1_RunGoalNowRequest
+            /// Response type for "RunGoalNow".
+            public typealias Output = Jarvis_V1_RunGoalNowResponse
+            /// Descriptor for "RunGoalNow".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.AutomationService"),
+                method: "RunGoalNow",
+                type: .unary
+            )
+        }
         /// Namespace for "SetTrigger" metadata.
         public enum SetTrigger: Sendable {
             /// Request type for "SetTrigger".
@@ -5391,6 +5404,7 @@ public enum Jarvis_V1_AutomationService: Sendable {
             Attest.descriptor,
             ListTriggers.descriptor,
             AddTrigger.descriptor,
+            RunGoalNow.descriptor,
             SetTrigger.descriptor,
             Autonomy.descriptor,
             SetAutonomy.descriptor,
@@ -5532,6 +5546,29 @@ extension Jarvis_V1_AutomationService {
             deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_AddTriggerResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_AddTriggerResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "RunGoalNow" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Starts one run of an ACTIVE goal now, through the same gate as an automatic start.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_RunGoalNowRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_RunGoalNowRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_RunGoalNowResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func runGoalNow<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_RunGoalNowRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_RunGoalNowRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_RunGoalNowResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_RunGoalNowResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "SetTrigger" method.
@@ -5824,6 +5861,40 @@ extension Jarvis_V1_AutomationService {
             try await self.client.unary(
                 request: request,
                 descriptor: Jarvis_V1_AutomationService.Method.AddTrigger.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "RunGoalNow" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Starts one run of an ACTIVE goal now, through the same gate as an automatic start.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_RunGoalNowRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_RunGoalNowRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_RunGoalNowResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func runGoalNow<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_RunGoalNowRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_RunGoalNowRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_RunGoalNowResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_RunGoalNowResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_AutomationService.Method.RunGoalNow.descriptor,
                 serializer: serializer,
                 deserializer: deserializer,
                 options: options,
@@ -6136,6 +6207,35 @@ extension Jarvis_V1_AutomationService.ClientProtocol {
         )
     }
 
+    /// Call the "RunGoalNow" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Starts one run of an ACTIVE goal now, through the same gate as an automatic start.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_RunGoalNowRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func runGoalNow<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_RunGoalNowRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_RunGoalNowResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.runGoalNow(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_RunGoalNowRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_RunGoalNowResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "SetTrigger" method.
     ///
     /// - Parameters:
@@ -6433,6 +6533,39 @@ extension Jarvis_V1_AutomationService.ClientProtocol {
             metadata: metadata
         )
         return try await self.addTrigger(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "RunGoalNow" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Starts one run of an ACTIVE goal now, through the same gate as an automatic start.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func runGoalNow<Result>(
+        _ message: Jarvis_V1_RunGoalNowRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_RunGoalNowResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_RunGoalNowRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.runGoalNow(
             request: request,
             options: options,
             onResponse: handleResponse

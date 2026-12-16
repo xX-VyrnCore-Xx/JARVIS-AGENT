@@ -668,6 +668,8 @@ service AutomationService {
   rpc Attest(AttestRequest) returns (AttestResponse);
   rpc ListTriggers(ListTriggersRequest) returns (ListTriggersResponse);
   rpc AddTrigger(AddTriggerRequest) returns (AddTriggerResponse);
+  // Starts one run of an ACTIVE goal now, through the same gate as an automatic start.
+  rpc RunGoalNow(RunGoalNowRequest) returns (RunGoalNowResponse);
   rpc SetTrigger(SetTriggerRequest) returns (SetTriggerResponse);
   rpc Autonomy(AutonomyRequest) returns (AutonomyResponse);
   rpc SetAutonomy(AutonomySwitchRequest) returns (AutonomySwitchResponse);
@@ -771,6 +773,17 @@ message AddTriggerRequest {
   string event_dir = 8;
 }
 message AddTriggerResponse { string trigger_id = 1; }
+message RunGoalNowRequest {
+  string principal_id = 1;
+  string goal_id = 2;
+}
+message RunGoalNowResponse {
+  // started | held | duplicate | skipped
+  string outcome = 1;
+  string run_id = 2;
+  // Why it did not start, in words for the owner.
+  string reason = 3;
+}
 message SetTriggerRequest {
   string principal_id = 1;
   string trigger_id = 2;

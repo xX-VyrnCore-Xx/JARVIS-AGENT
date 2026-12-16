@@ -440,6 +440,30 @@ actor CoreConnection {
         }
     }
 
+    /// Starts one run of an ACTIVE goal now. Returns a sentence for the owner: either that it started or why it did not.
+    func runGoalNow(_ goal: String) async throws -> String {
+        var r = Jarvis_V1_RunGoalNowRequest(); r.principalID = ownerPrincipal; r.goalID = goal
+        let a = try await Jarvis_V1_AutomationService.Client(wrapping: client).runGoalNow(r, options: shortOptions)
+        switch a.outcome {
+        case "started": return "Avviato: i risultati dei passi compaiono qui sotto."
+        case "held": return "Non avviato: \(Self.holdText(a.reason))."
+        case "duplicate": return "Già avviato."
+        default: return "Non avviato: \(a.reason == "unknown_trigger" ? "l'obiettivo non è attivo" : a.reason)."
+        }
+    }
+
+    private static func holdText(_ reason: String) -> String {
+        [
+            "autonomy is suspended": "l'autonomia è sospesa",
+            "quiet hours": "sono in corso gli orari di silenzio",
+            "the daily limit is used up": "il limite giornaliero è esaurito",
+            "too many runs are live": "ci sono già troppe esecuzioni in corso",
+            "wait a minute between manual runs": "attendi un minuto tra due avvii manuali",
+            "the schedule expired": "la programmazione è scaduta",
+            "the goal's own run budget is used up": "il budget di avvii dell'obiettivo è esaurito",
+        ][reason] ?? reason
+    }
+
     func addTrigger(goal: String, kind: String, everySeconds: Int, minuteOfDay: Int, eventDir: String = "") async throws {
         var r = Jarvis_V1_AddTriggerRequest()
         r.principalID = ownerPrincipal; r.goalID = goal; r.kind = kind; r.everySeconds = Int64(everySeconds); r.minuteOfDay = Int64(minuteOfDay)

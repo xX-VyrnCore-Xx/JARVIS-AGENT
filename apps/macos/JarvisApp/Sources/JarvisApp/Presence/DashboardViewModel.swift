@@ -320,6 +320,12 @@ final class DashboardViewModel {
         await loadGoals()
     }
 
+    func runNow(goal: GoalRow) async {
+        guard let connection else { return }
+        do { panelNote = try await connection.runGoalNow(goal.id) } catch { panelNote = friendlyPanel(error) }
+        await loadGoals()
+    }
+
     func addTrigger(goal: GoalRow, kind: String, everySeconds: Int, minuteOfDay: Int, eventDir: String = "") async {
         guard let connection else { return }
         do { try await connection.addTrigger(goal: goal.id, kind: kind, everySeconds: everySeconds, minuteOfDay: minuteOfDay, eventDir: eventDir); panelNote = nil } catch {

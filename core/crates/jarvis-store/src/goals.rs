@@ -497,11 +497,27 @@ impl Store {
         Ok(())
     }
 
+    /// The goal's unexpired trigger of this source, if one exists.
+    pub async fn find_trigger(
+        &self,
+        goal: Uuid,
+        source: &str,
+        now: OffsetDateTime,
+    ) -> Result<Option<Uuid>, StoreError> {
+        let c = self.pool().get().await?;
+        Ok(c.query_opt(
+            "select trigger_id from core.trigger where goal_id = $1 and source = $2 and enabled and expires_at > $3 limit 1",
+            &[&goal, &source, &now],
+        )
+        .await?
+        .map(|r| r.get(0)))
+    }
+
     /// Whether any enabled, unexpired event trigger exists (the workspace is only scanned when one does).
     pub async fn has_event_triggers(&self, now: OffsetDateTime) -> Result<bool, StoreError> {
         let c = self.pool().get().await?;
         Ok(c.query_one(
-            "select exists (select 1 from core.trigger where enabled and schedule_kind = 'event' and expires_at > $1)",
+            "select exists (select 1 from core.trigger where enabled and schedule_kind = 'event' and source = 'file.changed' and expires_at > $1)",
             &[&now],
         )
         .await?

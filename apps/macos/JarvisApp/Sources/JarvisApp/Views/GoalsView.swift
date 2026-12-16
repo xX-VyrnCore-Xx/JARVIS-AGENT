@@ -261,6 +261,7 @@ struct GoalsView: View {
                 default: EmptyView()
                 }
                 if g.state == "APPROVED" || g.state == "ACTIVE" { Button("Programma…") { scheduling = g } }
+                if g.state == "ACTIVE" && !g.steps.isEmpty { Button("Esegui ora") { Task { await model.runNow(goal: g) } } }
                 if !["COMPLETED", "CANCELLED", "FAILED"].contains(g.state) { Button("Annulla obiettivo", role: .destructive) { Task { await model.move(goal: g, to: "cancelled") } } }
             }
         }

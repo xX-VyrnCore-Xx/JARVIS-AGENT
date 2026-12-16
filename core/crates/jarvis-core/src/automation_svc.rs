@@ -7,12 +7,12 @@ use jarvis_contracts::v1::{
     AutonomyResponse, AutonomySwitchRequest, AutonomySwitchResponse, CapabilityLevel,
     CreateGoalRequest, CreateGoalResponse, GoalInfo, GoalStepInfo, ListGoalsRequest,
     ListGoalsResponse, ListTriggersRequest, ListTriggersResponse, MoveGoalRequest,
-    MoveGoalResponse, SetLevelRequest, SetLevelResponse, SetPolicyRequest, SetPolicyResponse,
-    SetTriggerRequest, SetTriggerResponse, StepResultInfo, TriggerInfo,
-    automation_service_server::AutomationService,
+    MoveGoalResponse, RunGoalNowRequest, RunGoalNowResponse, SetLevelRequest, SetLevelResponse,
+    SetPolicyRequest, SetPolicyResponse, SetTriggerRequest, SetTriggerResponse, StepResultInfo,
+    TriggerInfo, automation_service_server::AutomationService,
 };
 use jarvis_domain::Scope;
-use jarvis_domain::autonomy::{GoalDraft, GoalState, Schedule, Trigger};
+use jarvis_domain::autonomy::{GoalDraft, GoalState, Hold, Schedule, Trigger};
 use jarvis_store::StoreError;
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
@@ -280,6 +280,81 @@ impl AutomationService for Svc {
                     fires: t.fires,
                 })
                 .collect(),
+        }))
+    }
+
+    async fn run_goal_now(
+        &self,
+        req: Request<RunGoalNowRequest>,
+    ) -> Result<Response<RunGoalNowResponse>, Status> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "goal.activate")
+            .await?;
+        let r = req.into_inner();
+        let goal = id(&r.goal_id, "goal_id")?;
+        let now = self.0.clock.now();
+        // A manual start is an event trigger of its own source, so it is counted, rate-limited (one a minute) and gated
+        // exactly like an automatic start. The same trigger is reused while it is valid.
+        let trigger = match self
+            .0
+            .store
+            .find_trigger(goal, "manual", now)
+            .await
+            .map_err(store_err)?
+        {
+            Some(t) => t,
+            None => {
+                let t = Trigger {
+                    source: "manual".to_owned(),
+                    predicate: String::new(),
+                    tz_offset_min: 0,
+                    schedule: Schedule::Event,
+                    cooldown_secs: 60,
+                    expires_at: now.unix_timestamp() + 30 * 86_400,
+                };
+                self.0
+                    .store
+                    .create_trigger(goal, &t, &principal, now)
+                    .await
+                    .map_err(store_err)?
+            }
+        };
+        let key = format!("manual:{}", Uuid::new_v4());
+        let outcome = self
+            .0
+            .store
+            .fire_trigger(trigger, &key, now)
+            .await
+            .map_err(store_err)?;
+        let (outcome, run_id, reason) = match outcome {
+            jarvis_store::FireOutcome::Started(run) => {
+                let d = self.0.clone();
+                tokio::spawn(async move { d.run_goal_steps(run).await });
+                ("started", run.to_string(), String::new())
+            }
+            jarvis_store::FireOutcome::Duplicate => {
+                ("duplicate", String::new(), "already started".to_owned())
+            }
+            jarvis_store::FireOutcome::Held(h) => (
+                "held",
+                String::new(),
+                match h {
+                    Hold::Suspended => "autonomy is suspended",
+                    Hold::QuietHours => "quiet hours",
+                    Hold::BudgetExhausted => "the daily limit is used up",
+                    Hold::Concurrency => "too many runs are live",
+                    Hold::Cooldown => "wait a minute between manual runs",
+                    Hold::Expired => "the schedule expired",
+                    Hold::GoalBudget => "the goal's own run budget is used up",
+                }
+                .to_owned(),
+            ),
+            jarvis_store::FireOutcome::Skipped(why) => ("skipped", String::new(), why.to_owned()),
+        };
+        Ok(Response::new(RunGoalNowResponse {
+            outcome: outcome.to_owned(),
+            run_id,
+            reason,
         }))
     }
 

@@ -9,8 +9,8 @@ use hyper_util::rt::TokioIo;
 use jarvis_contracts::v1::{
     AddTriggerRequest, AttestRequest, AuditRequest, AutonomyRequest, AutonomySwitchRequest,
     CreateGoalRequest, DevicesRequest, GoalStepSpec, ListGoalsRequest, ListTriggersRequest,
-    MoveGoalRequest, OverviewRequest, ReadyRequest, SetLevelRequest, SetPolicyRequest,
-    SetTriggerRequest, automation_service_client::AutomationServiceClient,
+    MoveGoalRequest, OverviewRequest, ReadyRequest, RunGoalNowRequest, SetLevelRequest,
+    SetPolicyRequest, SetTriggerRequest, automation_service_client::AutomationServiceClient,
     health_service_client::HealthServiceClient, security_service_client::SecurityServiceClient,
     system_service_client::SystemServiceClient,
 };
@@ -702,6 +702,36 @@ async fn a_file_change_in_the_chosen_folder_starts_the_goal_once_and_other_folde
     }
     tokio::time::sleep(Duration::from_secs(4)).await;
     assert_eq!(results(&mut a).await, 1, "one change is one run");
+    // "Run now": the owner starts one run through the same gate; a second one right away waits; a stranger cannot.
+    let now = |a: &mut AutomationServiceClient<Channel>, who: &str| {
+        let (mut a, g, who) = (a.clone(), g.clone(), who.to_owned());
+        async move {
+            a.run_goal_now(RunGoalNowRequest {
+                principal_id: who,
+                goal_id: g,
+            })
+            .await
+        }
+    };
+    let first = now(&mut a, "owner").await.unwrap().into_inner();
+    assert_eq!(first.outcome, "started", "{first:?}");
+    let second = now(&mut a, "owner").await.unwrap().into_inner();
+    assert_eq!(
+        (second.outcome.as_str(), second.reason.as_str()),
+        ("held", "wait a minute between manual runs")
+    );
+    assert_eq!(
+        now(&mut a, "stranger").await.unwrap_err().code(),
+        Code::PermissionDenied
+    );
+    let start = Instant::now();
+    while results(&mut a).await < 2 {
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "the manual run never produced a result"
+        );
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
     core.kill().unwrap();
     core.wait().unwrap();
 }

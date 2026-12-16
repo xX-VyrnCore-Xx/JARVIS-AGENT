@@ -416,3 +416,6 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 
 ## 0.4.9 — file-change triggers
 - Goals can start when a file in the workspace (optionally one folder) is created or changed; polled by the Core's scheduler tick, deduplicated, rate-limited, gated like every autonomous run. Other event sources are not implemented.
+
+## 0.4.10 — manual start
+- Active goals with steps can be started now by the owner through the same gate as automatic starts (one-minute cooldown).
