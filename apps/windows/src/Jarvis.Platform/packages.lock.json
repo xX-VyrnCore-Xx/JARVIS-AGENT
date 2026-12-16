@@ -98,6 +98,14 @@
       "jarvis.domain": {
         "type": "Project"
       }
+    },
+    "net10.0-windows10.0.22621/win-x64": {
+      "System.Speech": {
+        "type": "Direct",
+        "requested": "[11.0.1, )",
+        "resolved": "11.0.1",
+        "contentHash": "kzaJI1ujTh0mSShffSUTmVn0CzgLIbEVMaejorRRckfvSU0eOfHKifs3L/M2HhrUDJuiVky50eT//pOiibP5tg=="
+      }
     }
   }
 }

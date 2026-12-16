@@ -157,3 +157,27 @@ public class PlatformTests
         Console.WriteLine($"mic peak amplitude over 2 s: {peak:F4}");
     }
 }
+
+public class SessionAndHelloTests
+{
+    [Fact]
+    public void The_desktop_probe_describes_this_interactive_session_and_allows_automation_only_for_the_agent()
+    {
+        var facts = DesktopSessionProbe.Read();
+        Console.WriteLine($"session={facts.SessionId} state={facts.Connect} inputDesktop={facts.InputDesktopAccessible}");
+        Assert.NotEqual(0u, facts.SessionId); // a test run from a user's desktop is never Session 0
+        Assert.True(facts.Connect is SessionConnectState.Active or SessionConnectState.Connected);
+        Assert.True(facts.InputDesktopAccessible);
+        Assert.True(WorkerAvailability.ForDesktopAutomation(WorkerRole.InteractiveAgent, facts).Available);
+        Assert.False(WorkerAvailability.ForDesktopAutomation(WorkerRole.Service, facts).Available);
+    }
+
+    [Fact]
+    public async Task Windows_Hello_availability_is_reported_as_the_OS_states_it_without_showing_a_prompt()
+    {
+        var r = await new HelloVerifier(() => IntPtr.Zero).CheckAvailabilityAsync();
+        Console.WriteLine($"hello: {r.Outcome} {r.Reason}");
+        Assert.True(r.Outcome is VerifyOutcome.Verified or VerifyOutcome.Unavailable);
+        Assert.Equal(r.Outcome == VerifyOutcome.Unavailable, r.Reason is not null);
+    }
+}

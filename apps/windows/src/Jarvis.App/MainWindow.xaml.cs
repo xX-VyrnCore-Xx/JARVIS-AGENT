@@ -1,5 +1,6 @@
 using Grpc.Net.Client;
 using Jarvis.Domain;
+using Jarvis.Platform;
 using Jarvis.Transport;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -16,11 +17,18 @@ public sealed partial class MainWindow : Window
     private readonly GrpcChannel? _channel;
     private readonly ChatSession? _chat;
     private readonly DashboardSession? _dashboard;
+    private readonly OwnerLock _lock;
+    private readonly string _lockMarker;
+    private bool _updatingLock;
 
     public MainWindow()
     {
         InitializeComponent();
         _shell = new ShellModel(_link);
+        var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jarvis");
+        _lockMarker = Path.Combine(dataDir, "app-lock.on");
+        _lock = new OwnerLock(new HelloVerifier(() => WinRT.Interop.WindowNative.GetWindowHandle(this)), () => DateTimeOffset.UtcNow, TimeSpan.FromMinutes(5));
+        _ = RestoreLockAsync();
         foreach (var e in _shell.Entries)
         {
             var item = new NavigationViewItem { Content = e.Title, Tag = e.Section, IsEnabled = e.Available };
@@ -35,6 +43,8 @@ public sealed partial class MainWindow : Window
         Nav.SelectedItem = Nav.MenuItems[0];
         _tick.Tick += (_, _) =>
         {
+            _lock.Tick();
+            RenderLock();
             _link.Tick(DateTimeOffset.UtcNow);
             RefreshLink();
         };
@@ -86,6 +96,63 @@ public sealed partial class MainWindow : Window
             _chat?.Dispose();
         };
     }
+
+    private async Task RestoreLockAsync()
+    {
+        await _lock.RestoreAsync(File.Exists(_lockMarker));
+        RenderLock();
+    }
+
+    private void RenderLock()
+    {
+        _updatingLock = true;
+        LockToggle.IsOn = _lock.Enabled;
+        _updatingLock = false;
+        LockNotice.Text = _lock.Notice ?? string.Empty;
+        UnlockNotice.Text = _lock.Notice ?? string.Empty;
+        var locked = _lock.IsLocked;
+        if (locked && LockOverlay.Visibility == Visibility.Collapsed)
+        {
+            // While locked nothing may be sent by voice either.
+            _ = Chat.Voice?.SetWakeWordAsync(false);
+        }
+
+        LockOverlay.Visibility = locked ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void OnLockToggled(object sender, RoutedEventArgs e)
+    {
+        if (_updatingLock)
+        {
+            return;
+        }
+
+        var ok = LockToggle.IsOn ? await _lock.EnableAsync() : await _lock.DisableAsync();
+        if (ok)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_lockMarker)!);
+            if (_lock.Enabled)
+            {
+                File.WriteAllText(_lockMarker, "on");
+            }
+            else if (File.Exists(_lockMarker))
+            {
+                File.Delete(_lockMarker);
+            }
+        }
+
+        RenderLock();
+    }
+
+    private async void OnUnlock(object sender, RoutedEventArgs e)
+    {
+        await _lock.UnlockAsync();
+        RenderLock();
+    }
+
+    private void OnActivity(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) => _lock.Touch();
+
+    private void OnActivityKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e) => _lock.Touch();
 
     private async Task StartChatAsync()
     {

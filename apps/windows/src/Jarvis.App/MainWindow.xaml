@@ -3,12 +3,19 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:Jarvis.App"
         Title="JARVIS">
-    <Grid>
+    <Grid PointerMoved="OnActivity" KeyDown="OnActivityKey">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <InfoBar x:Name="LinkBar" Grid.Row="0" IsOpen="True" IsClosable="False" Title="Connessione" />
+        <StackPanel Grid.Row="0">
+            <InfoBar x:Name="LinkBar" IsOpen="True" IsClosable="False" Title="Connessione" />
+            <StackPanel Orientation="Horizontal" Spacing="12" Margin="12,0,0,0">
+                <ToggleSwitch x:Name="LockToggle" OnContent="Blocco con Windows Hello attivo" OffContent="Blocco con Windows Hello spento"
+                              Toggled="OnLockToggled" AutomationProperties.Name="Blocco con Windows Hello" />
+                <TextBlock x:Name="LockNotice" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </StackPanel>
+        </StackPanel>
         <NavigationView x:Name="Nav" Grid.Row="1" IsBackButtonVisible="Collapsed" IsSettingsVisible="False"
                         PaneDisplayMode="Left" SelectionChanged="OnSelectionChanged">
             <Grid Margin="24">
@@ -17,5 +24,12 @@
                 <local:ChatView x:Name="Chat" Visibility="Collapsed" />
             </Grid>
         </NavigationView>
+        <Grid x:Name="LockOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+                <TextBlock Text="JARVIS è bloccato" Style="{StaticResource TitleTextBlockStyle}" />
+                <Button x:Name="UnlockButton" Content="Sblocca con Windows Hello" Click="OnUnlock" AutomationProperties.Name="Sblocca" />
+                <TextBlock x:Name="UnlockNotice" TextWrapping="Wrap" />
+            </StackPanel>
+        </Grid>
     </Grid>
 </Window>

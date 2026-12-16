@@ -92,6 +92,25 @@ public class TransportTests : IDisposable
     }
 
     [WindowsFact]
+    public void On_Windows_no_file_in_the_identity_directory_contains_the_private_key_in_any_readable_form()
+    {
+        using var id = new IdentityStore(_dir).LoadOrCreate("dev");
+        new ConnectionConfig("192.0.2.1", 7443, new string('a', 64), "owner").Save(_dir);
+        using var ec = System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions.GetECDsaPrivateKey(id.Certificate)!;
+        var d = ec.ExportParameters(true).D!;
+        foreach (var file in Directory.GetFiles(_dir))
+        {
+            var bytes = File.ReadAllBytes(file);
+            Assert.False(bytes.AsSpan().IndexOf(d) >= 0, file + " contains the raw private scalar");
+            Assert.False(bytes.AsSpan().IndexOf(id.Certificate.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx)) >= 0, file + " contains the PFX");
+            Assert.DoesNotContain("PRIVATE KEY", System.Text.Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
+        }
+
+        // The sealed file is bound to this user: a copy opened with the plain-file protector must not yield the identity.
+        Assert.ThrowsAny<Exception>(() => System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12(File.ReadAllBytes(Path.Combine(_dir, "device.identity")), null));
+    }
+
+    [WindowsFact]
     public void On_Windows_the_secret_on_disk_is_sealed_by_DPAPI_and_not_the_plain_key()
     {
         using var id = new IdentityStore(_dir).LoadOrCreate("dev");
