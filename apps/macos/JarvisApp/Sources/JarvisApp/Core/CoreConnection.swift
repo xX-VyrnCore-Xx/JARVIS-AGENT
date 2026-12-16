@@ -440,10 +440,10 @@ actor CoreConnection {
         }
     }
 
-    func addTrigger(goal: String, kind: String, everySeconds: Int, minuteOfDay: Int) async throws {
+    func addTrigger(goal: String, kind: String, everySeconds: Int, minuteOfDay: Int, eventDir: String = "") async throws {
         var r = Jarvis_V1_AddTriggerRequest()
         r.principalID = ownerPrincipal; r.goalID = goal; r.kind = kind; r.everySeconds = Int64(everySeconds); r.minuteOfDay = Int64(minuteOfDay)
-        r.tzOffsetMin = Int64(TimeZone.current.secondsFromGMT() / 60); r.validDays = 90
+        r.tzOffsetMin = Int64(TimeZone.current.secondsFromGMT() / 60); r.validDays = 90; r.eventDir = eventDir
         _ = try await Jarvis_V1_AutomationService.Client(wrapping: client).addTrigger(r, options: shortOptions)
     }
 

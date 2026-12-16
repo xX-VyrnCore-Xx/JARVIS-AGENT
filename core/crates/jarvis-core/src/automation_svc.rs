@@ -298,20 +298,45 @@ impl AutomationService for Svc {
             "daily" if (0..1440).contains(&r.minute_of_day) => Schedule::Daily {
                 minute_of_day: r.minute_of_day,
             },
+            "event" => Schedule::Event,
             _ => {
                 return Err(Status::invalid_argument(
-                    "a trigger is every N seconds or daily at a minute of the day",
+                    "a trigger is every N seconds, daily at a minute of the day, or on a file event",
                 ));
             }
+        };
+        let (source, predicate, cooldown) = if r.kind == "event" {
+            let d = r.event_dir.trim();
+            let ok = d.len() <= 200
+                && !d.starts_with('/')
+                && !d.split('/').any(|c| c == ".." || c.contains('='))
+                && d.chars().all(|c| !c.is_control());
+            if !ok {
+                return Err(Status::invalid_argument(
+                    "event_dir must be a relative workspace folder",
+                ));
+            }
+            // A burst of saves is one occasion: at most one run a minute per trigger.
+            (
+                "file.changed".to_owned(),
+                if d.is_empty() {
+                    String::new()
+                } else {
+                    format!("dir={d}")
+                },
+                60,
+            )
+        } else {
+            ("schedule".to_owned(), String::new(), 0)
         };
         let now = self.0.clock.now();
         let days = r.valid_days.clamp(1, 365);
         let t = Trigger {
-            source: "schedule".to_owned(),
-            predicate: String::new(),
+            source,
+            predicate,
             tz_offset_min: r.tz_offset_min.clamp(-840, 840),
             schedule,
-            cooldown_secs: 0,
+            cooldown_secs: cooldown,
             expires_at: now.unix_timestamp() + days * 86_400,
         };
         let trigger = self

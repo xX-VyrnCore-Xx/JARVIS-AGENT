@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use jarvis_domain::autonomy::Act;
 use jarvis_domain::tool::{self, Risk, SideEffect};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::Daemon;
@@ -127,6 +128,114 @@ impl Daemon {
             Ok(out) if out.state == "SUCCEEDED" => ("SUCCEEDED", out.output),
             Ok(out) => ("FAILED", out.detail),
             Err(e) => ("FAILED", e.message().to_owned()),
+        }
+    }
+}
+
+/// Most files looked at, and most events raised, per scan: a huge or churning folder never stalls the scheduler.
+const SCAN_FILES: usize = 5000;
+const SCAN_EVENTS: usize = 20;
+
+/// Files under `root` (no dotfiles, no symlinks, depth <= 6) with their modification time in ns and size.
+fn scan_workspace(root: &std::path::Path) -> std::collections::HashMap<String, (i128, u64)> {
+    let mut out = std::collections::HashMap::new();
+    let mut stack = vec![(root.to_path_buf(), 0usize)];
+    while let Some((dir, depth)) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            if out.len() >= SCAN_FILES {
+                return out;
+            }
+            let name = e.file_name();
+            let Some(n) = name.to_str() else { continue };
+            if n.starts_with('.') {
+                continue;
+            }
+            let Ok(ft) = e.file_type() else { continue };
+            if ft.is_symlink() {
+                continue;
+            }
+            if ft.is_dir() {
+                if depth < 6 {
+                    stack.push((e.path(), depth + 1));
+                }
+            } else if let (Ok(md), Ok(rel)) = (
+                e.metadata(),
+                e.path()
+                    .strip_prefix(root)
+                    .map(std::path::Path::to_path_buf),
+            ) {
+                let mtime = md
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| i128::try_from(d.as_nanos()).unwrap_or(0));
+                if let Some(r) = rel.to_str() {
+                    out.insert(r.to_owned(), (mtime, md.len()));
+                }
+            }
+        }
+    }
+    out
+}
+
+impl Daemon {
+    /// File-change events for triggers: the first scan only records a baseline (nothing that already exists is "new"); later
+    /// scans raise `file.changed` for files created or modified since, deduplicated by path, time and size. Runs started by
+    /// an event go through the same gate and the same step executor as scheduled ones.
+    pub(crate) async fn workspace_events(self: &Arc<Self>, now: OffsetDateTime) {
+        let Some(root) = self.workspace.get().cloned() else {
+            return;
+        };
+        if !self.store.has_event_triggers(now).await.unwrap_or(false) {
+            // Forget the baseline so a trigger created later does not fire for what changed before it existed.
+            *self
+                .ws_snapshot
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+            return;
+        }
+        let Ok(current) = tokio::task::spawn_blocking(move || scan_workspace(&root)).await else {
+            return;
+        };
+        let changed: Vec<(String, (i128, u64))> = {
+            let mut g = self
+                .ws_snapshot
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let list = g
+                .as_ref()
+                .map(|old| {
+                    current
+                        .iter()
+                        .filter(|(k, v)| old.get(*k) != Some(*v))
+                        .map(|(k, v)| (k.clone(), *v))
+                        .collect()
+                })
+                .unwrap_or_default();
+            *g = Some(current);
+            list
+        };
+        for (path, (mtime, len)) in changed.into_iter().take(SCAN_EVENTS) {
+            let dir = path.rsplit_once('/').map_or(".", |(d, _)| d).to_owned();
+            let id = format!("{path}:{mtime}:{len}");
+            match self
+                .store
+                .fire_event("file.changed", &[("path", &path), ("dir", &dir)], &id, now)
+                .await
+            {
+                Ok(fired) => {
+                    for (_, outcome) in fired {
+                        if let jarvis_store::FireOutcome::Started(run) = outcome {
+                            let d = self.clone();
+                            tokio::spawn(async move { d.run_goal_steps(run).await });
+                        }
+                    }
+                }
+                Err(e) => tracing::warn!(error = %e, "file event could not be delivered"),
+            }
         }
     }
 }

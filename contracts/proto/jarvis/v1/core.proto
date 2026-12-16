@@ -761,12 +761,14 @@ message ListTriggersResponse { repeated TriggerInfo triggers = 1; }
 message AddTriggerRequest {
   string principal_id = 1;
   string goal_id = 2;
-  // every | daily
+  // every | daily | event (event: a file in the workspace was created or changed)
   string kind = 3;
   int64 every_seconds = 4;
   int64 minute_of_day = 5;
   int64 tz_offset_min = 6;
   int64 valid_days = 7;
+  // kind=event: only files directly inside this workspace folder ("." = the root); empty = any file.
+  string event_dir = 8;
 }
 message AddTriggerResponse { string trigger_id = 1; }
 message SetTriggerRequest {

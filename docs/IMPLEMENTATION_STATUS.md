@@ -413,3 +413,6 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 
 ## 0.4.8 — updater, no wizard, one menu
 - The app updates itself from the private GitHub repository using a read-only token kept in the Keychain; the first-run wizard is gone (silent provisioning); the dashboard has a single bar; `Overview.engine` feeds the Core boxes with measured facts. Not verified: an end-to-end update against GitHub, the screens on display.
+
+## 0.4.9 — file-change triggers
+- Goals can start when a file in the workspace (optionally one folder) is created or changed; polled by the Core's scheduler tick, deduplicated, rate-limited, gated like every autonomous run. Other event sources are not implemented.

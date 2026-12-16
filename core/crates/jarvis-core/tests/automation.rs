@@ -148,6 +148,7 @@ async fn goals_schedules_kill_switch_and_audit_work_end_to_end() {
         minute_of_day: 9 * 60,
         tz_offset_min: 60,
         valid_days: 30,
+        event_dir: String::new(),
     };
     assert_eq!(
         a.add_trigger(trig("every")).await.unwrap_err().code(),
@@ -504,6 +505,7 @@ async fn an_approved_goal_runs_its_read_only_steps_on_schedule_and_never_beyond_
             minute_of_day: 0,
             tz_offset_min: 0,
             valid_days: 7,
+            event_dir: String::new(),
         })
         .await
         .unwrap();
@@ -593,6 +595,113 @@ async fn an_approved_goal_runs_its_read_only_steps_on_schedule_and_never_beyond_
     assert!(e.audit_records > 0 && e.tool_runs_24h >= 2);
     assert!(!e.version.is_empty() && !e.autonomy_suspended);
 
+    core.kill().unwrap();
+    core.wait().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_change_in_the_chosen_folder_starts_the_goal_once_and_other_folders_do_not() {
+    let cl = Cluster::start();
+    let sock = cl.dir().join("core.sock");
+    let keys = cl.dir().join("keys");
+    let ws = cl.dir().join("ws");
+    std::fs::create_dir_all(ws.join("notes")).unwrap();
+    std::fs::write(ws.join("notes/todo.txt"), "milk\n").unwrap();
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+            .arg("init-keys")
+            .arg(&keys)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut core = spawn_core(&cl, &sock, &keys, &ws);
+    let mut a = AutomationServiceClient::new(connect(&sock).await);
+    let o = "owner".to_owned();
+    let g = a
+        .create_goal(CreateGoalRequest {
+            principal_id: o.clone(),
+            description: "Note when a note changes".into(),
+            criteria: vec!["the clock was read".into()],
+            actions: vec!["tool.time.now".into()],
+            budget_runs: 5,
+            priority: 3,
+            steps: vec![step("time.now", &[], "c1")],
+        })
+        .await
+        .unwrap()
+        .into_inner()
+        .goal_id;
+    a.set_level(SetLevelRequest {
+        principal_id: o.clone(),
+        capability: "tool.time.now".into(),
+        level: 3,
+    })
+    .await
+    .unwrap();
+    for to in ["approved", "active"] {
+        a.move_goal(MoveGoalRequest {
+            principal_id: o.clone(),
+            goal_id: g.clone(),
+            to: to.into(),
+            note: String::new(),
+        })
+        .await
+        .unwrap();
+    }
+    let add = |dir: &str| AddTriggerRequest {
+        principal_id: "owner".into(),
+        goal_id: g.clone(),
+        kind: "event".into(),
+        every_seconds: 0,
+        minute_of_day: 0,
+        tz_offset_min: 0,
+        valid_days: 7,
+        event_dir: dir.into(),
+    };
+    assert_eq!(
+        a.add_trigger(add("../outside")).await.unwrap_err().code(),
+        Code::InvalidArgument,
+        "a folder outside the workspace is refused"
+    );
+    a.add_trigger(add("notes")).await.unwrap();
+    let results = |a: &mut AutomationServiceClient<Channel>| {
+        let (mut a, o) = (a.clone(), o.clone());
+        let g = g.clone();
+        async move {
+            a.list_goals(ListGoalsRequest { principal_id: o })
+                .await
+                .unwrap()
+                .into_inner()
+                .goals
+                .into_iter()
+                .find(|x| x.goal_id == g)
+                .unwrap()
+                .results
+                .len()
+        }
+    };
+    // Let the Core take its baseline of the workspace, then change a file elsewhere: nothing starts.
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    std::fs::write(ws.join("elsewhere.txt"), "x").unwrap();
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert_eq!(
+        results(&mut a).await,
+        0,
+        "a change outside the folder is not an event for it"
+    );
+    // A change inside the folder starts exactly one run.
+    std::fs::write(ws.join("notes/new.txt"), "bread").unwrap();
+    let start = Instant::now();
+    while results(&mut a).await == 0 {
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "the file event never started the goal"
+        );
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert_eq!(results(&mut a).await, 1, "one change is one run");
     core.kill().unwrap();
     core.wait().unwrap();
 }

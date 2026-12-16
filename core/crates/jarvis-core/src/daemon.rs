@@ -67,6 +67,9 @@ pub struct Daemon {
     pair_attempts: std::sync::Mutex<std::collections::HashMap<[u8; 32], (std::time::Instant, u32)>>,
     counters: std::sync::Mutex<std::collections::BTreeMap<&'static str, u64>>,
     pub(crate) events: tokio::sync::Notify,
+    /// Last seen state of the workspace (path to modification time and size), for file-change events.
+    pub(crate) ws_snapshot:
+        std::sync::Mutex<Option<std::collections::HashMap<String, (i128, u64)>>>,
     status: RwLock<RuntimeStatus>,
     /// Peer uid accepted by the services; resolved from the socket owner when `None` at construction.
     peer_uid: RwLock<Option<u32>>,
@@ -198,6 +201,7 @@ impl Daemon {
             pair_attempts: std::sync::Mutex::default(),
             counters: std::sync::Mutex::default(),
             events: tokio::sync::Notify::new(),
+            ws_snapshot: std::sync::Mutex::new(None),
             status: RwLock::new(RuntimeStatus::default()),
             peer_uid: RwLock::new(peer_uid),
             inference: std::sync::OnceLock::new(),
@@ -633,6 +637,7 @@ impl Daemon {
                     }
                     Err(e) => warn!(error = %e, "trigger poll failed"),
                 }
+                renewer.workspace_events(now).await;
                 if let Err(e) = renewer.store.expire_goals(now).await {
                     warn!(error = %e, "goal expiry failed");
                 }

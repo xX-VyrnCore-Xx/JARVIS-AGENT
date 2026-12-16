@@ -2033,7 +2033,7 @@ public nonisolated struct Jarvis_V1_AddTriggerRequest: Sendable {
 
   public var goalID: String = String()
 
-  /// every | daily
+  /// every | daily | event (event: a file in the workspace was created or changed)
   public var kind: String = String()
 
   public var everySeconds: Int64 = 0
@@ -2043,6 +2043,9 @@ public nonisolated struct Jarvis_V1_AddTriggerRequest: Sendable {
   public var tzOffsetMin: Int64 = 0
 
   public var validDays: Int64 = 0
+
+  /// kind=event: only files directly inside this workspace folder ("." = the root); empty = any file.
+  public var eventDir: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -6738,7 +6741,7 @@ nonisolated extension Jarvis_V1_ListTriggersResponse: SwiftProtobuf.Message, Swi
 
 nonisolated extension Jarvis_V1_AddTriggerRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AddTriggerRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}principal_id\0\u{3}goal_id\0\u{1}kind\0\u{3}every_seconds\0\u{3}minute_of_day\0\u{3}tz_offset_min\0\u{3}valid_days\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}principal_id\0\u{3}goal_id\0\u{1}kind\0\u{3}every_seconds\0\u{3}minute_of_day\0\u{3}tz_offset_min\0\u{3}valid_days\0\u{3}event_dir\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6753,6 +6756,7 @@ nonisolated extension Jarvis_V1_AddTriggerRequest: SwiftProtobuf.Message, SwiftP
       case 5: try { try decoder.decodeSingularInt64Field(value: &self.minuteOfDay) }()
       case 6: try { try decoder.decodeSingularInt64Field(value: &self.tzOffsetMin) }()
       case 7: try { try decoder.decodeSingularInt64Field(value: &self.validDays) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.eventDir) }()
       default: break
       }
     }
@@ -6780,6 +6784,9 @@ nonisolated extension Jarvis_V1_AddTriggerRequest: SwiftProtobuf.Message, SwiftP
     if self.validDays != 0 {
       try visitor.visitSingularInt64Field(value: self.validDays, fieldNumber: 7)
     }
+    if !self.eventDir.isEmpty {
+      try visitor.visitSingularStringField(value: self.eventDir, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -6791,6 +6798,7 @@ nonisolated extension Jarvis_V1_AddTriggerRequest: SwiftProtobuf.Message, SwiftP
     if lhs.minuteOfDay != rhs.minuteOfDay {return false}
     if lhs.tzOffsetMin != rhs.tzOffsetMin {return false}
     if lhs.validDays != rhs.validDays {return false}
+    if lhs.eventDir != rhs.eventDir {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

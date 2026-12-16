@@ -12,6 +12,12 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.4.9 — 2026-12-16 — File-change triggers
+- Added: event triggers now have a real source. While an enabled event trigger exists, the Core looks at the workspace on every scheduler tick (no dotfiles, no symlinks, depth 6, at most 5000 files) and raises `file.changed` for files created or modified since its last look (the first look is only a baseline). A trigger can be limited to one workspace folder; at most one run a minute per trigger, at most 20 events per tick. Runs started this way pass the same gate (budget, quiet hours, concurrency, kill switch) and the same step executor and autonomy levels as scheduled ones.
+- Added: «Se un file cambia» in the Programma sheet of Obiettivi; `AddTrigger.kind = "event"` with `event_dir` (refuses absolute paths, `..`).
+- Tests: `automation.rs::a_file_change_in_the_chosen_folder_starts_the_goal_once_and_other_folders_do_not` (real Core: nothing for a change elsewhere, exactly one run for a change in the folder).
+- Not done: events from other sources (mail, calendar), watching outside the workspace, screens not looked at.
+
 ## 0.4.8 — 2026-12-16 — No setup wizard, one menu, in-app updates, honest Core boxes
 - Fixed: the setup wizard came back after updates. The setup file was decoded strictly, so any release that added a field made it unreadable and the app fell back to a fresh install. It is now decoded tolerantly (self-test: `an older setup file still loads`), and the wizard no longer runs on first launch either: the engine is prepared silently with safe defaults and the microphone, provider key and remote devices are asked in Settings when wanted. «Ripeti la configurazione guidata» in Settings still opens it.
 - Fixed: two menus on the dashboard. Search, notifications and settings moved into the navigation bar; the header keeps only the wordmark, version and link state. The profile popover (it only said there is no account) is gone.

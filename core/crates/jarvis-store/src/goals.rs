@@ -497,6 +497,17 @@ impl Store {
         Ok(())
     }
 
+    /// Whether any enabled, unexpired event trigger exists (the workspace is only scanned when one does).
+    pub async fn has_event_triggers(&self, now: OffsetDateTime) -> Result<bool, StoreError> {
+        let c = self.pool().get().await?;
+        Ok(c.query_one(
+            "select exists (select 1 from core.trigger where enabled and schedule_kind = 'event' and expires_at > $1)",
+            &[&now],
+        )
+        .await?
+        .get(0))
+    }
+
     /// `(suspended, policy)`.
     pub async fn autonomy_status(&self) -> Result<(bool, AutonomyPolicy), StoreError> {
         let c = self.pool().get().await?;

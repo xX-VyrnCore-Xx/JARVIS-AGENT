@@ -287,6 +287,7 @@ struct GoalsView: View {
     }
 
     private func when(_ t: TriggerRow) -> String {
+        if t.kind == "event" { return "quando un file cambia" }
         if t.kind == "daily" { return String(format: "ogni giorno alle %02d:%02d", t.arg / 60, t.arg % 60) }
         return t.arg % 3600 == 0 ? "ogni \(t.arg / 3600) h" : "ogni \(t.arg / 60) min"
     }
@@ -307,17 +308,26 @@ private struct ScheduleSheet: View {
     let model: DashboardViewModel
     let goal: GoalRow
     @Environment(\.dismiss) private var dismiss
-    @State private var daily = true
+    @State private var mode = 0  // 0 giorno, 1 ogni N ore, 2 file cambiato
+    @State private var folder = ""
     @State private var time = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: .now) ?? .now
     @State private var hours = 6
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             Text("Programma «\(goal.description)»").font(DS.Typeface.title).lineLimit(2)
-            Picker("", selection: $daily) {
-                Text("Ogni giorno").tag(true); Text("Ogni N ore").tag(false)
+            Picker("", selection: $mode) {
+                Text("Ogni giorno").tag(0); Text("Ogni N ore").tag(1); Text("Se un file cambia").tag(2)
             }.pickerStyle(.segmented).labelsHidden()
-            if daily { DatePicker("Ora", selection: $time, displayedComponents: .hourAndMinute) } else { Stepper("Ogni \(hours) ore", value: $hours, in: 1...24) }
+            if mode == 0 {
+                DatePicker("Ora", selection: $time, displayedComponents: .hourAndMinute)
+            } else if mode == 1 {
+                Stepper("Ogni \(hours) ore", value: $hours, in: 1...24)
+            } else {
+                TextField("Cartella dello spazio di lavoro (vuoto = qualsiasi)", text: $folder).textFieldStyle(.roundedBorder)
+                Text("Il Core controlla lo spazio di lavoro ogni pochi secondi; un file nuovo o modificato in quella cartella avvia l'obiettivo, al massimo una volta al minuto.")
+                    .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+            }
             Text("Valida 90 giorni. Mai più di una volta al minuto; il Core rispetta budget e interruttore.").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
             HStack {
                 Spacer()
@@ -325,7 +335,9 @@ private struct ScheduleSheet: View {
                 Button("Programma") {
                     let c = Calendar.current.dateComponents([.hour, .minute], from: time)
                     Task {
-                        await model.addTrigger(goal: goal, kind: daily ? "daily" : "every", everySeconds: hours * 3600, minuteOfDay: (c.hour ?? 9) * 60 + (c.minute ?? 0))
+                        await model.addTrigger(
+                            goal: goal, kind: mode == 0 ? "daily" : mode == 1 ? "every" : "event", everySeconds: hours * 3600, minuteOfDay: (c.hour ?? 9) * 60 + (c.minute ?? 0),
+                            eventDir: folder.trimmingCharacters(in: .whitespaces))
                         dismiss()
                     }
                 }.buttonStyle(.borderedProminent).tint(DS.Palette.cyan)
