@@ -12,6 +12,10 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## Windows client library (after 0.5.3, no release)
+- Added: `Jarvis.Transport.MemoryReader` and `jarvis-device memories` (compiled; end-to-end NOT_RUN, no TLS 1.3 in .NET on macOS). The macOS app is unchanged, so no new release.
+- Not done, needs an owner decision: deleting conversations (the ledger is append-only by design, `jarvis_core_writer` has no DELETE on `core.turn`) and exposing connectors/tools/settings/security to paired devices.
+
 ## 0.5.3 — 2026-12-16 — memories on the other device (read-only, never sensitive)
 - Added: paired devices can search and list public/internal memories (`ReadOnlyMemory`); sensitive memories never leave the Core host; remember/correct/forget/export stay on the host (ADR-029, slice 49). Real-PostgreSQL test over the TLS listener. No .NET wrapper yet.
 - Not done: connectors, tools, settings and security views for remote devices.

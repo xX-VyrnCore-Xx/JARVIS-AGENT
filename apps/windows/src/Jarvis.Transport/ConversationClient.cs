@@ -53,3 +53,18 @@ public sealed class GoalsReader(GrpcChannel channel, string principalId)
         return [.. r.Goals.Select(g => new GoalSummary(g.GoalId, g.Description, g.State, g.RunsStarted, g.BudgetRuns, g.CriteriaMet, g.CriteriaTotal))];
     }
 }
+
+/// <summary>One non-sensitive memory as the Core reports it.</summary>
+public sealed record MemorySummary(string Id, string Type, string Scope, string Classification, string Content);
+
+/// <summary>Memories, read-only. Sensitive memories never reach a paired device and nothing can be written from here (ADR-029).</summary>
+public sealed class MemoryReader(GrpcChannel channel, string principalId)
+{
+    private readonly MemoryService.MemoryServiceClient _c = new(channel);
+
+    public async Task<IReadOnlyList<MemorySummary>> ListAsync(uint limit = 50, CancellationToken ct = default)
+    {
+        var r = await _c.ListAsync(new MemoryListRequest { PrincipalId = principalId, Limit = limit }, deadline: DateTime.UtcNow.AddSeconds(10), cancellationToken: ct).ConfigureAwait(false);
+        return [.. r.Records.Select(m => new MemorySummary(m.MemoryId, m.MemoryType, m.Scope, m.Classification, m.Content))];
+    }
+}
