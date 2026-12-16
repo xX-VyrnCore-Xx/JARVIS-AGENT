@@ -419,6 +419,8 @@ async fn main() -> std::process::ExitCode {
                         "connector.auth",
                         "connector.read",
                         "connector.disconnect",
+                        "agent.read",
+                        "agent.decide",
                     ],
                     time::OffsetDateTime::now_utc(),
                 )

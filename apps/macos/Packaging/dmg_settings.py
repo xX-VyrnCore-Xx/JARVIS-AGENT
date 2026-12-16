@@ -7,10 +7,11 @@ files = [app]
 symlinks = {"Applications": "/Applications"}
 background = os.environ["JARVIS_DMG_BG"]
 icon = os.environ["JARVIS_ICNS"]
-icon_size = 128
+icon_size = 112
 text_size = 13
-window_rect = ((200, 160), (660, 400))
-icon_locations = {"JARVIS.app": (170, 190), "Applications": (490, 190)}
+# The title bar sits inside the window rect: 28 pt extra keep the whole 400 pt background visible.
+window_rect = ((200, 160), (660, 428))
+icon_locations = {"JARVIS.app": (165, 185), "Applications": (495, 185)}
 show_status_bar = False
 show_tab_view = False
 show_toolbar = False

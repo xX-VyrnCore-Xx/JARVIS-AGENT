@@ -602,3 +602,42 @@ message DisconnectRequest {
   string provider = 2;
   bool forget_client = 3;                 // also delete the imported client configuration
 }
+
+// ---- Agents (M08) ----
+// The owner reviews the sub-agents the Core proposed. An approval names the exact digest that was reviewed;
+// only an owner device may decide (policy actions `agent.read`, `agent.decide`).
+service AgentService {
+  rpc List(ListAgentsRequest) returns (ListAgentsResponse);
+  rpc Decide(DecideAgentRequest) returns (DecideAgentResponse);
+}
+
+message ListAgentsRequest { string principal_id = 1; }
+
+message AgentInfo {
+  string agent_id = 1;
+  uint32 version = 2;
+  string digest = 3;
+  string state = 4;              // PROPOSED | APPROVED | REJECTED | REVOKED
+  string purpose = 5;
+  repeated string tools = 6;
+  repeated string data_scopes = 7;
+  string model = 8;              // local | remote_ok | deterministic
+  string supervisor = 9;
+  uint64 max_tool_calls = 10;
+  uint64 max_seconds = 11;
+}
+
+message ListAgentsResponse { repeated AgentInfo agents = 1; }
+
+message DecideAgentRequest {
+  string principal_id = 1;
+  string agent_id = 2;
+  uint32 version = 3;
+  string reviewed_digest = 4;    // what the owner saw; the Core refuses anything else
+  string decision = 5;           // approve | reject | revoke
+}
+
+message DecideAgentResponse {
+  string state = 1;
+  uint64 cancelled_runs = 2;     // live runs stopped by a revoke
+}

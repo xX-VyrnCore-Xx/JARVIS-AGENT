@@ -270,6 +270,24 @@ async fn authorized_file_workflow_with_diff_approval_and_postcondition() {
         "the linked directory is not searched: {}",
         none.output
     );
+    // The workspace root itself is addressable by the read tools (as "."), never by a write.
+    let root_tree = read_tool("fs.tree", vec![("path", ".")]).await;
+    assert!(
+        root_tree.output.contains("notes/todo.txt") && !root_tree.output.contains("secret.txt"),
+        "{}",
+        root_tree.output
+    );
+    assert!(
+        tools
+            .propose(propose(
+                "owner",
+                "fs.write",
+                &[("path", "."), ("content", "x"), ("expected", "absent")]
+            ))
+            .await
+            .is_err(),
+        "a write to the root is refused"
+    );
     let esc = tools
         .propose(propose(
             "owner",

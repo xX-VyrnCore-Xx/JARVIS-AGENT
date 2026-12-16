@@ -178,7 +178,77 @@ async fn cancel_tree(
     Ok(n)
 }
 
+/// A manifest as the registry holds it, for the owner to review.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentRow {
+    /// Agent id.
+    pub agent_id: String,
+    /// Version.
+    pub version: i32,
+    /// Digest the owner approves.
+    pub digest: String,
+    /// PROPOSED, APPROVED, REJECTED or REVOKED.
+    pub state: String,
+    /// Purpose.
+    pub purpose: String,
+    /// Tools.
+    pub tools: Vec<String>,
+    /// Data scopes.
+    pub scopes: Vec<String>,
+    /// Model constraint.
+    pub model: String,
+    /// Supervisor.
+    pub supervisor: String,
+    /// Tool call limit.
+    pub tool_calls: u64,
+    /// Lifetime limit, seconds.
+    pub seconds: u64,
+}
+
+fn field<'a>(body: &'a str, key: &str) -> &'a str {
+    body.split(';')
+        .find_map(|kv| kv.strip_prefix(key).and_then(|r| r.strip_prefix('=')))
+        .unwrap_or("")
+}
+
+fn list_of(v: &str) -> Vec<String> {
+    v.split(',')
+        .filter(|x| !x.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 impl Store {
+    /// Every manifest on record, newest proposals last within an agent.
+    pub async fn list_agents(&self) -> Result<Vec<AgentRow>, StoreError> {
+        let c = self.pool().get().await?;
+        let rows = c
+            .query(
+                "select agent_id, version, digest, state, body from core.agent_manifest order by agent_id, version",
+                &[],
+            )
+            .await?;
+        Ok(rows
+            .iter()
+            .map(|r| {
+                let b: String = r.get(4);
+                AgentRow {
+                    agent_id: r.get(0),
+                    version: r.get(1),
+                    digest: r.get(2),
+                    state: r.get(3),
+                    purpose: field(&b, "purpose").to_owned(),
+                    tools: list_of(field(&b, "tools")),
+                    scopes: list_of(field(&b, "scopes")),
+                    model: field(&b, "model").to_owned(),
+                    supervisor: field(&b, "supervisor").to_owned(),
+                    tool_calls: field(&b, "tools_max").parse().unwrap_or(0),
+                    seconds: field(&b, "seconds").parse().unwrap_or(0),
+                }
+            })
+            .collect())
+    }
+
     /// Records a manifest proposal. Nothing runs until the owner approves this exact digest.
     pub async fn propose_agent(
         &self,

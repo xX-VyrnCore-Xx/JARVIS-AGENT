@@ -398,3 +398,6 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 
 ## 0.4.1 — Google connector readable from the app
 - `ConnectorService.Read` and the "Prova" section of Connettori; owner connector actions now seeded. Tested against a scripted loopback double only; no real Google account was used (BLOCKED on the owner's Google Cloud project and sign-in).
+
+## 0.4.2 — screens
+- Agenti, Strumenti and AI Analytics are available in the macOS client. Sub-agents can be approved by the owner but are still not driven by the chat path. Windows client: not started. Not visually verified.

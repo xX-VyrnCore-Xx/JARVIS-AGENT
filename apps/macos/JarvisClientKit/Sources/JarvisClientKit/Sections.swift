@@ -19,7 +19,7 @@ public enum Capabilities {
         case .overview, .conversations: return .available
         case .system: return .available
         case .tasks: return .unavailable(reason: "Task and run views arrive with the task protocol (M04).")
-        case .memory, .integrations: return .available
+        case .memory, .integrations, .agents, .tools, .intelligence: return .available
         case .knowledge: return .unavailable(reason: "Knowledge indexing is not implemented; no embedding model is configured.")
         default: return .unavailable(reason: "Not implemented in this release.")
         }

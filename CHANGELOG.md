@@ -12,6 +12,13 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.4.2 — 2026-12-16 — Agents, Tools and Analytics screens; clearer installer
+- Added: Agenti screen over a new `AgentService` (policy `agent.read`, `agent.decide`): review each proposed sub-agent (purpose, tools, data, limits, digest), approve, reject or revoke. The approval names the digest shown; a stale or different digest is refused by the Core.
+- Added: Strumenti screen: run `fs.list|tree|stat|read|search` at once, prepare an `fs.write` with its diff and approve it, see recent runs and output. Read tools may now name the workspace root as `.`; a write to the root is still refused.
+- Added: AI Analytics screen with what the Core really counts (model requests, in flight, pending approvals, database size, every counter). Costs and tokens are stated as not recorded, not estimated.
+- Changed: the installer window shows the whole background (the title bar had cut off the first-open hint), readable labels, dashed drop target around Applications and a clearer arrow.
+- Verification: `agents.rs` integration test (real Core, gRPC, PostgreSQL), root-tree assertions in `tools.rs`. NOT verified: how the three screens and the installer look on screen (no screen capture was taken).
+
 ## 0.4.1 — 2026-12-16 — Try Gmail and Calendar from the Connectors screen
 - Fixed: the owner principal was never allowed `connector.import|auth|read|disconnect` in a real install (default-deny), so the Connectors screen could not work outside tests. `ensure_owner` now seeds them, also on existing installs.
 - Added: `ConnectorService.Read` (policy `connector.read`): recent Gmail headers (subject, sender, date, 240-character snippet) and upcoming Calendar events (title, place, start). Only operations the granted scopes allow; the Core refreshes and attaches the token itself and never returns it; a 401 from Google moves the connector to a re-sign-in state. Writes are not reachable through it.

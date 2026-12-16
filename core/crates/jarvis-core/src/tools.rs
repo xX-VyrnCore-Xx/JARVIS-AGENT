@@ -68,6 +68,15 @@ fn resolve(root: &Path, rel: &str) -> Result<PathBuf, Status> {
     Ok(real)
 }
 
+/// Like `resolve`, but a read-only tool may name the workspace root itself as `.`: listing, measuring or searching the
+/// whole workspace is not an escape. Anything that changes something still needs a path below the root.
+fn resolve_for(root: &Path, rel: &str, m: &ToolManifest) -> Result<PathBuf, Status> {
+    if m.side_effect == SideEffect::None && matches!(rel, "." | "./") {
+        return Ok(root.to_path_buf());
+    }
+    resolve(root, rel)
+}
+
 /// Largest file a tool will load into memory (REQ-TOOL-005): bigger files are refused for writes and
 /// read only up to the output cap.
 const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
@@ -395,7 +404,7 @@ impl Daemon {
             .ok_or_else(|| Status::failed_precondition("no workspace is configured"))?;
         let rel = arg(&args, "path").to_owned();
         let rel = rel.as_str();
-        let target = resolve(root, rel)?;
+        let target = resolve_for(root, rel, m)?;
 
         let (mut diff, mut expect) = (String::new(), None);
         if m.side_effect == SideEffect::WorkspaceWrite {
@@ -766,7 +775,7 @@ fn perform(
     args: &[(String, String)],
     run: Uuid,
 ) -> Result<Done, Failure> {
-    let target = resolve(root, arg(args, "path"))
+    let target = resolve_for(root, arg(args, "path"), m)
         .map_err(|_| Failure::Failed("path no longer resolves inside the workspace"))?;
     match m.name {
         "fs.list" => {

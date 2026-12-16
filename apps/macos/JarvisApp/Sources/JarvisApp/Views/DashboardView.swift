@@ -95,6 +95,12 @@ struct DashboardView: View {
             sectionFrame { MemoryView(model: model) }
         case .connectors:
             sectionFrame { ConnectorsView(model: model) }
+        case .agents:
+            sectionFrame { AgentsView(model: model) }
+        case .tools:
+            sectionFrame { ToolsView(model: model) }
+        case .analytics:
+            sectionFrame { AnalyticsView(model: model) }
         default:
             sectionFrame { SectionDetailView(model: model, item: model.selected) }
         }

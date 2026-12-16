@@ -3,8 +3,8 @@ use std::path::Path;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use jarvis_contracts::v1::{
-    Connectivity, RuntimePhase, connector_service_server::ConnectorServiceServer,
-    control_service_server::ControlServiceServer,
+    Connectivity, RuntimePhase, agent_service_server::AgentServiceServer,
+    connector_service_server::ConnectorServiceServer, control_service_server::ControlServiceServer,
     conversation_service_server::ConversationServiceServer, core_service_server::CoreServiceServer,
     event_service_server::EventServiceServer, health_service_server::HealthServiceServer,
     memory_service_server::MemoryServiceServer, pairing_service_server::PairingServiceServer,
@@ -630,6 +630,7 @@ impl Daemon {
             .add_service(ToolServiceServer::new(svc.clone()))
             .add_service(MemoryServiceServer::new(svc.clone()))
             .add_service(ConnectorServiceServer::new(svc.clone()))
+            .add_service(AgentServiceServer::new(svc.clone()))
             .add_service(HealthServiceServer::new(svc))
             .serve_with_incoming_shutdown(UnixListenerStream::new(listener), async move {
                 tokio::select! {

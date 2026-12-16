@@ -4,6 +4,7 @@
 //! authentication of the local owner, health, and a default-deny `Execute`. Device pairing, tokens,
 //! audit chain, event streams and recovery are NOT implemented yet.
 
+mod agent_svc;
 pub mod backup;
 pub mod cognition;
 mod connector_svc;

@@ -16,14 +16,31 @@ func render(scale: CGFloat, to path: String) {
     for i in stride(from: 0, through: 660, by: 30) { ctx.move(to: CGPoint(x: i, y: 0)); ctx.addLine(to: CGPoint(x: i, y: 400)) }
     for i in stride(from: 0, through: 400, by: 30) { ctx.move(to: CGPoint(x: 0, y: i)); ctx.addLine(to: CGPoint(x: 660, y: i)) }
     ctx.strokePath()
-    // Arrow between the two icon slots (icons sit at y=190 from the top => y=210 in CG coordinates).
+    // Finder draws icon labels in black and offers no way to change that: a light plate under each label keeps them readable.
+    // Icons sit at y=185 from the top (y=215 in CG coordinates); the label centre is about 75 pt below the icon centre.
+    for x in [165.0, 495.0] {
+        let plate = CGRect(x: x - 62, y: 215 - 75 - 13, width: 124, height: 26)
+        ctx.setFillColor(rgb(0xE8F3FB, 0.94))
+        ctx.addPath(CGPath(roundedRect: plate, cornerWidth: 13, cornerHeight: 13, transform: nil)); ctx.fillPath()
+    }
+    // Drop target: a dashed frame around Applications, a solid one around the app, so the gesture is obvious.
+    ctx.saveGState()
+    ctx.setShadow(offset: .zero, blur: 10, color: rgb(0x00C8FF, 0.7))
+    ctx.setStrokeColor(rgb(0x00C8FF, 0.9)); ctx.setLineWidth(2)
+    ctx.setLineDash(phase: 0, lengths: [7, 6])
+    ctx.addPath(CGPath(roundedRect: CGRect(x: 495 - 60, y: 215 - 60, width: 120, height: 120), cornerWidth: 22, cornerHeight: 22, transform: nil)); ctx.strokePath()
+    ctx.setLineDash(phase: 0, lengths: [])
+    ctx.setStrokeColor(rgb(0x00C8FF, 0.35))
+    ctx.addPath(CGPath(roundedRect: CGRect(x: 165 - 60, y: 215 - 60, width: 120, height: 120), cornerWidth: 22, cornerHeight: 22, transform: nil)); ctx.strokePath()
+    ctx.restoreGState()
+    // Arrow between the two icon slots (icons sit at y=185 from the top => y=215 in CG coordinates).
     ctx.saveGState()
     ctx.setShadow(offset: .zero, blur: 14, color: rgb(0x00C8FF, 0.9))
     ctx.setStrokeColor(rgb(0x00C8FF)); ctx.setLineWidth(5); ctx.setLineCap(.round); ctx.setLineJoin(.round)
     ctx.setLineDash(phase: 0, lengths: [2, 14])
-    ctx.move(to: CGPoint(x: 255, y: 210)); ctx.addLine(to: CGPoint(x: 395, y: 210)); ctx.strokePath()
+    ctx.move(to: CGPoint(x: 262, y: 215)); ctx.addLine(to: CGPoint(x: 392, y: 215)); ctx.strokePath()
     ctx.setLineDash(phase: 0, lengths: [])
-    ctx.move(to: CGPoint(x: 380, y: 232)); ctx.addLine(to: CGPoint(x: 412, y: 210)); ctx.addLine(to: CGPoint(x: 380, y: 188)); ctx.strokePath()
+    ctx.move(to: CGPoint(x: 377, y: 237)); ctx.addLine(to: CGPoint(x: 409, y: 215)); ctx.addLine(to: CGPoint(x: 377, y: 193)); ctx.strokePath()
     ctx.restoreGState()
     func text(_ s: String, size: CGFloat, weight: NSFont.Weight, color: NSColor, y: CGFloat) {
         let a = NSAttributedString(string: s, attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color])
@@ -32,9 +49,9 @@ func render(scale: CGFloat, to path: String) {
         ctx.textPosition = CGPoint(x: 330 - b.width / 2, y: y)
         CTLineDraw(line, ctx)
     }
-    text("Trascina JARVIS in Applicazioni", size: 22, weight: .light, color: NSColor(red: 0.93, green: 0.96, blue: 1, alpha: 1), y: 330)
-    text("Poi aprilo dalla cartella Applicazioni: la configurazione guidata parte da sola.", size: 12, weight: .regular, color: NSColor(red: 0.57, green: 0.66, blue: 0.75, alpha: 1), y: 300)
-    text("Prima apertura: tasto destro su JARVIS → Apri (l'app non è notarizzata da Apple).", size: 11, weight: .regular, color: NSColor(red: 1, green: 0.69, blue: 0.13, alpha: 1), y: 34)
+    text("Trascina JARVIS nella cartella Applicazioni", size: 22, weight: .light, color: NSColor(red: 0.93, green: 0.96, blue: 1, alpha: 1), y: 335)
+    text("Poi aprilo dalla cartella Applicazioni: la configurazione guidata parte da sola.", size: 12, weight: .regular, color: NSColor(red: 0.57, green: 0.66, blue: 0.75, alpha: 1), y: 305)
+    text("Prima apertura: tasto destro su JARVIS → Apri (l'app non è notarizzata da Apple).", size: 11, weight: .regular, color: NSColor(red: 1, green: 0.69, blue: 0.13, alpha: 1), y: 24)
     let rep = NSBitmapImageRep(cgImage: ctx.makeImage()!)
     rep.size = NSSize(width: 660, height: 400)
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))

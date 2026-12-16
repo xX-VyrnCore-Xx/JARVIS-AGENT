@@ -261,6 +261,54 @@ final class DashboardViewModel {
         do { try await connection.forget(memory: id); await loadMemories(query: query) } catch { memoryError = "Cancellazione non riuscita: \(error)" }
     }
 
+    // MARK: Agents and tools screens
+
+    private(set) var agentRows: [AgentRow] = []
+    private(set) var agentNote: String?
+    private(set) var toolRuns: [RunRow] = []
+    private(set) var proposal: ProposalInfo?
+    private(set) var toolOutcome: RunOutcome?
+    private(set) var toolNote: String?
+    private(set) var toolBusy = false
+
+    func loadAgents() async {
+        guard let connection else { agentNote = "Il Core non è raggiungibile."; return }
+        do { agentRows = try await connection.agents(); agentNote = nil } catch { agentNote = "Elenco non disponibile: \(error)" }
+    }
+
+    func decide(agent: AgentRow, decision: String) async {
+        guard let connection else { return }
+        do { try await connection.decide(agent: agent, decision: decision); agentNote = nil } catch { agentNote = "Il Core ha rifiutato: \(error)" }
+        await loadAgents()
+    }
+
+    func loadToolRuns() async {
+        guard let connection else { return }
+        if let r = try? await connection.runs() { toolRuns = r }
+    }
+
+    func proposeTool(_ tool: String, args: [(String, String)]) async {
+        guard let connection, !toolBusy else { return }
+        toolBusy = true; toolOutcome = nil; toolNote = nil; proposal = nil
+        defer { toolBusy = false }
+        do { proposal = try await connection.propose(tool: tool, args: args) } catch { toolNote = "Il Core ha rifiutato: \(error)" }
+        await loadToolRuns()
+    }
+
+    func runProposal() async {
+        guard let connection, let p = proposal, !toolBusy else { return }
+        toolBusy = true; defer { toolBusy = false }
+        do { toolOutcome = try await connection.run(p); proposal = nil; toolNote = nil } catch { toolNote = "Esecuzione non riuscita: \(error)" }
+        await loadToolRuns()
+    }
+
+    func discardProposal() async {
+        guard let connection, let p = proposal else { return }
+        try? await connection.cancel(run: p.runID)
+        proposal = nil; toolNote = "Operazione annullata."
+        await loadToolRuns()
+    }
+
     func importGoogleClient(json: String) async {
         await runConnector { try await $0.importGoogleClient(json: json) }
     }

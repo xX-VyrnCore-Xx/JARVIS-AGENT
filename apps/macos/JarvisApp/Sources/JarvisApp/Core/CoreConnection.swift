@@ -32,6 +32,14 @@ struct OverviewSample: Sendable, Equatable {
     var databaseBytes: UInt64?
 }
 
+struct RunRow: Sendable, Equatable, Identifiable { var id: String, tool: String, target: String, state: String, detail: String }
+struct ProposalInfo: Sendable, Equatable { var runID: String, tool: String, target: String, risk: String, requiresApproval: Bool, diff: String }
+struct RunOutcome: Sendable, Equatable { var state: String, output: String, truncated: Bool, detail: String }
+struct AgentRow: Sendable, Equatable, Identifiable {
+    var id: String, agent: String, version: UInt32, digest: String, state: String, purpose: String
+    var tools: [String], scopes: [String], model: String, supervisor: String, maxToolCalls: UInt64, maxSeconds: UInt64
+}
+
 struct GoogleItem: Sendable, Equatable, Identifiable {
     var title: String, subtitle: String, when: String, detail: String
     var id: String { title + subtitle + when }
@@ -300,6 +308,61 @@ actor CoreConnection {
         var options = CallOptions.defaults; options.timeout = .seconds(3)
         let r = try await Jarvis_V1_ToolService.Client(wrapping: client).listRuns(req, options: options)
         return Dictionary(r.runs.map { ($0.runID, $0.state) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    func runs() async throws -> [RunRow] {
+        var req = Jarvis_V1_ListRunsRequest(); req.principalID = ownerPrincipal; req.limit = 50
+        var options = CallOptions.defaults; options.timeout = .seconds(5)
+        let r = try await Jarvis_V1_ToolService.Client(wrapping: client).listRuns(req, options: options)
+        return r.runs.map { RunRow(id: $0.runID, tool: $0.tool, target: $0.target, state: $0.state, detail: $0.detail) }
+    }
+
+    func propose(tool: String, args: [(String, String)]) async throws -> ProposalInfo {
+        var req = Jarvis_V1_ProposeRequest(); req.principalID = ownerPrincipal; req.tool = tool
+        req.args = args.map {
+            var a = Jarvis_V1_ToolArg(); a.name = $0.0; a.value = $0.1; return a
+        }
+        var options = CallOptions.defaults; options.timeout = .seconds(10)
+        let r = try await Jarvis_V1_ToolService.Client(wrapping: client).propose(req, options: options)
+        return ProposalInfo(runID: r.runID, tool: r.tool, target: r.target, risk: r.risk, requiresApproval: r.requiresApproval, diff: r.diff)
+    }
+
+    /// Runs a proposal. A write is approved first (the Core binds the approval to the exact arguments).
+    func run(_ p: ProposalInfo) async throws -> RunOutcome {
+        let tools = Jarvis_V1_ToolService.Client(wrapping: client)
+        var options = CallOptions.defaults; options.timeout = .seconds(30)
+        var e = Jarvis_V1_ExecuteRequest(); e.principalID = ownerPrincipal; e.runID = p.runID
+        if p.requiresApproval {
+            var a = Jarvis_V1_ApproveRequest(); a.principalID = ownerPrincipal; a.runID = p.runID
+            let granted = try await tools.approve(a, options: options)
+            e.approvalID = granted.approvalID; e.nonce = granted.nonce
+        }
+        let r = try await tools.execute(e, options: options)
+        return RunOutcome(state: r.state, output: r.output, truncated: r.outputTruncated, detail: r.detail)
+    }
+
+    func cancel(run: String) async throws {
+        var c = Jarvis_V1_CancelRunRequest(); c.principalID = ownerPrincipal; c.runID = run
+        var options = CallOptions.defaults; options.timeout = .seconds(10)
+        _ = try await Jarvis_V1_ToolService.Client(wrapping: client).cancel(c, options: options)
+    }
+
+    func agents() async throws -> [AgentRow] {
+        var req = Jarvis_V1_ListAgentsRequest(); req.principalID = ownerPrincipal
+        var options = CallOptions.defaults; options.timeout = .seconds(5)
+        let r = try await Jarvis_V1_AgentService.Client(wrapping: client).list(req, options: options)
+        return r.agents.map {
+            AgentRow(
+                id: "\($0.agentID)@\($0.version)", agent: $0.agentID, version: $0.version, digest: $0.digest, state: $0.state, purpose: $0.purpose,
+                tools: $0.tools, scopes: $0.dataScopes, model: $0.model, supervisor: $0.supervisor, maxToolCalls: $0.maxToolCalls, maxSeconds: $0.maxSeconds)
+        }
+    }
+
+    func decide(agent: AgentRow, decision: String) async throws {
+        var req = Jarvis_V1_DecideAgentRequest()
+        req.principalID = ownerPrincipal; req.agentID = agent.agent; req.version = agent.version; req.reviewedDigest = agent.digest; req.decision = decision
+        var options = CallOptions.defaults; options.timeout = .seconds(10)
+        _ = try await Jarvis_V1_AgentService.Client(wrapping: client).decide(req, options: options)
     }
 
     /// The owner's decision on a proposal: approve (the Core binds it to the exact arguments and
