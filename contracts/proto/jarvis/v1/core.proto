@@ -533,6 +533,26 @@ service ConnectorService {
   rpc Refresh(RefreshRequest) returns (ConnectorStatus);
   rpc CheckCall(CheckCallRequest) returns (CheckCallResponse);
   rpc Disconnect(DisconnectRequest) returns (ConnectorStatus);
+  // Owner-requested read-only call (policy action `connector.read`): recent mail headers or upcoming events.
+  // Only operations the granted scopes allow; the Core attaches the token itself and never returns it.
+  rpc Read(ReadRequest) returns (ReadResponse);
+}
+
+message ReadRequest {
+  string principal_id = 1;
+  string provider = 2;
+  string operation = 3;   // gmail.messages.list | calendar.events.list
+  uint32 limit = 4;       // 1..10, default 5
+}
+message ReadItem {
+  string title = 1;       // mail subject / event title
+  string subtitle = 2;    // sender / place
+  string when = 3;        // date as the provider states it
+  string detail = 4;      // mail snippet (short)
+}
+message ReadResponse {
+  repeated ReadItem items = 1;
+  string note = 2;        // e.g. "nessun messaggio" or what was cut
 }
 
 message ConnectorStatus {

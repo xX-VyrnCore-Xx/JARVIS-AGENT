@@ -76,6 +76,8 @@ pub struct Daemon {
     pub(crate) workspace: std::sync::OnceLock<std::path::PathBuf>,
     /// OAuth token endpoint; Google's unless a loopback test endpoint was configured at startup.
     pub(crate) oauth_token: std::sync::OnceLock<crate::http::Endpoint>,
+    /// Test seam: loopback port that replaces Google's API hosts for owner reads.
+    pub(crate) google_api_port: std::sync::OnceLock<u16>,
     pub(crate) oauth_pending: std::sync::Mutex<jarvis_domain::oauth::Pendings>,
     pub(crate) tool_caps: Arc<crate::tool_cap::ToolCaps>,
     pub(crate) proposals:
@@ -201,6 +203,7 @@ impl Daemon {
             inference_info: std::sync::OnceLock::new(),
             workspace: std::sync::OnceLock::new(),
             oauth_token: std::sync::OnceLock::new(),
+            google_api_port: std::sync::OnceLock::new(),
             oauth_pending: std::sync::Mutex::default(),
             tool_caps: Arc::default(),
             proposals: std::sync::Mutex::default(),

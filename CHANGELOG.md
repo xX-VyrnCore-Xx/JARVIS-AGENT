@@ -12,6 +12,12 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.4.1 — 2026-12-16 — Try Gmail and Calendar from the Connectors screen
+- Fixed: the owner principal was never allowed `connector.import|auth|read|disconnect` in a real install (default-deny), so the Connectors screen could not work outside tests. `ensure_owner` now seeds them, also on existing installs.
+- Added: `ConnectorService.Read` (policy `connector.read`): recent Gmail headers (subject, sender, date, 240-character snippet) and upcoming Calendar events (title, place, start). Only operations the granted scopes allow; the Core refreshes and attaches the token itself and never returns it; a 401 from Google moves the connector to a re-sign-in state. Writes are not reachable through it.
+- Added: "Prova" section in Connettori with one button per granted operation and the result list; clear Italian messages for a disabled API, a refused token or no connection.
+- Verification: `the_owner_reads_mail_and_events_only_for_granted_scopes` (real Core binary, gRPC, PostgreSQL) against a scripted loopback double of Google. NOT verified: a real Google account (needs the owner's Google Cloud project, Gmail and Calendar APIs enabled, and the owner as a test user on the consent screen).
+
 ## 0.4.0 — 2026-12-15 — Voice, tools, sub-agents, steadier Core
 - Added: local speech recognition. whisper.cpp v1.9.6 (MIT, pinned to a commit, built by `scripts/build_whisper.sh`) is bundled in the app; the microphone button listens, ends the sentence on silence (`Endpointer`), recognizes it with the Whisper model downloaded in Settings and sends it as a chat message. Nothing leaves the Mac. Without a model the button only meters the level and says why.
 - Added: English replies use a calm British male system voice (Daniel when installed). It is a generic style, not an imitation of any real person.

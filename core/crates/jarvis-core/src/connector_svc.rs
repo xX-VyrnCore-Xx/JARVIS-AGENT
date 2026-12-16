@@ -12,7 +12,8 @@ use std::time::Duration;
 use jarvis_contracts::v1::{
     BeginAuthRequest, BeginAuthResponse, CheckCallRequest, CheckCallResponse, ConnectorStatus,
     ConnectorStatusRequest, ConnectorStatusResponse, DisconnectRequest, ImportClientRequest,
-    RefreshRequest, connector_service_server::ConnectorService,
+    ReadItem, ReadRequest, ReadResponse, RefreshRequest,
+    connector_service_server::ConnectorService,
 };
 use jarvis_domain::oauth::{
     self, CallbackError, ConnState, Event, Failure, GOOGLE, Pending, TokenSet,
@@ -23,7 +24,7 @@ use tonic::{Request, Response, Status};
 use tracing::{error, warn};
 
 use crate::Daemon;
-use crate::http::{Endpoint, post_form};
+use crate::http::{Endpoint, get_text, post_form};
 use crate::service::Svc;
 
 const PROVIDER: &str = "google";
@@ -117,6 +118,11 @@ impl Daemon {
                 api_key: None,
             })
             .map_err(|_| "already set".to_owned())
+    }
+
+    /// Test seam: sends Google API reads to `127.0.0.1:port` over plain HTTP (loopback only).
+    pub fn set_google_api_test_port(&self, port: u16) {
+        let _ = self.google_api_port.set(port);
     }
 
     fn token_endpoint(&self, path: Option<&str>) -> Endpoint {
@@ -400,6 +406,230 @@ impl Daemon {
     }
 }
 
+/// Percent-encodes everything but unreserved characters (query values).
+fn enc(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+fn clip(s: &str, n: usize) -> String {
+    s.chars().take(n).collect()
+}
+
+impl Daemon {
+    /// A valid access token for the owner, refreshing it first when it is about to expire.
+    async fn access_token(&self, principal: &str) -> Result<String, Status> {
+        for attempt in 0..2 {
+            let tokens = self
+                .store
+                .connector_tokens(PROVIDER, principal)
+                .await
+                .map_err(|e| unavailable(&e))?
+                .ok_or_else(|| Status::failed_precondition("no tokens stored"))?;
+            let v: serde_json::Value = serde_json::from_str(&tokens)
+                .map_err(|_| Status::data_loss("stored tokens are unreadable"))?;
+            let fresh =
+                v["expires_at"].as_i64().unwrap_or(0) > self.clock.now().unix_timestamp() + 60;
+            match (fresh, v["access_token"].as_str()) {
+                (true, Some(t)) => return Ok(t.to_owned()),
+                _ if attempt == 0 => {
+                    self.refresh(principal).await?;
+                }
+                _ => {}
+            }
+        }
+        Err(Status::failed_precondition(
+            "the access token could not be renewed",
+        ))
+    }
+
+    fn api(&self, host: &str, path: String, token: &str) -> Endpoint {
+        match self.google_api_port.get() {
+            Some(port) => Endpoint {
+                host: "127.0.0.1".into(),
+                port: *port,
+                path,
+                tls: false,
+                api_key: Some(token.to_owned()),
+            },
+            None => Endpoint {
+                host: host.to_owned(),
+                port: 443,
+                path,
+                tls: true,
+                api_key: Some(token.to_owned()),
+            },
+        }
+    }
+
+    /// One GET against a declared operation; a 401 sends the connector to the state Google's answer implies.
+    async fn api_get(
+        &self,
+        principal: &str,
+        op: &str,
+        host: &str,
+        path: String,
+        token: &str,
+    ) -> Result<serde_json::Value, Status> {
+        let granted: Vec<String> = self
+            .store
+            .connector_account(PROVIDER, principal)
+            .await
+            .map_err(|e| unavailable(&e))?
+            .map(|a| {
+                a.granted_scopes
+                    .split_whitespace()
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default();
+        GOOGLE
+            .check_call(op, host, path.split('?').next().unwrap_or(&path), &granted)
+            .map_err(|b| Status::permission_denied(b.to_string()))?;
+        self.inc("connectors.reads");
+        let (status, body) = get_text(&self.api(host, path, token), 512 * 1024)
+            .await
+            .map_err(|_| Status::unavailable("Google non è raggiungibile"))?;
+        match status {
+            200 => serde_json::from_str(&body)
+                .map_err(|_| Status::unavailable("risposta di Google non valida")),
+            401 => {
+                let f = oauth::classify_failure(401, &body, None);
+                self.apply(principal, Event::Failed(f), describe(f)).await?;
+                Err(Status::failed_precondition(
+                    "Google ha rifiutato l'accesso: serve un nuovo accesso",
+                ))
+            }
+            403 => Err(Status::permission_denied(
+                "Google ha negato la richiesta (API non abilitata nel progetto o permesso mancante)",
+            )),
+            _ => Err(Status::unavailable(format!("Google ha risposto {status}"))),
+        }
+    }
+
+    async fn read_google(
+        &self,
+        principal: &str,
+        op: &str,
+        limit: usize,
+    ) -> Result<ReadResponse, Status> {
+        let acct = self
+            .store
+            .connector_account(PROVIDER, principal)
+            .await
+            .map_err(|e| unavailable(&e))?
+            .filter(|a| a.state.dispatchable())
+            .ok_or_else(|| Status::failed_precondition("il connettore non è collegato"))?;
+        let _ = acct;
+        let token = self.access_token(principal).await?;
+        let mut items = Vec::new();
+        match op {
+            "gmail.messages.list" => {
+                let list = self
+                    .api_get(
+                        principal,
+                        op,
+                        "gmail.googleapis.com",
+                        format!("/gmail/v1/users/me/messages?maxResults={limit}&labelIds=INBOX"),
+                        &token,
+                    )
+                    .await?;
+                for m in list["messages"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .take(limit)
+                {
+                    let Some(id) = m["id"]
+                        .as_str()
+                        .filter(|i| i.bytes().all(|b| b.is_ascii_alphanumeric()))
+                    else {
+                        continue;
+                    };
+                    let msg = self
+                        .api_get(
+                            principal,
+                            op,
+                            "gmail.googleapis.com",
+                            format!("/gmail/v1/users/me/messages/{id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date"),
+                            &token,
+                        )
+                        .await?;
+                    let header = |n: &str| {
+                        msg["payload"]["headers"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .find(|h| {
+                                h["name"]
+                                    .as_str()
+                                    .is_some_and(|x| x.eq_ignore_ascii_case(n))
+                            })
+                            .and_then(|h| h["value"].as_str())
+                            .unwrap_or("")
+                            .to_owned()
+                    };
+                    items.push(ReadItem {
+                        title: clip(&header("Subject"), 200),
+                        subtitle: clip(&header("From"), 200),
+                        when: clip(&header("Date"), 64),
+                        detail: clip(msg["snippet"].as_str().unwrap_or(""), 240),
+                    });
+                }
+            }
+            "calendar.events.list" => {
+                let t = self.clock.now().to_offset(time::UtcOffset::UTC);
+                let now = format!(
+                    "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+                    t.year(),
+                    u8::from(t.month()),
+                    t.day(),
+                    t.hour(),
+                    t.minute(),
+                    t.second()
+                );
+                let ev = self
+                    .api_get(
+                        principal,
+                        op,
+                        "www.googleapis.com",
+                        format!(
+                            "/calendar/v3/calendars/primary/events?maxResults={limit}&singleEvents=true&orderBy=startTime&timeMin={}",
+                            enc(&now)
+                        ),
+                        &token,
+                    )
+                    .await?;
+                for e in ev["items"].as_array().into_iter().flatten().take(limit) {
+                    let when = e["start"]["dateTime"]
+                        .as_str()
+                        .or_else(|| e["start"]["date"].as_str())
+                        .unwrap_or("");
+                    items.push(ReadItem {
+                        title: clip(e["summary"].as_str().unwrap_or("(senza titolo)"), 200),
+                        subtitle: clip(e["location"].as_str().unwrap_or(""), 200),
+                        when: clip(when, 64),
+                        detail: String::new(),
+                    });
+                }
+            }
+            _ => return Err(Status::invalid_argument("unknown operation")),
+        }
+        let note = if items.is_empty() {
+            "Nessun elemento.".to_owned()
+        } else {
+            String::new()
+        };
+        Ok(ReadResponse { items, note })
+    }
+}
+
 #[tonic::async_trait]
 impl ConnectorService for Svc {
     async fn import_client(
@@ -566,6 +796,22 @@ impl ConnectorService for Svc {
             })),
             Err(b) => deny(b.to_string()),
         }
+    }
+
+    async fn read(&self, req: Request<ReadRequest>) -> Result<Response<ReadResponse>, Status> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "connector.read")
+            .await?;
+        let r = req.into_inner();
+        provider(&r.provider)?;
+        let limit = if r.limit == 0 {
+            5
+        } else {
+            (r.limit as usize).min(10)
+        };
+        Ok(Response::new(
+            self.0.read_google(&principal, &r.operation, limit).await?,
+        ))
     }
 
     async fn disconnect(

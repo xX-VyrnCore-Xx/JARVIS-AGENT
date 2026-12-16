@@ -4103,6 +4103,19 @@ public enum Jarvis_V1_ConnectorService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "Read" metadata.
+        public enum Read: Sendable {
+            /// Request type for "Read".
+            public typealias Input = Jarvis_V1_ReadRequest
+            /// Response type for "Read".
+            public typealias Output = Jarvis_V1_ReadResponse
+            /// Descriptor for "Read".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.ConnectorService"),
+                method: "Read",
+                type: .unary
+            )
+        }
         /// Descriptors for all methods in the "jarvis.v1.ConnectorService" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             ImportClient.descriptor,
@@ -4110,7 +4123,8 @@ public enum Jarvis_V1_ConnectorService: Sendable {
             Status.descriptor,
             Refresh.descriptor,
             CheckCall.descriptor,
-            Disconnect.descriptor
+            Disconnect.descriptor,
+            Read.descriptor
         ]
     }
 }
@@ -4250,6 +4264,30 @@ extension Jarvis_V1_ConnectorService {
             deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ConnectorStatus>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ConnectorStatus>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "Read" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Owner-requested read-only call (policy action `connector.read`): recent mail headers or upcoming events.
+        /// > Only operations the granted scopes allow; the Core attaches the token itself and never returns it.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ReadRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ReadRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ReadResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func read<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ReadRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ReadRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ReadResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ReadResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -4456,6 +4494,41 @@ extension Jarvis_V1_ConnectorService {
                 onResponse: handleResponse
             )
         }
+
+        /// Call the "Read" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Owner-requested read-only call (policy action `connector.read`): recent mail headers or upcoming events.
+        /// > Only operations the granted scopes allow; the Core attaches the token itself and never returns it.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ReadRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ReadRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ReadResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func read<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ReadRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ReadRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ReadResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ReadResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_ConnectorService.Method.Read.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
     }
 }
 
@@ -4607,6 +4680,36 @@ extension Jarvis_V1_ConnectorService.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_DisconnectRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ConnectorStatus>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Read" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Owner-requested read-only call (policy action `connector.read`): recent mail headers or upcoming events.
+    /// > Only operations the granted scopes allow; the Core attaches the token itself and never returns it.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_ReadRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func read<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_ReadRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ReadResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.read(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_ReadRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ReadResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -4784,6 +4887,40 @@ extension Jarvis_V1_ConnectorService.ClientProtocol {
             metadata: metadata
         )
         return try await self.disconnect(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Read" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Owner-requested read-only call (policy action `connector.read`): recent mail headers or upcoming events.
+    /// > Only operations the granted scopes allow; the Core attaches the token itself and never returns it.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func read<Result>(
+        _ message: Jarvis_V1_ReadRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ReadResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_ReadRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.read(
             request: request,
             options: options,
             onResponse: handleResponse

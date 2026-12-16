@@ -25,6 +25,7 @@ struct Args {
     owner_principal: Option<String>,
     workspace: Option<PathBuf>,
     oauth_token_endpoint: Option<String>,
+    google_api_port: Option<u16>,
     nim: Option<Nim>,
     remote: Option<(std::net::SocketAddr, PathBuf)>,
     worker_socket: Option<PathBuf>,
@@ -49,6 +50,7 @@ fn parse() -> Result<Args, String> {
     let (mut remote_addr, mut identity_dir) = (None, None);
     let mut workspace = None;
     let mut oauth_token_endpoint = None;
+    let mut google_api_port = None;
     let (mut owner_principal, mut nim_key, mut nim_model, mut nim_accept) =
         (None, None, None, false);
     let mut it = std::env::args().skip(1);
@@ -71,6 +73,9 @@ fn parse() -> Result<Args, String> {
             "--workspace-root" => workspace = Some(PathBuf::from(val()?)),
             // Test seam: a loopback http endpoint standing in for Google's token endpoint.
             "--oauth-token-endpoint" => oauth_token_endpoint = Some(val()?),
+            "--google-api-test-port" => {
+                google_api_port = Some(val()?.parse().map_err(|_| "bad port")?)
+            }
             "--owner-principal" => owner_principal = Some(val()?),
             "--nim-key-file" => nim_key = Some(PathBuf::from(val()?)),
             "--nim-model" => nim_model = Some(val()?),
@@ -103,6 +108,7 @@ fn parse() -> Result<Args, String> {
         owner_principal,
         workspace,
         oauth_token_endpoint,
+        google_api_port,
         nim: match (nim_key, nim_model) {
             (Some(key_file), Some(model)) => Some(Nim {
                 key_file,
@@ -409,6 +415,10 @@ async fn main() -> std::process::ExitCode {
                         "tool.approve",
                         "tool.cancel",
                         "tool.runs.read",
+                        "connector.import",
+                        "connector.auth",
+                        "connector.read",
+                        "connector.disconnect",
                     ],
                     time::OffsetDateTime::now_utc(),
                 )
@@ -419,6 +429,10 @@ async fn main() -> std::process::ExitCode {
                 proposed,
                 "built-in sub-agents on record (awaiting the owner's approval)"
             );
+        }
+        if let Some(port) = args.google_api_port {
+            daemon.set_google_api_test_port(port);
+            tracing::warn!(port, "Google API calls redirected to a loopback test port");
         }
         if let Some(url) = &args.oauth_token_endpoint {
             daemon.set_oauth_test_endpoint(url)?;

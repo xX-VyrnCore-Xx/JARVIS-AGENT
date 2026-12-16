@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use hyper_util::rt::TokioIo;
 use jarvis_contracts::v1::{
     BeginAuthRequest, CheckCallRequest, ConnectorStatus, ConnectorStatusRequest, DisconnectRequest,
-    ImportClientRequest, ReadyRequest, RefreshRequest,
+    ImportClientRequest, ReadRequest, ReadyRequest, RefreshRequest,
     connector_service_client::ConnectorServiceClient, health_service_client::HealthServiceClient,
 };
 use jarvis_domain::Effect;
@@ -47,6 +47,8 @@ fn client_json() -> String {
 struct Fake {
     script: Arc<Mutex<VecDeque<(u16, String)>>>,
     seen: Arc<Mutex<Vec<(String, String)>>>,
+    /// `Authorization` header of every request that carried one.
+    auth: Arc<Mutex<Vec<String>>>,
 }
 
 impl Fake {
@@ -97,6 +99,12 @@ impl Fake {
                         .nth(1)
                         .unwrap_or("")
                         .to_owned();
+                    if let Some(a) = text
+                        .lines()
+                        .find(|l| l.to_lowercase().starts_with("authorization:"))
+                    {
+                        me.auth.lock().unwrap().push(a.to_owned());
+                    }
                     me.seen
                         .lock()
                         .unwrap()
@@ -146,6 +154,18 @@ fn spawn_core(
     token_port: u16,
     log: &Path,
 ) -> Child {
+    spawn_core_with(cl, sock, keys, ws, token_port, log, &[])
+}
+
+fn spawn_core_with(
+    cl: &Cluster,
+    sock: &Path,
+    keys: &Path,
+    ws: &Path,
+    token_port: u16,
+    log: &Path,
+    extra: &[&str],
+) -> Child {
     Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
         .arg("--socket")
         .arg(sock)
@@ -158,6 +178,7 @@ fn spawn_core(
         .arg(ws)
         .arg("--oauth-token-endpoint")
         .arg(format!("http://127.0.0.1:{token_port}/token"))
+        .args(extra)
         .stdout(Stdio::from(std::fs::File::create(log).unwrap()))
         .stderr(Stdio::null())
         .spawn()
@@ -740,4 +761,223 @@ async fn a_duplicate_external_event_is_ingested_once_and_the_cursor_survives() {
         .unwrap()
         .get(0);
     assert_eq!(n, 3);
+}
+
+/// The owner's own read of Gmail and Calendar, against the same scripted loopback double (it plays Google's token endpoint
+/// and its two APIs). This proves routing, scopes, the bearer header and what is returned; it does not prove Google's real
+/// answers, which needs the owner's Google Cloud project.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_owner_reads_mail_and_events_only_for_granted_scopes() {
+    let cl = Cluster::start();
+    let sock = cl.dir().join("core.sock");
+    let keys = cl.dir().join("keys");
+    let ws = cl.dir().join("ws");
+    let log = cl.dir().join("core.log");
+    std::fs::create_dir_all(&ws).unwrap();
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+            .arg("init-keys")
+            .arg(&keys)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    store.migrate().await.unwrap();
+    let t = OffsetDateTime::now_utc();
+    store
+        .register_principal("owner", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    for a in [
+        "connector.import",
+        "connector.auth",
+        "connector.read",
+        "connector.disconnect",
+    ] {
+        store.add_rule("owner", a, Effect::Allow, t).await.unwrap();
+    }
+    let fake = Fake::default();
+    let port = fake.start().await;
+    let mut core = spawn_core_with(
+        &cl,
+        &sock,
+        &keys,
+        &ws,
+        port,
+        &log,
+        &["--google-api-test-port", &port.to_string()],
+    );
+    let mut c = ConnectorServiceClient::new(connect(&sock).await);
+    let read = |op: &str| ReadRequest {
+        principal_id: "owner".into(),
+        provider: "google".into(),
+        operation: op.into(),
+        limit: 3,
+    };
+
+    // Not connected: refused, nothing sent anywhere.
+    assert_eq!(
+        c.read(read("gmail.messages.list"))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::FailedPrecondition
+    );
+    c.import_client(ImportClientRequest {
+        principal_id: "owner".into(),
+        provider: "google".into(),
+        client_json: client_json(),
+    })
+    .await
+    .unwrap();
+    let a = c
+        .begin_auth(BeginAuthRequest {
+            principal_id: "owner".into(),
+            provider: "google".into(),
+            operations: vec!["gmail.messages.list".into()],
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    fake.token(true, &format!("openid {GMAIL}"));
+    redirect(
+        &a.authorization_url,
+        &format!("code=C&state={}", param(&a.authorization_url, "state")),
+    )
+    .await
+    .unwrap();
+    wait_state(&mut c, "CONNECTED").await;
+
+    // Gmail: one list call, then one metadata call per message; only headers and a short snippet come back.
+    fake.queue(200, r#"{"messages":[{"id":"m1"},{"id":"m2"}]}"#);
+    fake.queue(200, r#"{"snippet":"Ciao, ecco il file","payload":{"headers":[{"name":"Subject","value":"Contratto"},{"name":"From","value":"Anna <anna@example.test>"},{"name":"Date","value":"Tue, 15 Dec 2026 10:00:00 +0100"}]}}"#);
+    fake.queue(
+        200,
+        r#"{"snippet":"","payload":{"headers":[{"name":"subject","value":"Fattura"}]}}"#,
+    );
+    let r = c
+        .read(read("gmail.messages.list"))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(r.items.len(), 2);
+    assert_eq!(
+        (
+            r.items[0].title.as_str(),
+            r.items[0].subtitle.as_str(),
+            r.items[0].detail.as_str()
+        ),
+        (
+            "Contratto",
+            "Anna <anna@example.test>",
+            "Ciao, ecco il file"
+        )
+    );
+    assert_eq!(r.items[1].title, "Fattura");
+    {
+        let seen = fake.seen.lock().unwrap();
+        assert!(
+            seen[1]
+                .0
+                .starts_with("/gmail/v1/users/me/messages?maxResults=3"),
+            "{:?}",
+            seen[1]
+        );
+        assert!(
+            seen[2]
+                .0
+                .starts_with("/gmail/v1/users/me/messages/m1?format=metadata"),
+            "{:?}",
+            seen[2]
+        );
+    }
+    assert!(
+        fake.auth
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|h| h.contains("Bearer TEST-ACCESS-TOKEN-55")),
+        "the Core attaches the token itself"
+    );
+
+    // Calendar was never granted: refused before any request leaves the Core.
+    let before = fake.seen.lock().unwrap().len();
+    assert_eq!(
+        c.read(read("calendar.events.list"))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied
+    );
+    assert_eq!(
+        c.read(read("calendar.events.insert"))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::InvalidArgument
+    );
+    // (a write operation is not even a read: it is refused as unknown)
+    assert_eq!(fake.seen.lock().unwrap().len(), before);
+
+    // Granting Calendar later (a new sign-in) makes events readable: start time, title and place only.
+    let a = c
+        .begin_auth(BeginAuthRequest {
+            principal_id: "owner".into(),
+            provider: "google".into(),
+            operations: vec!["gmail.messages.list".into(), "calendar.events.list".into()],
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    fake.token(true, &format!("openid {GMAIL} {CAL_READ}"));
+    redirect(
+        &a.authorization_url,
+        &format!("code=C2&state={}", param(&a.authorization_url, "state")),
+    )
+    .await
+    .unwrap();
+    let s = wait_state(&mut c, "CONNECTED").await;
+    assert!(
+        s.available_operations
+            .contains(&"calendar.events.list".to_owned()),
+        "{s:?}"
+    );
+    fake.queue(200, r#"{"items":[{"summary":"Riunione","location":"Sala 2","start":{"dateTime":"2026-12-17T09:30:00+01:00"}},{"start":{"date":"2026-12-18"}}]}"#);
+    let r = c
+        .read(read("calendar.events.list"))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(r.items.len(), 2);
+    assert_eq!(
+        (
+            r.items[0].title.as_str(),
+            r.items[0].subtitle.as_str(),
+            r.items[0].when.as_str()
+        ),
+        ("Riunione", "Sala 2", "2026-12-17T09:30:00+01:00")
+    );
+    assert_eq!(
+        (r.items[1].title.as_str(), r.items[1].when.as_str()),
+        ("(senza titolo)", "2026-12-18")
+    );
+    {
+        let seen = fake.seen.lock().unwrap();
+        let last = &seen[seen.len() - 1].0;
+        assert!(last.starts_with("/calendar/v3/calendars/primary/events?maxResults=3&singleEvents=true&orderBy=startTime&timeMin=20"), "{last}");
+    }
+
+    // Google refusing the token moves the connector to a state that asks for a new sign-in.
+    fake.queue(401, r#"{"error":{"status":"UNAUTHENTICATED"}}"#);
+    assert_eq!(
+        c.read(read("gmail.messages.list"))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::FailedPrecondition
+    );
+    assert_ne!(state(&mut c, "owner").await.state, "CONNECTED");
+    let _ = core.kill();
+    let _ = core.wait();
 }

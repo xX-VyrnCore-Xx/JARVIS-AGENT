@@ -24,6 +24,7 @@ struct ConnectorsView: View {
                             KeyValueRow(key: "Permessi non concessi", value: g.missing.map { $0.split(separator: "/").last.map(String.init) ?? $0 }.joined(separator: ", "), tone: .warning)
                         }
                         actions(g)
+                        if g.state == "CONNECTED" { tryItOut(g) }
                     } else {
                         Text("Il Core non è raggiungibile.").font(DS.Typeface.body).foregroundStyle(DS.Palette.textSecondary)
                     }
@@ -61,6 +62,45 @@ struct ConnectorsView: View {
             if g.state == "CONNECTED" || g.state == "DEGRADED" {
                 Button("Verifica token") { Task { await model.refreshGoogle() } }
                 Button("Scollega…") { confirmDisconnect = true }
+            }
+        }
+    }
+
+    /// Lets the owner see, right here, that mail and calendar really arrive. Nothing is stored by the app.
+    @ViewBuilder private func tryItOut(_ g: ConnectorInfo) -> some View {
+        Divider().overlay(DS.Palette.textSecondary.opacity(0.3))
+        Text("Prova").font(DS.Typeface.title)
+        Text("Legge solo l'intestazione delle ultime email e i prossimi eventi; il Core usa il token, l'app non lo vede.")
+            .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+        probe(g, op: "gmail.messages.list", title: "Ultime email", symbol: "envelope", empty: "Nessuna email nella posta in arrivo.")
+        probe(g, op: "calendar.events.list", title: "Prossimi eventi", symbol: "calendar", empty: "Nessun evento in programma.")
+    }
+
+    @ViewBuilder private func probe(_ g: ConnectorInfo, op: String, title: String, symbol: String, empty: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if g.operations.contains(op) {
+                HStack {
+                    Button {
+                        Task { await model.readGoogle(op) }
+                    } label: {
+                        Label(title, systemImage: symbol)
+                    }
+                    .disabled(model.googleReading != nil)
+                    if model.googleReading == op { ProgressView().controlSize(.small) }
+                }
+                if let e = model.googleReadError[op] { Text(e).font(DS.Typeface.caption).foregroundStyle(DS.Palette.warning) }
+                if let items = model.googleResults[op] {
+                    if items.isEmpty { Text(empty).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary) }
+                    ForEach(items) { i in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(i.title).font(DS.Typeface.body).foregroundStyle(DS.Palette.textPrimary)
+                            Text([i.subtitle, i.when].filter { !$0.isEmpty }.joined(separator: " · ")).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+                            if !i.detail.isEmpty { Text(i.detail).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary).lineLimit(2) }
+                        }
+                    }
+                }
+            } else {
+                KeyValueRow(key: title, value: "permesso non concesso: scollega e ricollega l'account", tone: .unavailable)
             }
         }
     }

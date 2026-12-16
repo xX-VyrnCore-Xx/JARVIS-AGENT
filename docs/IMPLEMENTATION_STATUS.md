@@ -395,3 +395,6 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 - Core: lease loss no longer causes a permanent SAFE_MODE (three integration tests with a 3 s lease).
 - Client fluidity: fewer RPCs and invalidations; no on-screen measurement was possible without screen capture.
 - Not done, by nature: Windows, hardware wake word, notarization (no Developer ID), real Google OAuth, second-host verification.
+
+## 0.4.1 — Google connector readable from the app
+- `ConnectorService.Read` and the "Prova" section of Connettori; owner connector actions now seeded. Tested against a scripted loopback double only; no real Google account was used (BLOCKED on the owner's Google Cloud project and sign-in).

@@ -154,19 +154,50 @@ pub async fn post_form(
     ))
 }
 
+/// GETs and reads the whole body, at most `limit` bytes; the endpoint's `api_key` is sent as a bearer token.
+/// Returns status and body text. Used for the owner's read-only provider calls.
+pub async fn get_text(ep: &Endpoint, limit: usize) -> Result<(u16, String), HttpError> {
+    let mut r = send(ep, "GET", None, "application/json", "").await?;
+    let mut body = Vec::new();
+    while let Some(chunk) = r.next_chunk().await? {
+        body.extend_from_slice(&chunk);
+        if body.len() > limit {
+            return Err(HttpError::Protocol);
+        }
+    }
+    Ok((r.head.status, String::from_utf8_lossy(&body).into_owned()))
+}
+
 async fn post(
     ep: &Endpoint,
     content_type: &str,
     accept: &str,
     json: &str,
 ) -> Result<Response, HttpError> {
+    send(ep, "POST", Some(content_type), accept, json).await
+}
+
+async fn send(
+    ep: &Endpoint,
+    method: &str,
+    content_type: Option<&str>,
+    accept: &str,
+    json: &str,
+) -> Result<Response, HttpError> {
     let mut io = connect(ep).await?;
+    if ep.path.contains(['\r', '\n', ' ']) {
+        return Err(HttpError::Protocol);
+    }
     let mut req = format!(
-        "POST {} HTTP/1.1\r\nHost: {}\r\nContent-Type: {content_type}\r\nAccept: {accept}\r\nConnection: close\r\nContent-Length: {}\r\n",
-        ep.path,
-        ep.host,
-        json.len()
+        "{method} {} HTTP/1.1\r\nHost: {}\r\nAccept: {accept}\r\nConnection: close\r\n",
+        ep.path, ep.host
     );
+    if let Some(ct) = content_type {
+        req.push_str(&format!(
+            "Content-Type: {ct}\r\nContent-Length: {}\r\n",
+            json.len()
+        ));
+    }
     if let Some(k) = &ep.api_key {
         if k.contains(['\r', '\n']) {
             return Err(HttpError::Protocol);

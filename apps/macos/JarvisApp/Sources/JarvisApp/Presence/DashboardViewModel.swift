@@ -264,6 +264,30 @@ final class DashboardViewModel {
     func importGoogleClient(json: String) async {
         await runConnector { try await $0.importGoogleClient(json: json) }
     }
+    /// Results of the owner's own test reads, by operation id; `googleReading` is the operation in flight.
+    private(set) var googleResults: [String: [GoogleItem]] = [:]
+    private(set) var googleReading: String?
+    private(set) var googleReadError: [String: String] = [:]
+
+    func readGoogle(_ operation: String) async {
+        guard let connection, googleReading == nil else { return }
+        googleReading = operation; googleReadError[operation] = nil
+        defer { googleReading = nil }
+        do { googleResults[operation] = try await connection.readGoogle(operation: operation) } catch {
+            googleReadError[operation] = Self.friendly(error)
+            google = try? await connection.connectorStatus()
+        }
+    }
+
+    private static func friendly(_ error: Error) -> String {
+        let t = "\(error)"
+        if t.contains("API non abilitata") { return "Google ha negato la richiesta: abilita l'API Gmail o Calendar nel tuo progetto Google Cloud." }
+        if t.contains("nuovo accesso") { return "Google ha rifiutato l'accesso: ricollega l'account." }
+        if t.contains("non è raggiungibile") { return "Google non è raggiungibile: controlla la connessione." }
+        if t.contains("permission") || t.contains("denied") { return "Permesso non concesso per questa operazione: ricollega l'account concedendolo." }
+        return "Lettura non riuscita: \(t)"
+    }
+
     func refreshGoogle() async { await runConnector { try await $0.refreshGoogle() } }
     func disconnectGoogle(forgetClient: Bool) async { await runConnector { try await $0.disconnectGoogle(forgetClient: forgetClient) } }
 

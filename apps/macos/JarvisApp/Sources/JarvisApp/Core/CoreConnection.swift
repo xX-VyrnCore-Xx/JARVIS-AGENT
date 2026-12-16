@@ -32,6 +32,11 @@ struct OverviewSample: Sendable, Equatable {
     var databaseBytes: UInt64?
 }
 
+struct GoogleItem: Sendable, Equatable, Identifiable {
+    var title: String, subtitle: String, when: String, detail: String
+    var id: String { title + subtitle + when }
+}
+
 struct ConnectorInfo: Sendable, Equatable {
     var provider: String
     var state: String
@@ -211,6 +216,14 @@ actor CoreConnection {
         var req = Jarvis_V1_RefreshRequest(); req.principalID = ownerPrincipal; req.provider = "google"
         var options = CallOptions.defaults; options.timeout = .seconds(20)
         return connectorInfo(try await Jarvis_V1_ConnectorService.Client(wrapping: client).refresh(req, options: options))
+    }
+
+    /// Read-only call the owner asks for: recent mail headers or upcoming events. The Core holds the token.
+    func readGoogle(operation: String, limit: Int = 5) async throws -> [GoogleItem] {
+        var req = Jarvis_V1_ReadRequest(); req.principalID = ownerPrincipal; req.provider = "google"; req.operation = operation; req.limit = UInt32(limit)
+        var options = CallOptions.defaults; options.timeout = .seconds(45)
+        let r = try await Jarvis_V1_ConnectorService.Client(wrapping: client).read(req, options: options)
+        return r.items.map { GoogleItem(title: $0.title, subtitle: $0.subtitle, when: $0.when, detail: $0.detail) }
     }
 
     func disconnectGoogle(forgetClient: Bool) async throws -> ConnectorInfo {
