@@ -2111,6 +2111,41 @@ public nonisolated struct Jarvis_V1_SetLevelResponse: Sendable {
   public init() {}
 }
 
+/// The owner's limits on autonomous work. Minutes are of the local day; equal start and end mean no quiet hours.
+public nonisolated struct Jarvis_V1_SetPolicyRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var principalID: String = String()
+
+  public var quietStart: Int64 = 0
+
+  public var quietEnd: Int64 = 0
+
+  public var tzOffsetMin: Int64 = 0
+
+  public var maxRunsPerDay: UInt32 = 0
+
+  public var maxConcurrent: UInt32 = 0
+
+  public var maxRunSecs: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_SetPolicyResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public nonisolated struct Jarvis_V1_AutonomySwitchRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -6846,6 +6881,85 @@ nonisolated extension Jarvis_V1_SetLevelResponse: SwiftProtobuf.Message, SwiftPr
   }
 
   public static func ==(lhs: Jarvis_V1_SetLevelResponse, rhs: Jarvis_V1_SetLevelResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_SetPolicyRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetPolicyRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}principal_id\0\u{3}quiet_start\0\u{3}quiet_end\0\u{3}tz_offset_min\0\u{3}max_runs_per_day\0\u{3}max_concurrent\0\u{3}max_run_secs\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.principalID) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.quietStart) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.quietEnd) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.tzOffsetMin) }()
+      case 5: try { try decoder.decodeSingularUInt32Field(value: &self.maxRunsPerDay) }()
+      case 6: try { try decoder.decodeSingularUInt32Field(value: &self.maxConcurrent) }()
+      case 7: try { try decoder.decodeSingularInt64Field(value: &self.maxRunSecs) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.principalID.isEmpty {
+      try visitor.visitSingularStringField(value: self.principalID, fieldNumber: 1)
+    }
+    if self.quietStart != 0 {
+      try visitor.visitSingularInt64Field(value: self.quietStart, fieldNumber: 2)
+    }
+    if self.quietEnd != 0 {
+      try visitor.visitSingularInt64Field(value: self.quietEnd, fieldNumber: 3)
+    }
+    if self.tzOffsetMin != 0 {
+      try visitor.visitSingularInt64Field(value: self.tzOffsetMin, fieldNumber: 4)
+    }
+    if self.maxRunsPerDay != 0 {
+      try visitor.visitSingularUInt32Field(value: self.maxRunsPerDay, fieldNumber: 5)
+    }
+    if self.maxConcurrent != 0 {
+      try visitor.visitSingularUInt32Field(value: self.maxConcurrent, fieldNumber: 6)
+    }
+    if self.maxRunSecs != 0 {
+      try visitor.visitSingularInt64Field(value: self.maxRunSecs, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_SetPolicyRequest, rhs: Jarvis_V1_SetPolicyRequest) -> Bool {
+    if lhs.principalID != rhs.principalID {return false}
+    if lhs.quietStart != rhs.quietStart {return false}
+    if lhs.quietEnd != rhs.quietEnd {return false}
+    if lhs.tzOffsetMin != rhs.tzOffsetMin {return false}
+    if lhs.maxRunsPerDay != rhs.maxRunsPerDay {return false}
+    if lhs.maxConcurrent != rhs.maxConcurrent {return false}
+    if lhs.maxRunSecs != rhs.maxRunSecs {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_SetPolicyResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetPolicyResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_SetPolicyResponse, rhs: Jarvis_V1_SetPolicyResponse) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

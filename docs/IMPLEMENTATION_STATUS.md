@@ -406,4 +406,4 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 - Chat delegates clock, workspace overview and file search to approved sub-agents (`clerk`, `scout`); the rest of the chat is unchanged. Goals, schedules, kill switch, audit verification and device listing/revocation are reachable from the macOS client. Not done: autonomous execution of a fired goal's steps, second-device pairing UI, semantic knowledge index. Not visually verified.
 
 ## 0.4.5 — autonomous goal steps
-- Scheduled goals now execute their read-only steps inside the Core under policy and per-tool autonomy levels, with results and evidence recorded. Writes are never autonomous. Restart recovery of an interrupted run is by the time-limit reaper only.
+- Scheduled goals now execute their read-only steps inside the Core under policy and per-tool autonomy levels, with results and evidence recorded. Writes are never autonomous. Restart recovery: runs interrupted by a restart are closed as failed at startup (0.4.6); the owner edits quiet hours and limits in the client.

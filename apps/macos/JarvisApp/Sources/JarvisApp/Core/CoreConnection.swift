@@ -58,6 +58,7 @@ struct TriggerRow: Sendable, Equatable, Identifiable {
     var id: String, goalID: String, goal: String, kind: String, arg: Int, enabled: Bool, lastFire: Int, expires: Int, fires: Int
 }
 struct AutonomyInfo: Sendable, Equatable {
+    var tzOffsetMin = 0
     var suspended: Bool, quietStart: Int, quietEnd: Int, maxPerDay: Int, maxConcurrent: Int, maxSeconds: Int, starts24h: Int
     var levels: [LevelRow] = []
 }
@@ -433,9 +434,16 @@ actor CoreConnection {
         var r = Jarvis_V1_AutonomyRequest(); r.principalID = ownerPrincipal
         let a = try await Jarvis_V1_AutomationService.Client(wrapping: client).autonomy(r, options: shortOptions)
         return AutonomyInfo(
-            suspended: a.suspended, quietStart: Int(a.quietStart), quietEnd: Int(a.quietEnd), maxPerDay: Int(a.maxRunsPerDay),
+            tzOffsetMin: Int(a.tzOffsetMin), suspended: a.suspended, quietStart: Int(a.quietStart), quietEnd: Int(a.quietEnd), maxPerDay: Int(a.maxRunsPerDay),
             maxConcurrent: Int(a.maxConcurrent), maxSeconds: Int(a.maxRunSecs), starts24h: Int(a.starts24H),
             levels: a.levels.map { LevelRow(id: $0.capability, level: Int($0.level)) })
+    }
+
+    func setPolicy(_ p: AutonomyInfo) async throws {
+        var r = Jarvis_V1_SetPolicyRequest()
+        r.principalID = ownerPrincipal; r.quietStart = Int64(p.quietStart); r.quietEnd = Int64(p.quietEnd); r.tzOffsetMin = Int64(p.tzOffsetMin)
+        r.maxRunsPerDay = UInt32(p.maxPerDay); r.maxConcurrent = UInt32(p.maxConcurrent); r.maxRunSecs = Int64(p.maxSeconds)
+        _ = try await Jarvis_V1_AutomationService.Client(wrapping: client).setPolicy(r, options: shortOptions)
     }
 
     func setLevel(_ capability: String, _ level: Int) async throws {

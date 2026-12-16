@@ -332,6 +332,12 @@ final class DashboardViewModel {
         await loadGoals()
     }
 
+    func setPolicy(_ p: AutonomyInfo) async {
+        guard let connection else { return }
+        do { try await connection.setPolicy(p); panelNote = "Limiti aggiornati." } catch { panelNote = friendlyPanel(error) }
+        await loadGoals()
+    }
+
     func setLevel(_ capability: String, _ level: Int) async {
         guard let connection else { return }
         do { try await connection.setLevel(capability, level); panelNote = nil } catch { panelNote = friendlyPanel(error) }

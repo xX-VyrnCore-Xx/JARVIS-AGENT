@@ -5370,6 +5370,19 @@ public enum Jarvis_V1_AutomationService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "SetPolicy" metadata.
+        public enum SetPolicy: Sendable {
+            /// Request type for "SetPolicy".
+            public typealias Input = Jarvis_V1_SetPolicyRequest
+            /// Response type for "SetPolicy".
+            public typealias Output = Jarvis_V1_SetPolicyResponse
+            /// Descriptor for "SetPolicy".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.AutomationService"),
+                method: "SetPolicy",
+                type: .unary
+            )
+        }
         /// Descriptors for all methods in the "jarvis.v1.AutomationService" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             ListGoals.descriptor,
@@ -5381,7 +5394,8 @@ public enum Jarvis_V1_AutomationService: Sendable {
             SetTrigger.descriptor,
             Autonomy.descriptor,
             SetAutonomy.descriptor,
-            SetLevel.descriptor
+            SetLevel.descriptor,
+            SetPolicy.descriptor
         ]
     }
 }
@@ -5594,6 +5608,25 @@ extension Jarvis_V1_AutomationService {
             deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_SetLevelResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SetLevelResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SetPolicy" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_SetPolicyRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_SetPolicyRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_SetPolicyResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func setPolicy<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_SetPolicyRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_SetPolicyRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_SetPolicyResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SetPolicyResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -5917,6 +5950,36 @@ extension Jarvis_V1_AutomationService {
                 onResponse: handleResponse
             )
         }
+
+        /// Call the "SetPolicy" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_SetPolicyRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_SetPolicyRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_SetPolicyResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func setPolicy<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_SetPolicyRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_SetPolicyRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_SetPolicyResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SetPolicyResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_AutomationService.Method.SetPolicy.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
     }
 }
 
@@ -6168,6 +6231,31 @@ extension Jarvis_V1_AutomationService.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_SetLevelRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_SetLevelResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetPolicy" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_SetPolicyRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setPolicy<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_SetPolicyRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SetPolicyResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.setPolicy(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_SetPolicyRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_SetPolicyResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -6461,6 +6549,35 @@ extension Jarvis_V1_AutomationService.ClientProtocol {
             metadata: metadata
         )
         return try await self.setLevel(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetPolicy" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setPolicy<Result>(
+        _ message: Jarvis_V1_SetPolicyRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SetPolicyResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_SetPolicyRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.setPolicy(
             request: request,
             options: options,
             onResponse: handleResponse

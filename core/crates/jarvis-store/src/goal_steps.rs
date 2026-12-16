@@ -95,6 +95,42 @@ impl Store {
             .collect())
     }
 
+    /// Ends step-only autonomous runs that were still ACTIVE when this Core started. The lease is exclusive, so no executor of a
+    /// previous Core is alive: their steps were interrupted. They are closed as FAILED (never re-run: a step may already have
+    /// had its effect observed) and each closure is audited. Runs that carry a worker task are left to that task.
+    pub async fn interrupt_orphan_goal_runs(&self, now: OffsetDateTime) -> Result<u64, StoreError> {
+        let mut c = self.pool().get().await?;
+        let tx = c.transaction().await?;
+        let ids: Vec<Uuid> = tx
+            .query(
+                "update execution.run r set state = 'FAILED', revision = revision + 1, updated_at = $1
+                  where r.state = 'ACTIVE'
+                    and exists (select 1 from core.trigger_fire f where f.run_id = r.run_id)
+                    and not exists (select 1 from execution.task t where t.run_id = r.run_id)
+                returning r.run_id",
+                &[&now],
+            )
+            .await?
+            .iter()
+            .map(|r| r.get(0))
+            .collect();
+        for id in &ids {
+            crate::audit::append(
+                &tx,
+                &crate::audit::AuditEvent {
+                    actor: "core",
+                    action: "autonomy.run_interrupted",
+                    subject: &id.to_string(),
+                    outcome: "failed",
+                },
+                now,
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(ids.len() as u64)
+    }
+
     /// Whether the run carries a worker task (a trigger with a task attached). Such a run is ended by that task's completion,
     /// never by the step executor.
     pub async fn run_has_task(&self, run: Uuid) -> Result<bool, StoreError> {

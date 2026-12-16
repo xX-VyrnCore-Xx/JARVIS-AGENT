@@ -9,7 +9,7 @@ use hyper_util::rt::TokioIo;
 use jarvis_contracts::v1::{
     AddTriggerRequest, AttestRequest, AuditRequest, AutonomyRequest, AutonomySwitchRequest,
     CreateGoalRequest, DevicesRequest, GoalStepSpec, ListGoalsRequest, ListTriggersRequest,
-    MoveGoalRequest, ReadyRequest, SetLevelRequest, SetTriggerRequest,
+    MoveGoalRequest, ReadyRequest, SetLevelRequest, SetPolicyRequest, SetTriggerRequest,
     automation_service_client::AutomationServiceClient, health_service_client::HealthServiceClient,
     security_service_client::SecurityServiceClient,
 };
@@ -285,6 +285,43 @@ async fn goals_schedules_kill_switch_and_audit_work_end_to_end() {
         .unwrap()
         .into_inner()
         .suspended
+    );
+
+    // The owner's limits are editable, range-checked, and visible back.
+    let pol = |runs: u32, conc: u32, secs: i64| SetPolicyRequest {
+        principal_id: "owner".into(),
+        quiet_start: 22 * 60,
+        quiet_end: 7 * 60,
+        tz_offset_min: 60,
+        max_runs_per_day: runs,
+        max_concurrent: conc,
+        max_run_secs: secs,
+    };
+    assert_eq!(
+        a.set_policy(pol(0, 2, 600)).await.unwrap_err().code(),
+        Code::InvalidArgument
+    );
+    assert_eq!(
+        a.set_policy(pol(10, 9, 600)).await.unwrap_err().code(),
+        Code::InvalidArgument
+    );
+    a.set_policy(pol(7, 3, 900)).await.unwrap();
+    let got = a
+        .autonomy(AutonomyRequest {
+            principal_id: o.clone(),
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        (
+            got.quiet_start,
+            got.quiet_end,
+            got.max_runs_per_day,
+            got.max_concurrent,
+            got.max_run_secs
+        ),
+        (1320, 420, 7, 3, 900)
     );
 
     // Nobody else can use any of it.

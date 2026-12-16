@@ -12,6 +12,12 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.4.6 — 2026-12-16 — Restart recovery and editable autonomy limits
+- Added: when the Core starts, autonomous step-only runs still ACTIVE from a previous Core (whose executor is gone) are closed as FAILED and audited (`autonomy.run_interrupted`); they are never re-run. Runs carrying a worker task are left to that task.
+- Added: `SetPolicy` RPC (owner only, range-checked: 1-200 runs a day, 1-8 at once, 10-3600 s each) and, in Obiettivi, controls for quiet hours, daily limit, concurrency and maximum duration.
+- Tests: store test for the interruption (closed once, audited), `automation.rs` policy round trip with out-of-range refusals.
+- Still not done: second-device pairing UI (needs the remote listener), semantic knowledge index (no embedding model), Windows client, notarization, event-based triggers in the UI.
+
 ## 0.4.5 — 2026-12-16 — Autonomous execution of goal steps (migration 0029)
 - Added: a goal can carry up to 8 fixed steps (read-only tools inside its own scope, arguments validated when it is written, immutable afterwards). When a schedule starts a run, the Core performs the steps itself, one after another, with no client present: policy and the owner's per-tool autonomy level (L3 «Autonomo») are re-checked at each step; a step that would change anything, is outside scope or below the level is HELD, never run; the run stops at the first failed or held step, when the kill switch cancels it, or at the owner's time limit. A step tied to a criterion records what the Core observed as verified evidence (success or failure).
 - Added: `SetLevel` RPC (read-only tools only; a write can never be made autonomous) and Obiettivi screen controls: autonomy level per tool, a steps editor, and the latest step results on each goal.

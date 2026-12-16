@@ -255,6 +255,16 @@ impl Daemon {
             requeued = rc.requeued,
             "task reconciliation complete"
         );
+        let interrupted = self
+            .store
+            .interrupt_orphan_goal_runs(self.clock.now())
+            .await?;
+        if interrupted > 0 {
+            info!(
+                interrupted,
+                "autonomous runs interrupted by a restart were closed as failed"
+            );
+        }
         self.transition(RuntimePhase::Ready)?;
         self.set_connectivity(Connectivity::Online);
         info!("core ready");

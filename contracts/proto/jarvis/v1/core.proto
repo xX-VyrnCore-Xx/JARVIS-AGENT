@@ -655,6 +655,7 @@ service AutomationService {
   rpc Autonomy(AutonomyRequest) returns (AutonomyResponse);
   rpc SetAutonomy(AutonomySwitchRequest) returns (AutonomySwitchResponse);
   rpc SetLevel(SetLevelRequest) returns (SetLevelResponse);
+  rpc SetPolicy(SetPolicyRequest) returns (SetPolicyResponse);
 }
 
 message GoalInfo {
@@ -780,6 +781,17 @@ message SetLevelRequest {
   int32 level = 3;
 }
 message SetLevelResponse {}
+// The owner's limits on autonomous work. Minutes are of the local day; equal start and end mean no quiet hours.
+message SetPolicyRequest {
+  string principal_id = 1;
+  int64 quiet_start = 2;
+  int64 quiet_end = 3;
+  int64 tz_offset_min = 4;
+  uint32 max_runs_per_day = 5;
+  uint32 max_concurrent = 6;
+  int64 max_run_secs = 7;
+}
+message SetPolicyResponse {}
 message AutonomySwitchRequest {
   string principal_id = 1;
   bool suspend = 2;

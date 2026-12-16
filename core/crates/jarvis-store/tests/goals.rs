@@ -530,6 +530,24 @@ async fn a_duplicate_event_or_a_restarted_clock_never_starts_a_second_run() {
         .get(0);
     assert_eq!(n, 4);
     assert_eq!(s2.goal_row(g).await.unwrap().unwrap().runs_started, 4);
+
+    // A restart finds those runs still ACTIVE with no executor alive: they are closed as failed, once, and audited.
+    let closed = s2.interrupt_orphan_goal_runs(t0()).await.unwrap();
+    assert_eq!(closed, 4);
+    assert_eq!(
+        s2.interrupt_orphan_goal_runs(t0()).await.unwrap(),
+        0,
+        "nothing is closed twice"
+    );
+    let active: i64 = db
+        .query_one(
+            "select count(*) from execution.run where state = 'ACTIVE'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(active, 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -26,6 +26,7 @@ struct GoalsView: View {
                 VStack(alignment: .leading, spacing: DS.Space.m) {
                     killSwitch
                     levelsCard
+                    limitsCard
                     if let n = model.panelNote { Text(n).font(DS.Typeface.caption).foregroundStyle(DS.Palette.warning) }
                     HStack {
                         Text("Obiettivi").font(DS.Typeface.title)
@@ -75,6 +76,67 @@ struct GoalsView: View {
         .padding(DS.Space.m)
         .background(RoundedRectangle(cornerRadius: DS.Radius.control).fill(DS.Palette.surface.opacity(0.6)))
     }
+
+    private var limitsCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Limiti dell'autonomia").font(DS.Typeface.title)
+            if let a = model.autonomyInfo {
+                let quiet = a.quietStart != a.quietEnd
+                Toggle(
+                    "Orari di silenzio (nessun avvio automatico)",
+                    isOn: Binding(
+                        get: { quiet },
+                        set: { on in
+                            var p = a; p.quietStart = on ? 22 * 60 : 0; p.quietEnd = on ? 7 * 60 : 0; p.tzOffsetMin = TimeZone.current.secondsFromGMT() / 60
+                            Task { await model.setPolicy(p) }
+                        }))
+                if quiet {
+                    HStack {
+                        DatePicker(
+                            "Dalle",
+                            selection: Binding(
+                                get: { Self.date(a.quietStart) },
+                                set: { d in
+                                    var p = a; p.quietStart = Self.minutes(d); Task { await model.setPolicy(p) }
+                                }), displayedComponents: .hourAndMinute)
+                        DatePicker(
+                            "alle",
+                            selection: Binding(
+                                get: { Self.date(a.quietEnd) },
+                                set: { d in
+                                    var p = a; p.quietEnd = Self.minutes(d); Task { await model.setPolicy(p) }
+                                }), displayedComponents: .hourAndMinute)
+                    }
+                }
+                Stepper(
+                    "Avvii al giorno: \(a.maxPerDay)",
+                    value: Binding(
+                        get: { a.maxPerDay },
+                        set: { v in
+                            var p = a; p.maxPerDay = v; Task { await model.setPolicy(p) }
+                        }), in: 1...200)
+                Stepper(
+                    "Contemporanei: \(a.maxConcurrent)",
+                    value: Binding(
+                        get: { a.maxConcurrent },
+                        set: { v in
+                            var p = a; p.maxConcurrent = v; Task { await model.setPolicy(p) }
+                        }), in: 1...8)
+                Stepper(
+                    "Durata massima di un avvio: \(a.maxSeconds / 60) min",
+                    value: Binding(
+                        get: { a.maxSeconds / 60 },
+                        set: { v in
+                            var p = a; p.maxSeconds = v * 60; Task { await model.setPolicy(p) }
+                        }), in: 1...60)
+            }
+        }
+        .padding(DS.Space.m)
+        .background(RoundedRectangle(cornerRadius: DS.Radius.control).fill(DS.Palette.surface.opacity(0.6)))
+    }
+
+    private static func date(_ minutes: Int) -> Date { Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: .now) ?? .now }
+    private static func minutes(_ d: Date) -> Int { let c = Calendar.current.dateComponents([.hour, .minute], from: d); return (c.hour ?? 0) * 60 + (c.minute ?? 0) }
 
     private var levelsCard: some View {
         VStack(alignment: .leading, spacing: 6) {

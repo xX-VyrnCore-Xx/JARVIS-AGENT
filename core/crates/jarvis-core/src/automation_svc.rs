@@ -7,8 +7,9 @@ use jarvis_contracts::v1::{
     AutonomyResponse, AutonomySwitchRequest, AutonomySwitchResponse, CapabilityLevel,
     CreateGoalRequest, CreateGoalResponse, GoalInfo, GoalStepInfo, ListGoalsRequest,
     ListGoalsResponse, ListTriggersRequest, ListTriggersResponse, MoveGoalRequest,
-    MoveGoalResponse, SetLevelRequest, SetLevelResponse, SetTriggerRequest, SetTriggerResponse,
-    StepResultInfo, TriggerInfo, automation_service_server::AutomationService,
+    MoveGoalResponse, SetLevelRequest, SetLevelResponse, SetPolicyRequest, SetPolicyResponse,
+    SetTriggerRequest, SetTriggerResponse, StepResultInfo, TriggerInfo,
+    automation_service_server::AutomationService,
 };
 use jarvis_domain::Scope;
 use jarvis_domain::autonomy::{GoalDraft, GoalState, Schedule, Trigger};
@@ -454,5 +455,40 @@ impl AutomationService for Svc {
             .await
             .map_err(store_err)?;
         Ok(Response::new(SetLevelResponse {}))
+    }
+
+    async fn set_policy(
+        &self,
+        req: Request<SetPolicyRequest>,
+    ) -> Result<Response<SetPolicyResponse>, Status> {
+        let principal = self
+            .authorize_principal(&req, |r| r.principal_id.clone(), "autonomy.control")
+            .await?;
+        let r = req.into_inner();
+        let ok = (0..1440).contains(&r.quiet_start)
+            && (0..1440).contains(&r.quiet_end)
+            && (-840..=840).contains(&r.tz_offset_min)
+            && (1..=200).contains(&r.max_runs_per_day)
+            && (1..=8).contains(&r.max_concurrent)
+            && (10..=3600).contains(&r.max_run_secs);
+        if !ok {
+            return Err(Status::invalid_argument(
+                "limits out of range: 1-200 runs a day, 1-8 at once, 10-3600 seconds each",
+            ));
+        }
+        let p = jarvis_domain::autonomy::AutonomyPolicy {
+            quiet_start: r.quiet_start,
+            quiet_end: r.quiet_end,
+            tz_offset_min: r.tz_offset_min,
+            max_runs_per_day: r.max_runs_per_day,
+            max_concurrent: r.max_concurrent,
+            max_run_secs: r.max_run_secs,
+        };
+        self.0
+            .store
+            .set_autonomy_policy(&p, &principal, self.0.clock.now())
+            .await
+            .map_err(store_err)?;
+        Ok(Response::new(SetPolicyResponse {}))
     }
 }
