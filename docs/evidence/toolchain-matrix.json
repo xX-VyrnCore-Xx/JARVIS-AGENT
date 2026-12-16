@@ -1,6 +1,6 @@
 {
   "schema": "jarvis.toolchain-matrix/2",
-  "generated_utc": "2026-12-16T11:01:29Z",
+  "generated_utc": "2026-12-16T16:19:04Z",
   "host": {
     "os": "Darwin",
     "os_release": "27.3.0",
@@ -30,7 +30,7 @@
     {
       "tool": "uv",
       "present": true,
-      "version": "uv 0.13.15 (Homebrew 2026-12-12 aarch64-apple-darwin)",
+      "version": "uv 0.13.16 (Homebrew 2026-12-16 aarch64-apple-darwin)",
       "required": true
     },
     {

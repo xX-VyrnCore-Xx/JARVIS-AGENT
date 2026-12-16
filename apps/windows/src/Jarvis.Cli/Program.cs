@@ -1,0 +1,59 @@
+using Jarvis.Transport;
+
+// jarvis-device pair   --host H --port P --fingerprint HEX --code CODE --identity-dir DIR [--name NAME]
+// jarvis-device revoke --host H --port P --fingerprint HEX --identity-dir DIR
+// A command-line device: the same transport the Windows app uses, usable on any .NET host to check a Core's remote listener.
+static string? Arg(string[] a, string name)
+{
+    var i = Array.IndexOf(a, "--" + name);
+    return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
+}
+
+if (args.Length < 1 || (args[0] != "pair" && args[0] != "revoke"))
+{
+    Console.Error.WriteLine("usage: jarvis-device pair|revoke --host H --port P --fingerprint HEX --identity-dir DIR [--code CODE] [--name NAME]");
+    return 2;
+}
+
+var host = Arg(args, "host");
+var port = Arg(args, "port");
+var fp = Arg(args, "fingerprint");
+var dir = Arg(args, "identity-dir");
+if (host is null || !int.TryParse(port, out var p) || fp is null || dir is null)
+{
+    Console.Error.WriteLine("error: --host, --port, --fingerprint and --identity-dir are required");
+    return 2;
+}
+
+try
+{
+    using var device = new IdentityStore(dir).LoadOrCreate(Arg(args, "name") ?? "jarvis-device");
+    if (args[0] == "pair")
+    {
+        var code = Arg(args, "code");
+        if (code is null)
+        {
+            Console.Error.WriteLine("error: --code is required");
+            return 2;
+        }
+
+        Console.WriteLine("paired as " + await Pairing.PairAsync(host, p, fp, device, code));
+    }
+    else
+    {
+        await Pairing.RevokeSelfAsync(host, p, fp, device);
+        Console.WriteLine("revoked");
+    }
+
+    return 0;
+}
+catch (PlatformNotSupportedException e)
+{
+    Console.Error.WriteLine("unsupported: " + e.Message);
+    return 3;
+}
+catch (Exception e) when (e is Grpc.Core.RpcException or PinException or HttpRequestException or IOException)
+{
+    Console.Error.WriteLine("error: " + (e is Grpc.Core.RpcException r ? $"{r.StatusCode}: {r.Status.Detail}" : e.Message));
+    return 1;
+}

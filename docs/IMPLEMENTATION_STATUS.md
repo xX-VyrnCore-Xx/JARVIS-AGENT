@@ -419,3 +419,11 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 
 ## 0.4.10 — manual start
 - Active goals with steps can be started now by the owner through the same gate as automatic starts (one-minute cooldown).
+
+## Windows foundations (after 0.4.10)
+* `apps/windows/src/Jarvis.Transport` + `Jarvis.Cli` + `tests/Jarvis.Transport.Tests`: transport, identity and pairing for a .NET device; unit tests pass on macOS; the end-to-end test against the real Core is SKIPPED here because .NET lacks TLS 1.3 on macOS. REQ-WIN-001..005 stay NOT_RUN (no WinUI app, no Windows host).
+
+## macOS client — what is final and what is not
+* Delivered and tested against a real Core and PostgreSQL: chat with tools and sub-agents, memory, knowledge (lexical), goals/automations with autonomous read-only steps (schedule, file-change, run-now), security/audit/devices, connectors (Google import and sign-in code path), remote listener and pairing, in-app updates, portable backup, local voice (system TTS, Whisper STT).
+* Not verified by a person on screen (no screen capture by policy): every view's appearance; real Google sign-in; live microphone; the update from one release to the next against GitHub.
+* Out of reach from this Mac: notarization (no Developer ID), second-host verification, ~176 requirements still NOT_RUN for lack of recorded evidence.

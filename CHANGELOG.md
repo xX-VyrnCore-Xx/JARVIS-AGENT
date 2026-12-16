@@ -12,6 +12,11 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## Unreleased — Windows foundations
+- Added: `apps/windows/src/Jarvis.Transport` (device identity, DPAPI/0600 protection, TLS 1.3 certificate-pinned gRPC channel, pairing/revoke over the generated contracts), `Jarvis.Cli` (`jarvis-device`), `tests/Jarvis.Transport.Tests` (10 pass, 1 Windows-only skipped on macOS) and the cross-language test `remote.rs::the_dotnet_device_transport_pairs_with_the_real_core_and_is_pinned`. All are part of `just ci` (the `dotnet` recipe).
+- Found: .NET has no TLS 1.3 on macOS and Windows 10 lacks it, so the Core's TLS 1.3-only listener cannot be reached by this client there. The end-to-end test reports SKIPPED on this Mac; the Windows client will require Windows 11. See `apps/windows/README.md`.
+- Not done: the WinUI 3 application and everything that needs a Windows host (REQ-WIN-001..005). No macOS app change, so no new release.
+
 ## 0.4.10 — 2026-12-16 — Run a goal now
 - Added: `RunGoalNow` RPC and an «Esegui ora» button on active goals that have steps. The owner starts one run immediately; it passes the same gate as an automatic start (autonomy switch, quiet hours, daily and concurrent limits, the goal's run budget) plus a one-minute cooldown between manual runs, uses the same step executor and levels, and is counted and audited like any other start. The refusal reason is shown in plain words.
 - Changed: the workspace is only scanned for file events when a `file.changed` trigger exists (a manual trigger no longer counts).

@@ -504,3 +504,98 @@ fn the_app_creates_the_core_identity_once_and_never_replaces_it() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn dotnet_device(args: &[&str]) -> Option<std::process::Output> {
+    let proj = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../apps/windows/src/Jarvis.Cli");
+    std::process::Command::new("dotnet")
+        .args(["run", "--project"])
+        .arg(proj)
+        .arg("--")
+        .args(args)
+        .env("DOTNET_NOLOGO", "1")
+        .env("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
+        .output()
+        .ok()
+}
+
+/// The Windows client's transport (C#, `apps/windows/src/Jarvis.Transport`) against the real Core listener: it must pin the
+/// Core, present its own certificate and redeem a pairing code exactly once. This proves the .NET transport on whatever host
+/// runs the test; it does not prove WinUI or Windows (SChannel/DPAPI).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_dotnet_device_transport_pairs_with_the_real_core_and_is_pinned() {
+    if std::process::Command::new("dotnet")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        eprintln!("SKIPPED: dotnet is not installed on this host");
+        return;
+    }
+    let e = boot().await;
+    let dir = std::env::temp_dir().join(format!("jarvis-dev-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let port = e.addr.port().to_string();
+    let fp = jarvis_core::tls::fingerprint_hex(&e.server_fp);
+    let base = |extra: &[&str], fp: &str| -> Vec<String> {
+        let mut v: Vec<String> = [
+            "--host",
+            "127.0.0.1",
+            "--port",
+            &port,
+            "--fingerprint",
+            fp,
+            "--identity-dir",
+            dir.to_str().unwrap(),
+        ]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+        v.extend(extra.iter().map(|s| (*s).to_owned()));
+        v
+    };
+    let run = |cmd: &str, extra: &[&str], fp: &str| {
+        let mut a = vec![cmd.to_owned()];
+        a.extend(base(extra, fp));
+        let refs: Vec<&str> = a.iter().map(String::as_str).collect();
+        dotnet_device(&refs).expect("dotnet ran")
+    };
+    // A wrong pin is refused before anything is sent.
+    let wrong = "00".repeat(32);
+    let code = pairing_code(&e, "win-dev1").await;
+    let bad = run("pair", &["--code", &code], &wrong);
+    if bad.status.code() == Some(3) {
+        eprintln!(
+            "SKIPPED: this host's .NET cannot do TLS 1.3 (the Core requires it): {}",
+            String::from_utf8_lossy(&bad.stderr).trim()
+        );
+        return;
+    }
+    assert!(
+        !bad.status.success(),
+        "a device with the wrong pin must not connect: {}",
+        String::from_utf8_lossy(&bad.stdout)
+    );
+    // The right pin pairs, once.
+    let ok = run("pair", &["--code", &code], &fp);
+    let out = String::from_utf8_lossy(&ok.stdout).to_string();
+    assert!(
+        ok.status.success(),
+        "pairing failed: {out} {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    assert!(out.contains("paired as win-dev1"), "{out}");
+    let again = run("pair", &["--code", &code], &fp);
+    assert!(!again.status.success(), "a pairing code works once");
+    // The device ends its own binding.
+    let rev = run("revoke", &[], &fp);
+    assert!(
+        rev.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rev.stderr)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    for t in e.tasks {
+        t.abort();
+    }
+}
