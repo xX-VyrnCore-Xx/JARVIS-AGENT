@@ -12,6 +12,9 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.7.2 — 2026-12-16 — .NET readers for overview and connectors
+- Added: `SystemReader`, `jarvis-device overview|connectors` (read-only, compiled only). Fixed stale status text about voice. The macOS app is unchanged apart from its version.
+
 ## 0.7.1 — 2026-12-16 — faster, Italian voice, connectors in chat, wake word
 - Changed: chat replies are capped and asked to be brief; the voice starts after the first sentence is synthesized instead of the whole reply; speech defaults to Italian unless the text is clearly English; chat questions about mail or calendar read through the connected account under the `connector.read` policy (deterministic, no model call); new always-listening wake word «JARVIS» (Settings → Microfono, local recognition, non-matching speech dropped).
 - Not verified here: live microphone and wake word on real speech, measured model latency (the NIM test key was refused with 403 today), real Google reads.

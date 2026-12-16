@@ -379,13 +379,13 @@ Remaining honest limits: ISOLATE flips a flag only; OTLP is not on the wire; ABA
 
 ## M03 slice 23 — macOS dashboard (not yet visually verified)
 
-`apps/macos/JarvisApp` (SwiftUI + Metal + gRPC over the Core's Unix socket; macOS 15+, required by grpc-swift 2). Procedural Metal core (shell, nine tilted rings, filaments, arcs, up to 12 000 orbit particles), vector background and platform, header, eight panels (no sidebar: sections open from the voice dock and the command palette, Esc returns), voice dock and status bar; host CPU/RAM/GPU/disk from the OS, link state, latency and task rate from the Core. Panels show "n/d" or "non riportato" wherever the Core publishes nothing (provider/model, connectors, Memory Engine, AI req/min): no invented values. The microphone button meters real input level only (no STT/TTS/wake word exist). Differences from the reference: bloom is additive halos rather than a post pass; Metal source is compiled at launch. Not done: screenshot review, energy measurement, Windows, awaiting-approval and thinking states have no real signal yet.
+`apps/macos/JarvisApp` (SwiftUI + Metal + gRPC over the Core's Unix socket; macOS 15+, required by grpc-swift 2). Procedural Metal core (shell, nine tilted rings, filaments, arcs, up to 12 000 orbit particles), vector background and platform, header, eight panels (no sidebar: sections open from the voice dock and the command palette, Esc returns), voice dock and status bar; host CPU/RAM/GPU/disk from the OS, link state, latency and task rate from the Core. Panels show "n/d" or "non riportato" wherever the Core publishes nothing (provider/model, connectors, Memory Engine, AI req/min): no invented values. The microphone button originally metered input level only; local STT/TTS arrived in 0.4.0 and the opt-in wake word in 0.7.1. Differences from the reference: bloom is additive halos rather than a post pass; Metal source is compiled at launch. Not done: screenshot review, energy measurement, Windows, awaiting-approval and thinking states have no real signal yet.
 Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop`; contract regeneration and drift gate: `scripts/gen_swift_contracts.sh [--check]`.
 
 ## M03 slice 24 — Core overview signals and chat
 - Core: `SystemService.Overview` (owner peer only): inference binding, in-flight and per-minute model requests, connector list, pending approvals, database size. `Daemon` tracks real model requests; `--owner-principal`, `--nim-key-file/--nim-model/--nim-accept-notice` configure the owner and the NIM binding (key file must be 0600; the connector stays disabled unless the owner passes the acknowledgement flag).
 - App: chat view over Conversation Create/Ask/List (idempotent client turn id), model/connectors/memory panels fed by Overview; THINKING now follows a real in-flight model request, AWAITING_APPROVAL a real pending approval.
-- Still without a real signal: SPEAKING (no TTS). Chat view not yet exercised visually. Requirements unchanged.
+- SPEAKING now follows real playback (since 0.4.0); before that it had no signal. Chat view not yet exercised visually. Requirements unchanged.
 
 ## 0.4.0 — voice, tools, sub-agents (macOS arm64, single host)
 - Voice input: whisper.cpp bundled; `--speech-selftest` passed on this Mac with the real model (small-q5_1). NOT verified: live microphone capture, the macOS permission prompt, a second Mac, background noise.
@@ -451,3 +451,6 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 
 ## 0.7.0 — least-privilege runtime role
 * REQ-DAT-001 carry-over closed in code: the Core runs as `jarvis_core_runtime`. Evidence: `jarvis-store/tests/runtime_role.rs` plus the end-to-end suites above. Requirement lines in the register are unchanged (no per-requirement evidence entry was written).
+
+## 0.7.2 — read-only .NET wrappers for the Core overview and connectors
+* `Jarvis.Transport.SystemReader` and `jarvis-device overview|connectors` (policy `system.read` / `connector.read` over the paired channel). Compiled and format-checked only: never run against the real Core (this Mac has no .NET TLS 1.3). Agents, security audit and tool-run readers are still without .NET wrappers.

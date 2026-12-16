@@ -10,7 +10,7 @@ static string? Arg(string[] a, string name)
     return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
 }
 
-if (args.Length < 1 || (args[0] is not ("pair" or "revoke" or "conversations" or "history" or "rename" or "goals" or "memories" or "archive")))
+if (args.Length < 1 || (args[0] is not ("pair" or "revoke" or "conversations" or "history" or "rename" or "goals" or "memories" or "archive" or "overview" or "connectors")))
 {
     Console.Error.WriteLine("usage: jarvis-device pair|revoke --host H --port P --fingerprint HEX --identity-dir DIR [--code CODE] [--name NAME]");
     return 2;
@@ -60,6 +60,23 @@ try
             foreach (var g in await new GoalsReader(channel, principal).ListAsync())
             {
                 Console.WriteLine($"{g.Id}\t{g.State}\t{g.CriteriaMet}/{g.CriteriaTotal}\t{g.Description}");
+            }
+
+            return 0;
+        }
+
+        if (args[0] == "overview")
+        {
+            var o = await new SystemReader(channel, principal).OverviewAsync();
+            Console.WriteLine($"{o.Version}\tup {o.UptimeSecs}s\tdb {(o.DatabaseOk ? "ok" : "down")}\tmemories {o.Memories}\tgoals {o.GoalsActive}\tapprovals {o.PendingApprovals}\tmodel {(o.InferenceConfigured ? o.Model : "none")}");
+            return 0;
+        }
+
+        if (args[0] == "connectors")
+        {
+            foreach (var c in await new SystemReader(channel, principal).ConnectorsAsync())
+            {
+                Console.WriteLine($"{c.Provider}\t{c.State}\t{string.Join(' ', c.GrantedScopes)}\t{c.Detail}");
             }
 
             return 0;
