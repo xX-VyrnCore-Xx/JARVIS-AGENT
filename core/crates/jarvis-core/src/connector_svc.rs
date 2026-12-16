@@ -857,3 +857,75 @@ impl ConnectorService for Svc {
         Ok(Response::new(status_of(Some(&a))))
     }
 }
+
+/// Remote view of this service: reads pass to the normal handlers (default-deny policy, the device acts only as itself); every
+/// other call is refused before any policy is consulted (ADR-029).
+#[derive(Clone)]
+pub(crate) struct ReadOnlyConnector(pub(crate) Svc);
+
+#[tonic::async_trait]
+impl jarvis_contracts::v1::connector_service_server::ConnectorService for ReadOnlyConnector {
+    async fn import_client(
+        &self,
+        _: tonic::Request<jarvis_contracts::v1::ImportClientRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::ConnectorStatus>, tonic::Status> {
+        Err(tonic::Status::permission_denied(
+            "connectors can only be changed on the Core host",
+        ))
+    }
+
+    async fn begin_auth(
+        &self,
+        _: tonic::Request<jarvis_contracts::v1::BeginAuthRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::BeginAuthResponse>, tonic::Status> {
+        Err(tonic::Status::permission_denied(
+            "connectors can only be changed on the Core host",
+        ))
+    }
+
+    async fn status(
+        &self,
+        req: tonic::Request<jarvis_contracts::v1::ConnectorStatusRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::ConnectorStatusResponse>, tonic::Status> {
+        <Svc as jarvis_contracts::v1::connector_service_server::ConnectorService>::status(
+            &self.0, req,
+        )
+        .await
+    }
+
+    async fn refresh(
+        &self,
+        _: tonic::Request<jarvis_contracts::v1::RefreshRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::ConnectorStatus>, tonic::Status> {
+        Err(tonic::Status::permission_denied(
+            "connectors can only be changed on the Core host",
+        ))
+    }
+
+    async fn check_call(
+        &self,
+        _: tonic::Request<jarvis_contracts::v1::CheckCallRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::CheckCallResponse>, tonic::Status> {
+        Err(tonic::Status::permission_denied(
+            "connectors can only be changed on the Core host",
+        ))
+    }
+
+    async fn disconnect(
+        &self,
+        _: tonic::Request<jarvis_contracts::v1::DisconnectRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::ConnectorStatus>, tonic::Status> {
+        Err(tonic::Status::permission_denied(
+            "connectors can only be changed on the Core host",
+        ))
+    }
+
+    async fn read(
+        &self,
+        _: tonic::Request<jarvis_contracts::v1::ReadRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::ReadResponse>, tonic::Status> {
+        Err(tonic::Status::permission_denied(
+            "connectors can only be changed on the Core host",
+        ))
+    }
+}

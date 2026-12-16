@@ -440,3 +440,6 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 
 ## 0.5.3 — memory readable remotely
 * `MemoryService` reads over the TLS listener tested on real PostgreSQL (sensitive filtered, writes denied). No client UI uses it yet on any platform.
+
+## 0.6.0 — read-only views of the remaining services
+* Reads over the TLS listener tested on real PostgreSQL; writes/mailbox reads/revocation refused. Owner approved the read-only scope on 2026-12-16. No client uses these on any platform yet.

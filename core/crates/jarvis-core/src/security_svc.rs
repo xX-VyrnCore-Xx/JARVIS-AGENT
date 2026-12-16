@@ -121,3 +121,49 @@ impl SecurityService for Svc {
         Ok(Response::new(RevokeDeviceByPrintResponse { revoked }))
     }
 }
+
+/// Remote view of this service: reads pass to the normal handlers (default-deny policy, the device acts only as itself); every
+/// other call is refused before any policy is consulted (ADR-029).
+#[derive(Clone)]
+pub(crate) struct ReadOnlySecurity(pub(crate) Svc);
+
+#[tonic::async_trait]
+impl jarvis_contracts::v1::security_service_server::SecurityService for ReadOnlySecurity {
+    async fn audit(
+        &self,
+        req: tonic::Request<jarvis_contracts::v1::AuditRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::AuditResponse>, tonic::Status> {
+        <Svc as jarvis_contracts::v1::security_service_server::SecurityService>::audit(&self.0, req)
+            .await
+    }
+
+    async fn incidents(
+        &self,
+        req: tonic::Request<jarvis_contracts::v1::IncidentsRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::IncidentsResponse>, tonic::Status> {
+        <Svc as jarvis_contracts::v1::security_service_server::SecurityService>::incidents(
+            &self.0, req,
+        )
+        .await
+    }
+
+    async fn devices(
+        &self,
+        req: tonic::Request<jarvis_contracts::v1::DevicesRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::DevicesResponse>, tonic::Status> {
+        <Svc as jarvis_contracts::v1::security_service_server::SecurityService>::devices(
+            &self.0, req,
+        )
+        .await
+    }
+
+    async fn revoke_device(
+        &self,
+        _: tonic::Request<jarvis_contracts::v1::RevokeDeviceByPrintRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::RevokeDeviceByPrintResponse>, tonic::Status>
+    {
+        Err(tonic::Status::permission_denied(
+            "security settings can only be changed on the Core host",
+        ))
+    }
+}

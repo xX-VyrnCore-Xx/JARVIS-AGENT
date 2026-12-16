@@ -12,7 +12,10 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
-## Windows client library (after 0.5.3, no release)
+## 0.6.0 — 2026-12-16 — read-only views on the other device
+- Added (owner-approved read-only exposure): paired devices can read connector status, tool runs, agents, audit/incidents/devices and the dashboard facts (`system.read`, now seeded for the owner). All changes, mailbox reads and device revocation stay on the Core host (ADR-029, slice 50). Real-PostgreSQL test over the TLS listener. No client UI or .NET wrapper for these yet.
+
+## Windows client library (after 0.5.3)
 - Added: `Jarvis.Transport.MemoryReader` and `jarvis-device memories` (compiled; end-to-end NOT_RUN, no TLS 1.3 in .NET on macOS). The macOS app is unchanged, so no new release.
 - Not done, needs an owner decision: deleting conversations (the ledger is append-only by design, `jarvis_core_writer` has no DELETE on `core.turn`) and exposing connectors/tools/settings/security to paired devices.
 

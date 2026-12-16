@@ -426,6 +426,19 @@ impl Daemon {
             .add_service(MemoryServiceServer::new(crate::memory::ReadOnlyMemory(
                 svc.clone(),
             )))
+            .add_service(ConnectorServiceServer::new(
+                crate::connector_svc::ReadOnlyConnector(svc.clone()),
+            ))
+            .add_service(ToolServiceServer::new(crate::tools::ReadOnlyTools(
+                svc.clone(),
+            )))
+            .add_service(AgentServiceServer::new(crate::agent_svc::ReadOnlyAgents(
+                svc.clone(),
+            )))
+            .add_service(SecurityServiceServer::new(
+                crate::security_svc::ReadOnlySecurity(svc.clone()),
+            ))
+            .add_service(SystemServiceServer::new(svc.clone()))
             .add_service(PairingServiceServer::new(svc))
             .serve_with_incoming_shutdown(crate::remote::incoming(listener, tls), async move {
                 tokio::select! {

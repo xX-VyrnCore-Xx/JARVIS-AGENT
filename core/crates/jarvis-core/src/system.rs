@@ -18,8 +18,12 @@ impl SystemService for Svc {
         &self,
         req: Request<OverviewRequest>,
     ) -> Result<Response<OverviewResponse>, Status> {
-        // Local owner only: a paired remote device never reads the owner's connector list.
-        self.check_peer(&req)?;
+        // The local owner, or a paired device whose policy allows `system.read` (it acts only as itself).
+        if let crate::service::Caller::Device { principal, .. } = self.caller(&req).await? {
+            crate::stream::authorize(&self.0, &principal, "system.read").await?;
+        } else {
+            self.check_peer(&req)?;
+        }
         let d = &self.0;
         let connectors = d.store.list_connectors().await.unwrap_or_default();
         let inference = match d.inference_info.get() {

@@ -955,3 +955,118 @@ async fn a_paired_device_reads_non_sensitive_memories_and_never_writes_or_sees_s
         t.abort();
     }
 }
+
+/// Read-only views for a paired device: reads work when its policy allows them; every change (connectors, tools, agents,
+/// device revocation, mailbox reads) is refused even with allow rules; the dashboard facts need `system.read`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paired_device_gets_read_only_views_of_the_other_services() {
+    use jarvis_contracts::v1::{
+        AuditRequest, ConnectorStatusRequest, DevicesRequest, DisconnectRequest, ExecuteRequest,
+        IncidentsRequest, ListAgentsRequest, ListRunsRequest, OverviewRequest, ReadRequest,
+        RevokeDeviceByPrintRequest, agent_service_client::AgentServiceClient,
+        connector_service_client::ConnectorServiceClient,
+        security_service_client::SecurityServiceClient, system_service_client::SystemServiceClient,
+        tool_service_client::ToolServiceClient,
+    };
+    let e = boot().await;
+    let code = pairing_code(&e, "viewer2").await;
+    let dev = Identity::generate("viewer2").unwrap();
+    pair(&e, &dev, &code).await.unwrap();
+    let now = OffsetDateTime::now_utc();
+    for a in [
+        "connector.read",
+        "tool.runs.read",
+        "agent.read",
+        "security.read",
+        "connector.write",
+        "tool.execute",
+        "agent.decide",
+        "security.revoke",
+    ] {
+        e.store
+            .add_rule("viewer2", a, Effect::Allow, now)
+            .await
+            .unwrap();
+    }
+    let ch = remote(e.addr, &dev, e.server_fp).await.unwrap();
+    let p = || "viewer2".to_string();
+    let denied = |c: tonic::Code| assert_eq!(c, tonic::Code::PermissionDenied);
+    // Reads pass.
+    let mut conn = ConnectorServiceClient::new(ch.clone());
+    conn.status(ConnectorStatusRequest { principal_id: p() })
+        .await
+        .unwrap();
+    ToolServiceClient::new(ch.clone())
+        .list_runs(ListRunsRequest {
+            principal_id: p(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    AgentServiceClient::new(ch.clone())
+        .list(ListAgentsRequest { principal_id: p() })
+        .await
+        .unwrap();
+    let mut sec = SecurityServiceClient::new(ch.clone());
+    sec.audit(AuditRequest {
+        principal_id: p(),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    sec.incidents(IncidentsRequest { principal_id: p() })
+        .await
+        .unwrap();
+    sec.devices(DevicesRequest { principal_id: p() })
+        .await
+        .unwrap();
+    // Changes and mailbox reads are refused on the listener, allow rules or not.
+    denied(
+        conn.disconnect(DisconnectRequest {
+            principal_id: p(),
+            ..Default::default()
+        })
+        .await
+        .unwrap_err()
+        .code(),
+    );
+    denied(
+        conn.read(ReadRequest {
+            principal_id: p(),
+            ..Default::default()
+        })
+        .await
+        .unwrap_err()
+        .code(),
+    );
+    denied(
+        ToolServiceClient::new(ch.clone())
+            .execute(ExecuteRequest {
+                principal_id: p(),
+                ..Default::default()
+            })
+            .await
+            .unwrap_err()
+            .code(),
+    );
+    denied(
+        sec.revoke_device(RevokeDeviceByPrintRequest {
+            principal_id: p(),
+            ..Default::default()
+        })
+        .await
+        .unwrap_err()
+        .code(),
+    );
+    // The dashboard facts need their own rule.
+    let mut sys = SystemServiceClient::new(ch);
+    denied(sys.overview(OverviewRequest {}).await.unwrap_err().code());
+    e.store
+        .add_rule("viewer2", "system.read", Effect::Allow, now)
+        .await
+        .unwrap();
+    sys.overview(OverviewRequest {}).await.unwrap();
+    for t in e.tasks {
+        t.abort();
+    }
+}

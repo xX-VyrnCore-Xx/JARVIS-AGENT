@@ -29,7 +29,7 @@ impl Svc {
 
     /// Authenticates either the local owner or a paired, non-revoked remote device. The device
     /// principal comes from the certificate binding, never from the request.
-    async fn caller<T>(&self, req: &Request<T>) -> Result<Caller, Status> {
+    pub(crate) async fn caller<T>(&self, req: &Request<T>) -> Result<Caller, Status> {
         if let Some(info) = req.extensions().get::<RemoteInfo>() {
             return match self.0.store.device_principal(&info.fingerprint).await {
                 Ok(Some(principal)) => Ok(Caller::Device {

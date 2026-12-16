@@ -1012,3 +1012,55 @@ mod capability_tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+/// Remote view of this service: reads pass to the normal handlers (default-deny policy, the device acts only as itself); every
+/// other call is refused before any policy is consulted (ADR-029).
+#[derive(Clone)]
+pub(crate) struct ReadOnlyTools(pub(crate) Svc);
+
+#[tonic::async_trait]
+impl jarvis_contracts::v1::tool_service_server::ToolService for ReadOnlyTools {
+    async fn propose(
+        &self,
+        _: tonic::Request<jarvis_contracts::v1::ProposeRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::ProposeResponse>, tonic::Status> {
+        Err(tonic::Status::permission_denied(
+            "tools can only be changed on the Core host",
+        ))
+    }
+
+    async fn approve(
+        &self,
+        _: tonic::Request<jarvis_contracts::v1::ApproveRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::ApproveResponse>, tonic::Status> {
+        Err(tonic::Status::permission_denied(
+            "tools can only be changed on the Core host",
+        ))
+    }
+
+    async fn execute(
+        &self,
+        _: tonic::Request<jarvis_contracts::v1::ExecuteRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::ExecuteResponse>, tonic::Status> {
+        Err(tonic::Status::permission_denied(
+            "tools can only be changed on the Core host",
+        ))
+    }
+
+    async fn cancel(
+        &self,
+        _: tonic::Request<jarvis_contracts::v1::CancelRunRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::CancelRunResponse>, tonic::Status> {
+        Err(tonic::Status::permission_denied(
+            "tools can only be changed on the Core host",
+        ))
+    }
+
+    async fn list_runs(
+        &self,
+        req: tonic::Request<jarvis_contracts::v1::ListRunsRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::ListRunsResponse>, tonic::Status> {
+        <Svc as jarvis_contracts::v1::tool_service_server::ToolService>::list_runs(&self.0, req)
+            .await
+    }
+}

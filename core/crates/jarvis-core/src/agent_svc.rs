@@ -99,3 +99,27 @@ impl AgentService for Svc {
         }))
     }
 }
+
+/// Remote view of this service: reads pass to the normal handlers (default-deny policy, the device acts only as itself); every
+/// other call is refused before any policy is consulted (ADR-029).
+#[derive(Clone)]
+pub(crate) struct ReadOnlyAgents(pub(crate) Svc);
+
+#[tonic::async_trait]
+impl jarvis_contracts::v1::agent_service_server::AgentService for ReadOnlyAgents {
+    async fn list(
+        &self,
+        req: tonic::Request<jarvis_contracts::v1::ListAgentsRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::ListAgentsResponse>, tonic::Status> {
+        <Svc as jarvis_contracts::v1::agent_service_server::AgentService>::list(&self.0, req).await
+    }
+
+    async fn decide(
+        &self,
+        _: tonic::Request<jarvis_contracts::v1::DecideAgentRequest>,
+    ) -> Result<tonic::Response<jarvis_contracts::v1::DecideAgentResponse>, tonic::Status> {
+        Err(tonic::Status::permission_denied(
+            "agents can only be changed on the Core host",
+        ))
+    }
+}

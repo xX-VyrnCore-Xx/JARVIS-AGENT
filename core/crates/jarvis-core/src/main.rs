@@ -460,6 +460,7 @@ async fn main() -> std::process::ExitCode {
                         "autonomy.control",
                         "security.read",
                         "security.devices",
+                        "system.read",
                     ],
                     time::OffsetDateTime::now_utc(),
                 )
