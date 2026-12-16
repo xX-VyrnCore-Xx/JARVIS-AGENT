@@ -33,6 +33,13 @@ that work and record it in `docs/CONFLICTS.md`.
 - The Core accepts TLS 1.3 only, so the client needs Windows 11 / Server 2022 (ADR-030). The macOS box skipped the cross-language
   test `core/crates/jarvis-core/tests/remote.rs::the_dotnet_device_transport_pairs_with_the_real_core_and_is_pinned`.
 
+## State of the Core and the macOS client at release 0.7.1 (read before Step 0)
+- Conversations: `ListConversations`, `RenameConversation`, `ArchiveConversation` (+ `include_archived`, `archived` field). There is no deletion by design (append-only ledger); archive instead. `.NET` wrappers exist for list/history/rename/archive (`jarvis-device archive`).
+- The Core runs as the least-privilege database role `jarvis_core_runtime` (migration 0031, ADR-031). Irrelevant to the client, but a restore on a new cluster creates it by itself.
+- Chat answers mail/calendar questions deterministically through `connector.read` (owner policy); remote devices still only read, never change, connectors.
+- macOS voice behaviour to mirror on Windows: replies are short (max three sentences); TTS defaults to **Italian** and uses English only for clearly English text; playback starts after the first synthesized sentence while the rest renders (REQ-VOC latency); the wake word "JARVIS" is an opt-in always-listening mode: local STT on each utterance, everything without the name is dropped, "JARVIS" alone arms the next utterance as the command, the microphone is closed while JARVIS speaks. The pure matcher is `apps/macos/JarvisClientKit/Sources/JarvisClientKit/WakeWord.swift` (port it with the same tests).
+- Not yet verified anywhere: live microphone/wake word on real speech, the .NET transport against the real Core (needs TLS 1.3, i.e. Windows 11), real Google reads.
+
 ## Step 0 — verify the foundations on Windows (before writing anything new)
 1. Install what is missing: .NET 10 SDK, Visual Studio 2026 (or Build Tools) with the WinUI/Windows App SDK workload, protoc/buf
    are NOT needed (Grpc.Tools bundles protoc). Rust + PostgreSQL are only needed if you run the Core on this PC.
