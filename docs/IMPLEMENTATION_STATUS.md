@@ -434,3 +434,6 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 
 ## 0.5.1 — rename conversations
 * Core `RenameConversation` tested on real PostgreSQL via the TLS listener. Rename button not seen on a live screen. .NET `ConversationClient` and CLI history commands: built, end-to-end run NOT_RUN on this host.
+
+## 0.5.2 — goals readable remotely
+* `AutomationService` reads over the TLS listener tested on real PostgreSQL; writes denied. .NET `goals` command compiled, not run end-to-end here.

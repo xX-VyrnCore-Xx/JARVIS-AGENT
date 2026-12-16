@@ -10,7 +10,7 @@ static string? Arg(string[] a, string name)
     return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
 }
 
-if (args.Length < 1 || (args[0] is not ("pair" or "revoke" or "conversations" or "history" or "rename")))
+if (args.Length < 1 || (args[0] is not ("pair" or "revoke" or "conversations" or "history" or "rename" or "goals")))
 {
     Console.Error.WriteLine("usage: jarvis-device pair|revoke --host H --port P --fingerprint HEX --identity-dir DIR [--code CODE] [--name NAME]");
     return 2;
@@ -55,6 +55,16 @@ try
         }
 
         using var channel = PinnedChannel.Create(host, p, fp, device);
+        if (args[0] == "goals")
+        {
+            foreach (var g in await new GoalsReader(channel, principal).ListAsync())
+            {
+                Console.WriteLine($"{g.Id}\t{g.State}\t{g.CriteriaMet}/{g.CriteriaTotal}\t{g.Description}");
+            }
+
+            return 0;
+        }
+
         var chat = new ConversationClient(channel, principal);
         var conv = Arg(args, "conversation");
         if (args[0] == "conversations")

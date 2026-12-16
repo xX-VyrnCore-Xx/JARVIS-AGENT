@@ -12,6 +12,10 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.5.2 — 2026-12-16 — goals on the other device (read-only)
+- Added: paired devices can read goals, triggers and the autonomy state (`ReadOnlyAutomation`); all writes stay on the Core host (ADR-029, slice 48). .NET `GoalsReader` and `jarvis-device goals` (compiled; end-to-end run NOT_RUN on this host, no TLS 1.3 in .NET on macOS). Real-PostgreSQL test over the TLS listener.
+- Not done: memory, connectors, tools, settings and security views for remote devices; writing goals from a second device.
+
 ## 0.5.1 — 2026-12-16 — rename conversations, history from the .NET client
 - Added: `ConversationService.RenameConversation` (own conversations only, title 1–200 characters, turns untouched; owner action `conversation.rename`), a "Rinomina" button in the chat, `Jarvis.Transport.ConversationClient` and `jarvis-device conversations|history|rename`. Tested against real PostgreSQL over the TLS listener (rename from a second device, blank title refused, stranger cannot rename); the .NET CLI path is compiled but its end-to-end run is SKIPPED on this Mac (no TLS 1.3 in .NET here) and still needs Windows 11/Linux.
 

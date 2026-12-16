@@ -592,3 +592,99 @@ impl AutomationService for Svc {
         Ok(Response::new(SetPolicyResponse {}))
     }
 }
+
+/// What a paired remote device may do with goals: look, never change. Approving a goal, adding a trigger, starting a run and
+/// every autonomy control stay on the Core host, whatever the device's policy rules say, because a stolen device must not be
+/// able to give the Core power or switch the kill switch off (ADR-029).
+#[derive(Clone)]
+pub(crate) struct ReadOnlyAutomation(pub(crate) Svc);
+
+fn host_only<T>() -> Result<Response<T>, Status> {
+    Err(Status::permission_denied(
+        "goals and autonomy can only be changed on the Core host",
+    ))
+}
+
+#[tonic::async_trait]
+impl AutomationService for ReadOnlyAutomation {
+    async fn list_goals(
+        &self,
+        req: Request<ListGoalsRequest>,
+    ) -> Result<Response<ListGoalsResponse>, Status> {
+        AutomationService::list_goals(&self.0, req).await
+    }
+
+    async fn list_triggers(
+        &self,
+        req: Request<ListTriggersRequest>,
+    ) -> Result<Response<ListTriggersResponse>, Status> {
+        AutomationService::list_triggers(&self.0, req).await
+    }
+
+    async fn autonomy(
+        &self,
+        req: Request<AutonomyRequest>,
+    ) -> Result<Response<AutonomyResponse>, Status> {
+        AutomationService::autonomy(&self.0, req).await
+    }
+
+    async fn create_goal(
+        &self,
+        _: Request<CreateGoalRequest>,
+    ) -> Result<Response<CreateGoalResponse>, Status> {
+        host_only()
+    }
+
+    async fn move_goal(
+        &self,
+        _: Request<MoveGoalRequest>,
+    ) -> Result<Response<MoveGoalResponse>, Status> {
+        host_only()
+    }
+
+    async fn attest(&self, _: Request<AttestRequest>) -> Result<Response<AttestResponse>, Status> {
+        host_only()
+    }
+
+    async fn add_trigger(
+        &self,
+        _: Request<AddTriggerRequest>,
+    ) -> Result<Response<AddTriggerResponse>, Status> {
+        host_only()
+    }
+
+    async fn run_goal_now(
+        &self,
+        _: Request<RunGoalNowRequest>,
+    ) -> Result<Response<RunGoalNowResponse>, Status> {
+        host_only()
+    }
+
+    async fn set_trigger(
+        &self,
+        _: Request<SetTriggerRequest>,
+    ) -> Result<Response<SetTriggerResponse>, Status> {
+        host_only()
+    }
+
+    async fn set_autonomy(
+        &self,
+        _: Request<AutonomySwitchRequest>,
+    ) -> Result<Response<AutonomySwitchResponse>, Status> {
+        host_only()
+    }
+
+    async fn set_level(
+        &self,
+        _: Request<SetLevelRequest>,
+    ) -> Result<Response<SetLevelResponse>, Status> {
+        host_only()
+    }
+
+    async fn set_policy(
+        &self,
+        _: Request<SetPolicyRequest>,
+    ) -> Result<Response<SetPolicyResponse>, Status> {
+        host_only()
+    }
+}

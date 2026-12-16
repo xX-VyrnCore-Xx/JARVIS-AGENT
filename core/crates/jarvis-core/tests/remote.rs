@@ -777,3 +777,67 @@ async fn a_device_paired_as_the_owner_lists_the_same_conversations_and_a_strange
         t.abort();
     }
 }
+
+/// A paired device sees goals and the autonomy state but cannot change anything, even with allow rules for the writes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paired_device_can_read_goals_and_autonomy_but_never_change_them() {
+    use jarvis_contracts::v1::{
+        AutonomyRequest, AutonomySwitchRequest, ListGoalsRequest, ListTriggersRequest,
+        automation_service_client::AutomationServiceClient,
+    };
+    let e = boot().await;
+    let code = pairing_code(&e, "goal-viewer").await;
+    let dev = Identity::generate("viewer").unwrap();
+    pair(&e, &dev, &code).await.unwrap();
+    let now = OffsetDateTime::now_utc();
+    for a in [
+        "goal.read",
+        "autonomy.read",
+        "autonomy.control",
+        "goal.write",
+    ] {
+        e.store
+            .add_rule("goal-viewer", a, Effect::Allow, now)
+            .await
+            .unwrap();
+    }
+    let mut c = AutomationServiceClient::new(remote(e.addr, &dev, e.server_fp).await.unwrap());
+    c.list_goals(ListGoalsRequest {
+        principal_id: "goal-viewer".into(),
+    })
+    .await
+    .unwrap();
+    c.list_triggers(ListTriggersRequest {
+        principal_id: "goal-viewer".into(),
+    })
+    .await
+    .unwrap();
+    c.autonomy(AutonomyRequest {
+        principal_id: "goal-viewer".into(),
+    })
+    .await
+    .unwrap();
+    let off = c
+        .set_autonomy(AutonomySwitchRequest {
+            principal_id: "goal-viewer".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(off.code(), tonic::Code::PermissionDenied);
+    // Without the read rule the device sees nothing either.
+    let code2 = pairing_code(&e, "no-rules").await;
+    let dev2 = Identity::generate("norules").unwrap();
+    pair(&e, &dev2, &code2).await.unwrap();
+    let mut c2 = AutomationServiceClient::new(remote(e.addr, &dev2, e.server_fp).await.unwrap());
+    let denied = c2
+        .list_goals(ListGoalsRequest {
+            principal_id: "no-rules".into(),
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(denied.code(), tonic::Code::PermissionDenied);
+    for t in e.tasks {
+        t.abort();
+    }
+}

@@ -38,3 +38,18 @@ public sealed class ConversationClient(GrpcChannel channel, string principalId)
             new RenameConversationRequest { PrincipalId = principalId, ConversationId = conversationId, Title = title },
             deadline: Deadline(), cancellationToken: ct).ConfigureAwait(false);
 }
+
+/// <summary>One goal as the Core reports it.</summary>
+public sealed record GoalSummary(string Id, string Description, string State, int RunsStarted, int BudgetRuns, long CriteriaMet, long CriteriaTotal);
+
+/// <summary>Goals and the autonomy state, read-only: a paired device can look but never change them (ADR-029).</summary>
+public sealed class GoalsReader(GrpcChannel channel, string principalId)
+{
+    private readonly AutomationService.AutomationServiceClient _c = new(channel);
+
+    public async Task<IReadOnlyList<GoalSummary>> ListAsync(CancellationToken ct = default)
+    {
+        var r = await _c.ListGoalsAsync(new ListGoalsRequest { PrincipalId = principalId }, deadline: DateTime.UtcNow.AddSeconds(10), cancellationToken: ct).ConfigureAwait(false);
+        return [.. r.Goals.Select(g => new GoalSummary(g.GoalId, g.Description, g.State, g.RunsStarted, g.BudgetRuns, g.CriteriaMet, g.CriteriaTotal))];
+    }
+}
