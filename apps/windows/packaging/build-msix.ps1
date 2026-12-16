@@ -25,7 +25,7 @@ $stage = Join-Path $Output 'layout'
 if (Test-Path $Output) { Remove-Item $Output -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
 
-dotnet publish (Join-Path $root 'src/Jarvis.App/Jarvis.App.csproj') -c Release -p:Platform=x64 -r win-x64 --self-contained -o $stage
+dotnet publish (Join-Path $root 'src/Jarvis.App/Jarvis.App.csproj') -c Release -p:Platform=x64 -r win-x64 --self-contained -p:RestorePackagesWithLockFile=false -p:RestoreLockedMode=false -o $stage
 if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
 
 # Placeholder-free assets: flat tiles in the brand background, generated here (no binary assets in the repo).
