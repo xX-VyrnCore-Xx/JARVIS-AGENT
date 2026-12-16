@@ -31,6 +31,20 @@ internal sealed class PullingDevice : IPlaybackDevice
     }
 }
 
+/// <summary>Runs only where both an Italian and an English Windows voice are installed; otherwise it is reported as skipped, not passed.</summary>
+public sealed class SapiVoicesFactAttribute : FactAttribute
+{
+    public SapiVoicesFactAttribute()
+    {
+        using var s = new SapiSpeech();
+        var v = s.InstalledVoices;
+        if (!v.Any(x => x.Contains("(it-", StringComparison.Ordinal)) || !v.Any(x => x.Contains("(en-", StringComparison.Ordinal)))
+        {
+            Skip = "needs an installed Italian and English Windows voice";
+        }
+    }
+}
+
 public class PlatformTests
 {
     private static double Rms(float[] s) => Math.Sqrt(s.Sum(x => (double)x * x) / Math.Max(1, s.Length));
@@ -60,7 +74,7 @@ public class PlatformTests
         Assert.InRange(crossings, 435, 445); // 440 Hz for one second
     }
 
-    [Fact]
+    [SapiVoicesFact]
     public void Offline_speech_renders_italian_and_english_with_the_voice_it_really_used()
     {
         using var s = new SapiSpeech();
