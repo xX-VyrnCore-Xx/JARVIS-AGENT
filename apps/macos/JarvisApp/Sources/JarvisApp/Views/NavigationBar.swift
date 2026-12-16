@@ -20,10 +20,17 @@ struct NavigationBar: View {
 
     private func badge(_ item: NavItem) -> Int {
         switch item {
+        case .goals: model.goalRows.filter { $0.state == "DRAFT" }.count
         case .agents: model.agentRows.filter { $0.state == "PROPOSED" }.count
         case .tools: model.overview?.pendingApprovals ?? 0
         default: 0
         }
+    }
+
+    /// ⌘1…⌘9 for the first nine sections; the rest are reached from the bar or the «Vai» menu.
+    private func shortcut(_ item: NavItem) -> KeyEquivalent {
+        let i = (NavItem.allCases.firstIndex(of: item) ?? 0) + 1
+        return i <= 9 ? KeyEquivalent(Character("\(i)")) : KeyEquivalent(Character("\u{F8FF}"))
     }
 
     private func pill(_ item: NavItem) -> some View {
@@ -45,7 +52,7 @@ struct NavigationBar: View {
         }
         .buttonStyle(.plain)
         .help(item.title + (badge(item) > 0 ? " — \(badge(item)) in attesa" : ""))
-        .keyboardShortcut(KeyEquivalent(Character("\(NavItem.allCases.firstIndex(of: item).map { $0 + 1 } ?? 0)")), modifiers: .command)
+        .keyboardShortcut(shortcut(item), modifiers: .command)
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(on ? .isSelected : [])
     }

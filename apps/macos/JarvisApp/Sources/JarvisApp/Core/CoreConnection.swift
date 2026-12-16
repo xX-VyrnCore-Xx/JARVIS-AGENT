@@ -40,6 +40,20 @@ struct AgentRow: Sendable, Equatable, Identifiable {
     var tools: [String], scopes: [String], model: String, supervisor: String, maxToolCalls: UInt64, maxSeconds: UInt64
 }
 
+struct GoalRow: Sendable, Equatable, Identifiable {
+    var id: String, description: String, state: String, priority: Int, runsStarted: Int, budgetRuns: Int
+    var met: Int, total: Int, needsReview: Bool, blockedBy: String, actions: [String], criteria: [String]
+}
+struct TriggerRow: Sendable, Equatable, Identifiable {
+    var id: String, goalID: String, goal: String, kind: String, arg: Int, enabled: Bool, lastFire: Int, expires: Int, fires: Int
+}
+struct AutonomyInfo: Sendable, Equatable {
+    var suspended: Bool, quietStart: Int, quietEnd: Int, maxPerDay: Int, maxConcurrent: Int, maxSeconds: Int, starts24h: Int
+}
+struct AuditLine: Sendable, Equatable, Identifiable { var id: Int, at: Int, actor: String, action: String, subject: String, outcome: String }
+struct AuditInfo: Sendable, Equatable { var intact: Bool, records: Int, problem: String, tail: [AuditLine] }
+struct DeviceRow: Sendable, Equatable, Identifiable { var id: String, short: String, principal: String, pairedAt: Int, revokedAt: Int }
+struct IncidentRow: Sendable, Equatable, Identifiable { var id: String, state: String, severity: String }
 struct GoogleItem: Sendable, Equatable, Identifiable {
     var title: String, subtitle: String, when: String, detail: String
     var id: String { title + subtitle + when }
@@ -345,6 +359,96 @@ actor CoreConnection {
         var c = Jarvis_V1_CancelRunRequest(); c.principalID = ownerPrincipal; c.runID = run
         var options = CallOptions.defaults; options.timeout = .seconds(10)
         _ = try await Jarvis_V1_ToolService.Client(wrapping: client).cancel(c, options: options)
+    }
+
+    // MARK: Goals, automations, security
+
+    private var shortOptions: CallOptions { var o = CallOptions.defaults; o.timeout = .seconds(8); return o }
+
+    func goals() async throws -> [GoalRow] {
+        var r = Jarvis_V1_ListGoalsRequest(); r.principalID = ownerPrincipal
+        return try await Jarvis_V1_AutomationService.Client(wrapping: client).listGoals(r, options: shortOptions).goals.map {
+            GoalRow(
+                id: $0.goalID, description: $0.description_p, state: $0.state, priority: Int($0.priority), runsStarted: Int($0.runsStarted),
+                budgetRuns: Int($0.budgetRuns), met: Int($0.criteriaMet), total: Int($0.criteriaTotal), needsReview: $0.needsReview,
+                blockedBy: $0.blockedBy, actions: $0.scopeActions, criteria: $0.criteria)
+        }
+    }
+
+    func createGoal(description: String, criteria: [String], actions: [String], budget: Int, priority: Int) async throws {
+        var r = Jarvis_V1_CreateGoalRequest()
+        r.principalID = ownerPrincipal; r.description_p = description; r.criteria = criteria; r.actions = actions
+        r.budgetRuns = Int32(budget); r.priority = Int32(priority)
+        _ = try await Jarvis_V1_AutomationService.Client(wrapping: client).createGoal(r, options: shortOptions)
+    }
+
+    func move(goal: String, to state: String) async throws {
+        var r = Jarvis_V1_MoveGoalRequest(); r.principalID = ownerPrincipal; r.goalID = goal; r.to = state
+        _ = try await Jarvis_V1_AutomationService.Client(wrapping: client).moveGoal(r, options: shortOptions)
+    }
+
+    func attest(goal: String, key: String, ok: Bool) async throws {
+        var r = Jarvis_V1_AttestRequest(); r.principalID = ownerPrincipal; r.goalID = goal; r.key = key; r.ok = ok; r.detail = "confermato dal proprietario"
+        _ = try await Jarvis_V1_AutomationService.Client(wrapping: client).attest(r, options: shortOptions)
+    }
+
+    func triggers() async throws -> [TriggerRow] {
+        var r = Jarvis_V1_ListTriggersRequest(); r.principalID = ownerPrincipal
+        return try await Jarvis_V1_AutomationService.Client(wrapping: client).listTriggers(r, options: shortOptions).triggers.map {
+            TriggerRow(
+                id: $0.triggerID, goalID: $0.goalID, goal: $0.goal, kind: $0.kind, arg: Int($0.arg), enabled: $0.enabled, lastFire: Int($0.lastFire),
+                expires: Int($0.expires), fires: Int($0.fires))
+        }
+    }
+
+    func addTrigger(goal: String, kind: String, everySeconds: Int, minuteOfDay: Int) async throws {
+        var r = Jarvis_V1_AddTriggerRequest()
+        r.principalID = ownerPrincipal; r.goalID = goal; r.kind = kind; r.everySeconds = Int64(everySeconds); r.minuteOfDay = Int64(minuteOfDay)
+        r.tzOffsetMin = Int64(TimeZone.current.secondsFromGMT() / 60); r.validDays = 90
+        _ = try await Jarvis_V1_AutomationService.Client(wrapping: client).addTrigger(r, options: shortOptions)
+    }
+
+    func set(trigger: String, enabled: Bool) async throws {
+        var r = Jarvis_V1_SetTriggerRequest(); r.principalID = ownerPrincipal; r.triggerID = trigger; r.enabled = enabled
+        _ = try await Jarvis_V1_AutomationService.Client(wrapping: client).setTrigger(r, options: shortOptions)
+    }
+
+    func autonomy() async throws -> AutonomyInfo {
+        var r = Jarvis_V1_AutonomyRequest(); r.principalID = ownerPrincipal
+        let a = try await Jarvis_V1_AutomationService.Client(wrapping: client).autonomy(r, options: shortOptions)
+        return AutonomyInfo(
+            suspended: a.suspended, quietStart: Int(a.quietStart), quietEnd: Int(a.quietEnd), maxPerDay: Int(a.maxRunsPerDay),
+            maxConcurrent: Int(a.maxConcurrent), maxSeconds: Int(a.maxRunSecs), starts24h: Int(a.starts24H))
+    }
+
+    func switchAutonomy(suspend: Bool) async throws -> Int {
+        var r = Jarvis_V1_AutonomySwitchRequest(); r.principalID = ownerPrincipal; r.suspend = suspend
+        return Int(try await Jarvis_V1_AutomationService.Client(wrapping: client).setAutonomy(r, options: shortOptions).runsCancelled)
+    }
+
+    func audit(limit: Int = 40) async throws -> AuditInfo {
+        var r = Jarvis_V1_AuditRequest(); r.principalID = ownerPrincipal; r.limit = Int32(limit)
+        let a = try await Jarvis_V1_SecurityService.Client(wrapping: client).audit(r, options: shortOptions)
+        return AuditInfo(
+            intact: a.intact, records: Int(a.records), problem: a.problem,
+            tail: a.tail.map { AuditLine(id: Int($0.seq), at: Int($0.at), actor: $0.actor, action: $0.action, subject: $0.subject, outcome: $0.outcome) })
+    }
+
+    func incidents() async throws -> [IncidentRow] {
+        var r = Jarvis_V1_IncidentsRequest(); r.principalID = ownerPrincipal
+        return try await Jarvis_V1_SecurityService.Client(wrapping: client).incidents(r, options: shortOptions).incidents.map { IncidentRow(id: $0.incidentID, state: $0.state, severity: $0.severity) }
+    }
+
+    func devices() async throws -> [DeviceRow] {
+        var r = Jarvis_V1_DevicesRequest(); r.principalID = ownerPrincipal
+        return try await Jarvis_V1_SecurityService.Client(wrapping: client).devices(r, options: shortOptions).devices.map {
+            DeviceRow(id: $0.fingerprint, short: $0.short, principal: $0.principal, pairedAt: Int($0.pairedAt), revokedAt: Int($0.revokedAt))
+        }
+    }
+
+    func revoke(device fingerprint: String) async throws {
+        var r = Jarvis_V1_RevokeDeviceByPrintRequest(); r.principalID = ownerPrincipal; r.fingerprint = fingerprint
+        _ = try await Jarvis_V1_SecurityService.Client(wrapping: client).revokeDevice(r, options: shortOptions)
     }
 
     func agents() async throws -> [AgentRow] {

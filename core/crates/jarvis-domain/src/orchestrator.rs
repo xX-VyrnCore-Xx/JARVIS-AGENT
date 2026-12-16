@@ -68,12 +68,116 @@ pub fn builtin_agents() -> Vec<AgentManifest> {
             &["workspace"],
         ),
         agent(
+            "clerk",
+            "Answers with the machine's clock and exact arithmetic; touches no file and no network",
+            &["time.now", "calc.eval"],
+            &["conversation"],
+        ),
+        agent(
             "keeper",
             "Looks after the owner's memories: recalls and records them under the memory rules",
             &[],
             &["memory"],
         ),
     ]
+}
+
+fn step(id: &str, tool: &str, args: &[(&str, &str)]) -> plan::Node {
+    plan::Node {
+        id: id.to_owned(),
+        tool: tool.to_owned(),
+        args: args
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect(),
+        depends_on: Vec::new(),
+        precondition: String::new(),
+        expected_effect: "none (read only)".to_owned(),
+        estimated_bytes: 0,
+        verification: "none".to_owned(),
+        compensation_hint: String::new(),
+    }
+}
+
+fn mentions(s: &str, words: &[&str]) -> bool {
+    words.iter().any(|w| s.contains(w))
+}
+
+/// The text after the first of `markers`, trimmed of quotes and closing punctuation.
+fn after(s: &str, markers: &[&str]) -> Option<String> {
+    markers.iter().find_map(|m| {
+        s.find(m).map(|i| {
+            s[i + m.len()..]
+                .trim()
+                .trim_matches(|c: char| matches!(c, '"' | '\'' | '`' | '.' | '?' | '!' | ','))
+                .trim()
+                .to_owned()
+        })
+    })
+}
+
+/// Turns a plain request into a read-only plan for the sub-agents (REQ-AGT-001), or `None` when the text is not one.
+/// Fixed rules, no model: the clock, an overview of the workspace and a text search across it. Everything it can ask for is
+/// read-only; anything that changes a file goes through the file proposal path with the owner's approval.
+#[must_use]
+pub fn delegation(text: &str) -> Option<Plan> {
+    let lower = text.to_lowercase();
+    let s = lower.trim();
+    let mut nodes = Vec::new();
+    if mentions(
+        s,
+        &[
+            "che ore",
+            "che ora",
+            "che giorno",
+            "data di oggi",
+            "what time",
+            "what day",
+            "today's date",
+            "current time",
+        ],
+    ) {
+        nodes.push(step("clock", "time.now", &[]));
+    }
+    if mentions(
+        s,
+        &[
+            "panoramica",
+            "overview of the workspace",
+            "overview of my workspace",
+            "struttura della cartella di lavoro",
+            "struttura del workspace",
+            "workspace tree",
+            "albero dei file",
+        ],
+    ) {
+        nodes.push(step("tree", "fs.tree", &[("path", ".")]));
+        nodes.push(step("top", "fs.list", &[("path", ".")]));
+    } else if let Some(q) = after(
+        s,
+        &[
+            "cerca nei file ",
+            "cerca nel workspace ",
+            "cerca nella cartella di lavoro ",
+            "search the files for ",
+            "search my files for ",
+            "search the workspace for ",
+            "search files for ",
+        ],
+    )
+    .filter(|q| !q.is_empty() && q.len() <= 200)
+    {
+        nodes.push(step("find", "fs.search", &[("path", "."), ("query", &q)]));
+    }
+    if nodes.is_empty() {
+        return None;
+    }
+    Some(Plan {
+        goal_id: "chat".to_owned(),
+        plan_id: "chat-request".to_owned(),
+        revision: 1,
+        nodes,
+    })
 }
 
 /// A step given to an agent.
@@ -182,6 +286,33 @@ mod tests {
             revision: 1,
             nodes,
         }
+    }
+
+    #[test]
+    fn plain_requests_become_read_only_plans() {
+        let p = delegation("Che ore sono?").unwrap();
+        assert_eq!(p.nodes.len(), 1);
+        assert_eq!(p.nodes[0].tool, "time.now");
+        let p = delegation("Dammi una panoramica del workspace").unwrap();
+        assert_eq!(
+            p.nodes.iter().map(|n| n.tool.as_str()).collect::<Vec<_>>(),
+            ["fs.tree", "fs.list"]
+        );
+        let p = delegation("Cerca nei file fattura marzo.").unwrap();
+        assert_eq!(p.nodes[0].tool, "fs.search");
+        assert_eq!(p.nodes[0].args[1].1, "fattura marzo");
+        let p = delegation("what time is it? search the files for budget").unwrap();
+        assert_eq!(p.nodes.len(), 2);
+        for n in &p.nodes {
+            assert!(
+                tool::manifest(&n.tool).is_some_and(|m| m.risk == Risk::Low),
+                "{}",
+                n.tool
+            );
+        }
+        assert!(plan::validate(&p).is_ok());
+        assert!(delegation("raccontami una barzelletta").is_none());
+        assert!(delegation("cancella tutti i file").is_none());
     }
 
     #[test]

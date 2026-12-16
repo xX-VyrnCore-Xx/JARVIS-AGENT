@@ -641,3 +641,162 @@ message DecideAgentResponse {
   string state = 1;
   uint64 cancelled_runs = 2;     // live runs stopped by a revoke
 }
+
+// AutomationService: the owner's goals and the schedules that start them (REQ-GOAL-*, REQ-AUT-*). Only the owner device may
+// approve a goal, add a trigger or flip the kill switch.
+service AutomationService {
+  rpc ListGoals(ListGoalsRequest) returns (ListGoalsResponse);
+  rpc CreateGoal(CreateGoalRequest) returns (CreateGoalResponse);
+  rpc MoveGoal(MoveGoalRequest) returns (MoveGoalResponse);
+  rpc Attest(AttestRequest) returns (AttestResponse);
+  rpc ListTriggers(ListTriggersRequest) returns (ListTriggersResponse);
+  rpc AddTrigger(AddTriggerRequest) returns (AddTriggerResponse);
+  rpc SetTrigger(SetTriggerRequest) returns (SetTriggerResponse);
+  rpc Autonomy(AutonomyRequest) returns (AutonomyResponse);
+  rpc SetAutonomy(AutonomySwitchRequest) returns (AutonomySwitchResponse);
+}
+
+message GoalInfo {
+  string goal_id = 1;
+  string description = 2;
+  string state = 3;
+  int32 priority = 4;
+  int32 runs_started = 5;
+  int32 budget_runs = 6;
+  int64 criteria_met = 7;
+  int64 criteria_total = 8;
+  bool needs_review = 9;
+  string blocked_by = 10;
+  repeated string scope_actions = 11;
+  repeated string criteria = 12;
+}
+message ListGoalsRequest { string principal_id = 1; }
+message ListGoalsResponse { repeated GoalInfo goals = 1; }
+message CreateGoalRequest {
+  string principal_id = 1;
+  string description = 2;
+  // One measurable criterion per entry, free text; the Core keys them c1, c2, ...
+  repeated string criteria = 3;
+  // Actions the goal may use, for example tool.fs.tree.
+  repeated string actions = 4;
+  int32 budget_runs = 5;
+  int32 priority = 6;
+}
+message CreateGoalResponse { string goal_id = 1; }
+message MoveGoalRequest {
+  string principal_id = 1;
+  string goal_id = 2;
+  // approved | active | paused | completed | cancelled
+  string to = 3;
+  string note = 4;
+}
+message MoveGoalResponse { string state = 1; }
+message AttestRequest {
+  string principal_id = 1;
+  string goal_id = 2;
+  string key = 3;
+  bool ok = 4;
+  string detail = 5;
+}
+message AttestResponse { int64 criteria_met = 1; int64 criteria_total = 2; }
+
+message TriggerInfo {
+  string trigger_id = 1;
+  string goal_id = 2;
+  string goal = 3;
+  string kind = 4;
+  int64 arg = 5;
+  string source = 6;
+  bool enabled = 7;
+  int64 last_fire = 8;
+  int64 expires = 9;
+  int64 fires = 10;
+}
+message ListTriggersRequest { string principal_id = 1; }
+message ListTriggersResponse { repeated TriggerInfo triggers = 1; }
+message AddTriggerRequest {
+  string principal_id = 1;
+  string goal_id = 2;
+  // every | daily
+  string kind = 3;
+  int64 every_seconds = 4;
+  int64 minute_of_day = 5;
+  int64 tz_offset_min = 6;
+  int64 valid_days = 7;
+}
+message AddTriggerResponse { string trigger_id = 1; }
+message SetTriggerRequest {
+  string principal_id = 1;
+  string trigger_id = 2;
+  bool enabled = 3;
+}
+message SetTriggerResponse {}
+message AutonomyRequest { string principal_id = 1; }
+message AutonomyResponse {
+  bool suspended = 1;
+  int64 quiet_start = 2;
+  int64 quiet_end = 3;
+  int64 tz_offset_min = 4;
+  uint32 max_runs_per_day = 5;
+  uint32 max_concurrent = 6;
+  int64 max_run_secs = 7;
+  int64 starts_24h = 8;
+}
+message AutonomySwitchRequest {
+  string principal_id = 1;
+  bool suspend = 2;
+}
+message AutonomySwitchResponse {
+  uint64 runs_cancelled = 1;
+  uint64 unknown_effects = 2;
+}
+
+// SecurityService: what the owner needs to see to trust the machine: the audit chain, incidents and the devices that can
+// reach the Core.
+service SecurityService {
+  rpc Audit(AuditRequest) returns (AuditResponse);
+  rpc Incidents(IncidentsRequest) returns (IncidentsResponse);
+  rpc Devices(DevicesRequest) returns (DevicesResponse);
+  rpc RevokeDevice(RevokeDeviceByPrintRequest) returns (RevokeDeviceByPrintResponse);
+}
+
+message AuditRequest {
+  string principal_id = 1;
+  int32 limit = 2;
+}
+message AuditLineInfo {
+  int64 seq = 1;
+  int64 at = 2;
+  string actor = 3;
+  string action = 4;
+  string subject = 5;
+  string outcome = 6;
+}
+message AuditResponse {
+  bool intact = 1;
+  int64 records = 2;
+  string problem = 3;
+  repeated AuditLineInfo tail = 4;
+}
+message IncidentsRequest { string principal_id = 1; }
+message IncidentInfo {
+  string incident_id = 1;
+  string alert_id = 2;
+  string state = 3;
+  string severity = 4;
+}
+message IncidentsResponse { repeated IncidentInfo incidents = 1; }
+message DevicesRequest { string principal_id = 1; }
+message DeviceInfo {
+  string short = 1;
+  string fingerprint = 2;
+  string principal = 3;
+  int64 paired_at = 4;
+  int64 revoked_at = 5;
+}
+message DevicesResponse { repeated DeviceInfo devices = 1; }
+message RevokeDeviceByPrintRequest {
+  string principal_id = 1;
+  string fingerprint = 2;
+}
+message RevokeDeviceByPrintResponse { bool revoked = 1; }

@@ -87,7 +87,11 @@ async fn require_owner(
     Ok(())
 }
 
-async fn owner_check(store: &Store, who: &str, now: OffsetDateTime) -> Result<(), StoreError> {
+pub(crate) async fn owner_check(
+    store: &Store,
+    who: &str,
+    now: OffsetDateTime,
+) -> Result<(), StoreError> {
     let mut c = store.pool().get().await?;
     let tx = c.transaction().await?;
     let denied = require_owner(&tx, who, now).await.err();

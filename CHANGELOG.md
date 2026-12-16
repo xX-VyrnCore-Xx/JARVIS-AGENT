@@ -12,6 +12,14 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.4.4 — 2026-12-16 — Sub-agents in chat, pathless tools, goals, automations, security, knowledge
+- Added: chat requests the sub-agents can serve («che ore sono», «panoramica del workspace», «cerca nei file X») are planned by the orchestrator and given, step by step and in waves, to the narrowest *approved* agent; the reply names who ran each step. Steps no approved agent may run are run by the Core and the reply says so. Read-only by construction. New built-in agent `clerk`.
+- Added: pathless tools `time.now` and `calc.eval` (no approval, no path; a path is refused).
+- Added: `AutomationService` (goals with measurable criteria and a run budget, owner approval, owner-attested evidence, schedules every N seconds or daily, per-trigger switch, kill switch with visible state) and `SecurityService` (audit chain re-verified on each visit, open incidents, bound devices with revoke). Policy actions `goal.*`, `autonomy.*`, `security.*` are seeded for the owner only.
+- Added: Obiettivi (goals + automations + kill switch), Sicurezza (audit, incidents, devices, autonomy) and Conoscenza (word search across memories and workspace files; no embeddings) screens; navigation has 11 sections, ⌘1…⌘9 for the first nine.
+- Honest limits: a fired schedule is recorded and accounted for (budget, quiet hours, daily cap, kill switch) but the goal's steps are not yet executed autonomously; pairing a second device needs the remote listener, which this build does not enable; knowledge search is lexical.
+- Tests: `automation.rs` (real Core, gRPC, PostgreSQL), `chat_tools.rs` sub-agent flow, pathless tools in `tools.rs`, delegation rules in `orchestrator.rs`.
+
 ## 0.4.3 — 2026-12-16 — Google file import, permissions, live context, navigation bar
 - Added: Connectors: drop (or choose) the OAuth client JSON; it is imported and the browser sign-in opens straight away. Clear messages for a wrong file type (Web, service account) and for missing permission.
 - Added: Settings → Permessi: microphone state with a request button, what the Core lets JARVIS do on its own, the workspace folder.

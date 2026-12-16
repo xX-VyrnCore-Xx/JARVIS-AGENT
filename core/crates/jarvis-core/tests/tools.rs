@@ -135,6 +135,8 @@ async fn authorized_file_workflow_with_diff_approval_and_postcondition() {
         "tool.fs.list",
         "tool.fs.read",
         "tool.fs.stat",
+        "tool.time.now",
+        "tool.calc.eval",
         "tool.fs.tree",
         "tool.fs.search",
         "tool.fs.write",
@@ -270,6 +272,32 @@ async fn authorized_file_workflow_with_diff_approval_and_postcondition() {
         "the linked directory is not searched: {}",
         none.output
     );
+    // Pathless tools: the clock and arithmetic need no path, no approval, and say what they computed.
+    let clock = read_tool("time.now", vec![]).await;
+    assert!(
+        clock.output.contains(':') && clock.output.contains("UTC"),
+        "{}",
+        clock.output
+    );
+    let calc = read_tool("calc.eval", vec![("expression", "12*(3+4)/2")]).await;
+    assert!(calc.output.ends_with("= 42"), "{}", calc.output);
+    let mut t2 = tools.clone();
+    assert!(
+        t2.propose(propose(
+            "owner",
+            "calc.eval",
+            &[("path", "x"), ("expression", "1+1")]
+        ))
+        .await
+        .is_err(),
+        "a pathless tool refuses a path"
+    );
+    let bad = read_tool("calc.eval", vec![("expression", "1/0+")]).await;
+    assert!(
+        bad.output.is_empty(),
+        "no output for an expression that cannot be evaluated"
+    );
+
     // The workspace root itself is addressable by the read tools (as "."), never by a write.
     let root_tree = read_tool("fs.tree", vec![("path", ".")]).await;
     assert!(

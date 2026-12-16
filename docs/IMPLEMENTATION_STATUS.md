@@ -401,3 +401,6 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 
 ## 0.4.2 — screens
 - Agenti, Strumenti and AI Analytics are available in the macOS client. Sub-agents can be approved by the owner but are still not driven by the chat path. Windows client: not started. Not visually verified.
+
+## 0.4.4 — chat sub-agents, goals, security
+- Chat delegates clock, workspace overview and file search to approved sub-agents (`clerk`, `scout`); the rest of the chat is unchanged. Goals, schedules, kill switch, audit verification and device listing/revocation are reachable from the macOS client. Not done: autonomous execution of a fired goal's steps, second-device pairing UI, semantic knowledge index. Not visually verified.

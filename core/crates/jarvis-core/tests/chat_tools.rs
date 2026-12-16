@@ -133,6 +133,9 @@ async fn chat_reads_at_once_and_proposes_writes_that_wait_for_approval() {
     for a in [
         "tool.fs.list",
         "tool.fs.read",
+        "tool.fs.tree",
+        "tool.fs.search",
+        "tool.time.now",
         "tool.fs.write",
         "tool.approve",
         "tool.runs.read",
@@ -174,6 +177,95 @@ async fn chat_reads_at_once_and_proposes_writes_that_wait_for_approval() {
             && masked.content.contains("segreti oscurati"),
         "{}",
         masked.content
+    );
+
+    // Sub-agents: plain requests are planned by the orchestrator and given to the narrowest APPROVED agent.
+    let clock = chat
+        .ask(ask("owner", &conv, "a1", "Che ore sono?"))
+        .await
+        .unwrap()
+        .into_inner()
+        .assistant_turn
+        .unwrap();
+    assert!(
+        clock.content.contains("time.now")
+            && clock.content.contains("nessun sotto-agente approvato")
+            && clock.content.contains("UTC"),
+        "{}",
+        clock.content
+    );
+    let catalogue: Vec<&str> = jarvis_domain::tool::MANIFESTS
+        .iter()
+        .map(|m| m.name)
+        .collect();
+    for m in jarvis_domain::orchestrator::builtin_agents() {
+        store
+            .propose_agent(&m, &catalogue, "owner", OffsetDateTime::now_utc())
+            .await
+            .unwrap();
+    }
+    for who in ["clerk", "scout"] {
+        let row = store
+            .list_agents()
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|a| a.agent_id == who)
+            .unwrap();
+        store
+            .decide_agent(
+                who,
+                u32::try_from(row.version).unwrap(),
+                &row.digest,
+                true,
+                "owner",
+                OffsetDateTime::now_utc(),
+            )
+            .await
+            .unwrap();
+    }
+    let clock = chat
+        .ask(ask("owner", &conv, "a2", "Che ore sono?"))
+        .await
+        .unwrap()
+        .into_inner()
+        .assistant_turn
+        .unwrap();
+    assert!(
+        clock.content.contains("clerk (orchestrator)"),
+        "{}",
+        clock.content
+    );
+    let overview = chat
+        .ask(ask(
+            "owner",
+            &conv,
+            "a3",
+            "Dammi una panoramica del workspace",
+        ))
+        .await
+        .unwrap()
+        .into_inner()
+        .assistant_turn
+        .unwrap();
+    assert!(
+        overview.content.contains("scout (orchestrator)")
+            && overview.content.contains("notes/todo.txt")
+            && !overview.content.contains("TOPSECRET"),
+        "{}",
+        overview.content
+    );
+    let found = chat
+        .ask(ask("owner", &conv, "a4", "Cerca nei file eggs"))
+        .await
+        .unwrap()
+        .into_inner()
+        .assistant_turn
+        .unwrap();
+    assert!(
+        found.content.contains("fs.search") && found.content.contains("todo.txt"),
+        "{}",
+        found.content
     );
 
     // Write: a proposal with the diff; nothing changes until approval.

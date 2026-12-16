@@ -87,7 +87,7 @@ fn say(it: bool, italian_text: String, english_text: String) -> String {
 }
 
 /// Local date and time for a Unix timestamp, as the machine's own `date` prints it (its time zone, DST included). Falls back to UTC.
-fn local_time_text(unix: i64) -> String {
+pub(crate) fn local_time_text(unix: i64) -> String {
     let arg = if cfg!(target_os = "macos") {
         vec!["-r".to_owned(), unix.to_string()]
     } else {
@@ -279,6 +279,144 @@ impl Daemon {
         .await
         .map(|(h, _)| h.into_iter().map(|x| x.excerpt).collect())
         .unwrap_or_default()
+    }
+
+    /// A plain request the sub-agents can serve (the clock, an overview of the workspace, a text search): the orchestrator plans
+    /// it, hands every step to the narrowest *approved* sub-agent, and the steps run in waves through the same tool path and
+    /// policy as a direct call. A step no approved agent may run is run by the Core itself and the reply says so; nothing here
+    /// can change a file. Returns `None` when the text is not such a request.
+    async fn agent_answer(
+        self: &Arc<Self>,
+        principal: &str,
+        text: &str,
+    ) -> Result<Option<String>, GrpcStatus> {
+        use jarvis_domain::agent::{AgentManifest, Limits};
+        use jarvis_domain::orchestrator::{self, ORCHESTRATOR};
+        use jarvis_domain::plan::{self, Outcome};
+        use jarvis_domain::tool;
+        let Some(p) = orchestrator::delegation(text) else {
+            return Ok(None);
+        };
+        if self.workspace.get().is_none() || plan::validate(&p).is_err() {
+            return Ok(None);
+        }
+        let it = italian(text);
+        let approved: Vec<AgentManifest> = self
+            .store
+            .list_agents()
+            .await
+            .map_err(|_| GrpcStatus::unavailable("agent registry unavailable"))?
+            .into_iter()
+            .filter(|a| a.state == "APPROVED")
+            .map(|a| AgentManifest {
+                id: a.agent_id,
+                version: u32::try_from(a.version).unwrap_or(1),
+                purpose: a.purpose,
+                tools: a.tools,
+                data_scopes: a.scopes,
+                model: a.model,
+                limits: Limits {
+                    tokens: 0,
+                    tool_calls: a.tool_calls,
+                    nim_attempts: 0,
+                    seconds: a.seconds,
+                },
+                supervisor: a.supervisor,
+            })
+            .collect();
+        // Per step: the narrowest approved agent, or the Core itself when none may run it.
+        let mut who: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+        for n in &p.nodes {
+            let one = plan::Plan {
+                nodes: vec![n.clone()],
+                ..p.clone()
+            };
+            let name = orchestrator::assign(&one, &approved)
+                .ok()
+                .and_then(|a| a.into_iter().next())
+                .map_or_else(|| "core".to_owned(), |a| a.agent);
+            who.insert(n.id.clone(), name);
+        }
+        let assignments: Vec<orchestrator::Assignment> = p
+            .nodes
+            .iter()
+            .map(|n| orchestrator::Assignment {
+                node: n.id.clone(),
+                agent: who.get(&n.id).cloned().unwrap_or_default(),
+                needs_approval: false,
+            })
+            .collect();
+        let mut done = std::collections::BTreeMap::new();
+        let mut report: Vec<String> = Vec::new();
+        let mut waves = 0;
+        loop {
+            let wave = orchestrator::next_wave(&p, &assignments, &done);
+            if wave.is_empty() || waves > 8 {
+                break;
+            }
+            waves += 1;
+            for a in wave {
+                let Some(node) = p.nodes.iter().find(|n| n.id == a.node) else {
+                    continue;
+                };
+                let by = if a.agent == "core" {
+                    say(
+                        it,
+                        "il Core (nessun sotto-agente approvato)".into(),
+                        "the Core (no approved sub-agent)".into(),
+                    )
+                } else {
+                    format!("{} ({ORCHESTRATOR})", a.agent)
+                };
+                let m = tool::manifest(&node.tool)
+                    .ok_or_else(|| GrpcStatus::internal("tool manifest"))?;
+                let outcome: Result<String, String> = async {
+                    crate::stream::authorize(self, principal, &format!("tool.{}", m.name))
+                        .await
+                        .map_err(|e| e.message().to_owned())?;
+                    let proposal = self
+                        .propose_tool(principal, m, node.args.clone())
+                        .await
+                        .map_err(|e| e.message().to_owned())?;
+                    let run = Uuid::parse_str(&proposal.run_id)
+                        .map_err(|_| "run not recorded".to_owned())?;
+                    let row = self
+                        .store
+                        .get_tool_run(run)
+                        .await
+                        .ok()
+                        .flatten()
+                        .ok_or_else(|| "run not recorded".to_owned())?;
+                    self.run_audit(principal, run, &format!("by:{}", a.agent))
+                        .await;
+                    let out = self
+                        .run_tool(principal, run, row, m, None)
+                        .await
+                        .map_err(|e| e.message().to_owned())?;
+                    if out.state == "SUCCEEDED" {
+                        Ok(out.output)
+                    } else {
+                        Err(out.detail)
+                    }
+                }
+                .await;
+                match outcome {
+                    Ok(o) => {
+                        done.insert(a.node.clone(), Outcome::Succeeded);
+                        report.push(format!("[{} · {by}]\n{o}", node.tool));
+                    }
+                    Err(e) => {
+                        done.insert(a.node.clone(), Outcome::Failed);
+                        report.push(format!(
+                            "[{} · {by}] {}: {e}",
+                            node.tool,
+                            say(it, "non riuscito".into(), "failed".into())
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(Some(report.join("\n\n")))
     }
 
     /// File requests found in the text go to the tool gate (REQ-TOOL-002): reads run at once under
@@ -637,11 +775,15 @@ impl ConversationService for Svc {
             if let Some(text) = d.memory_answer(&principal, conv, &user.content).await? {
                 (text, "final", "deterministic", None, None)
             } else {
-                match d.file_answer(&principal, &user.content).await? {
-                    Some((text, status, path, run)) => (text, status, path, None, run),
-                    None => {
-                        let a = d.answer(&principal, conv, &class, &user).await?;
-                        (a.0, a.1, a.2, a.3, None)
+                if let Some(text) = d.agent_answer(&principal, &user.content).await? {
+                    (text, "final", "deterministic", None, None)
+                } else {
+                    match d.file_answer(&principal, &user.content).await? {
+                        Some((text, status, path, run)) => (text, status, path, None, run),
+                        None => {
+                            let a = d.answer(&principal, conv, &class, &user).await?;
+                            (a.0, a.1, a.2, a.3, None)
+                        }
                     }
                 }
             };

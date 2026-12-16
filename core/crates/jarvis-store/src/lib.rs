@@ -22,6 +22,7 @@ mod memory;
 mod migrate;
 mod observe;
 mod overview;
+mod panels;
 mod profile;
 mod runs;
 mod security;
@@ -47,6 +48,7 @@ pub use inference::{Equivalent, Reserve, Slot, UsageInput, UsageSummary};
 pub use memory::{MemoryFilter, MemoryRow, NewMemory, Remembered};
 pub use observe::{QueueMetrics, TraceEvent};
 pub use overview::ConnectorRow;
+pub use panels::{AuditLine, DeviceRow, GoalSummary, TriggerSummary, owner_only};
 pub use runs::{
     AttemptOutcome, CancelReport, Claim, EffectGate, Observation, ReconcileReport, TaskInfo,
 };

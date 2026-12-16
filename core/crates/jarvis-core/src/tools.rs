@@ -195,7 +195,7 @@ impl Daemon {
         Ok(settled)
     }
 
-    async fn run_audit(&self, actor: &str, run: Uuid, outcome: &str) {
+    pub(crate) async fn run_audit(&self, actor: &str, run: Uuid, outcome: &str) {
         let ev = AuditEvent {
             actor,
             action: "tool.run",
@@ -402,9 +402,18 @@ impl Daemon {
             .workspace
             .get()
             .ok_or_else(|| Status::failed_precondition("no workspace is configured"))?;
-        let rel = arg(&args, "path").to_owned();
+        let pathless = !tool::takes_path(m);
+        let rel = if pathless {
+            "-".to_owned()
+        } else {
+            arg(&args, "path").to_owned()
+        };
         let rel = rel.as_str();
-        let target = resolve_for(root, rel, m)?;
+        let target = if pathless {
+            root.to_path_buf()
+        } else {
+            resolve_for(root, rel, m)?
+        };
 
         let (mut diff, mut expect) = (String::new(), None);
         if m.side_effect == SideEffect::WorkspaceWrite {
@@ -768,6 +777,31 @@ fn guarded_perform(
     perform(&grant, root, m, args, bind.run)
 }
 
+/// Tools that touch nothing outside themselves: the machine's clock and arithmetic. Same input, same answer.
+fn perform_pathless(m: &'static ToolManifest, args: &[(String, String)]) -> Result<Done, Failure> {
+    let output = match m.name {
+        "time.now" => crate::conversation::local_time_text(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()
+                .and_then(|d| i64::try_from(d.as_secs()).ok())
+                .unwrap_or(0),
+        ),
+        "calc.eval" => {
+            let e = arg(args, "expression");
+            jarvis_domain::reason::evaluate(e)
+                .map(|v| format!("{e} = {}", jarvis_domain::reason::format_number(v)))
+                .map_err(|_| Failure::Failed("the expression cannot be evaluated"))?
+        }
+        _ => return Err(Failure::Failed("unknown tool")),
+    };
+    Ok(Done {
+        output,
+        truncated: false,
+        observed: None,
+    })
+}
+
 fn perform(
     _grant: &crate::tool_cap::Grant,
     root: &Path,
@@ -775,6 +809,9 @@ fn perform(
     args: &[(String, String)],
     run: Uuid,
 ) -> Result<Done, Failure> {
+    if !tool::takes_path(m) {
+        return perform_pathless(m, args);
+    }
     let target = resolve_for(root, arg(args, "path"), m)
         .map_err(|_| Failure::Failed("path no longer resolves inside the workspace"))?;
     match m.name {

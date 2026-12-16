@@ -67,8 +67,44 @@ const PATH: Field = Field {
     max_len: 1024,
 };
 
-/// The built-in typed file tools.
+const EXPRESSION: Field = Field {
+    name: "expression",
+    required: true,
+    max_len: 200,
+};
+
+/// Whether the tool works on a workspace path (the file tools) or on nothing outside itself (`time.now`, `calc.eval`).
+#[must_use]
+pub fn takes_path(m: &ToolManifest) -> bool {
+    m.inputs.iter().any(|f| f.name == "path")
+}
+
+/// The built-in typed tools: file tools and the pathless `time.now` and `calc.eval`.
 pub const MANIFESTS: &[ToolManifest] = &[
+    ToolManifest {
+        name: "time.now",
+        version: 1,
+        inputs: &[],
+        side_effect: SideEffect::None,
+        risk: Risk::Low,
+        timeout_ms: 2_000,
+        idempotent: true,
+        dry_run: false,
+        verification: "none",
+        max_output_bytes: 512,
+    },
+    ToolManifest {
+        name: "calc.eval",
+        version: 1,
+        inputs: &[EXPRESSION],
+        side_effect: SideEffect::None,
+        risk: Risk::Low,
+        timeout_ms: 2_000,
+        idempotent: true,
+        dry_run: false,
+        verification: "none",
+        max_output_bytes: 512,
+    },
     ToolManifest {
         name: "fs.list",
         version: 1,

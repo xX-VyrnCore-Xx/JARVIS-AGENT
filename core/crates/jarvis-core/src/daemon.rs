@@ -4,12 +4,13 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 use jarvis_contracts::v1::{
     Connectivity, RuntimePhase, agent_service_server::AgentServiceServer,
+    automation_service_server::AutomationServiceServer,
     connector_service_server::ConnectorServiceServer, control_service_server::ControlServiceServer,
     conversation_service_server::ConversationServiceServer, core_service_server::CoreServiceServer,
     event_service_server::EventServiceServer, health_service_server::HealthServiceServer,
     memory_service_server::MemoryServiceServer, pairing_service_server::PairingServiceServer,
-    system_service_server::SystemServiceServer, tool_service_server::ToolServiceServer,
-    worker_service_server::WorkerServiceServer,
+    security_service_server::SecurityServiceServer, system_service_server::SystemServiceServer,
+    tool_service_server::ToolServiceServer, worker_service_server::WorkerServiceServer,
 };
 use jarvis_domain::{Clock, DomainError, RuntimeStatus};
 use jarvis_store::{Store, StoreError};
@@ -631,6 +632,8 @@ impl Daemon {
             .add_service(MemoryServiceServer::new(svc.clone()))
             .add_service(ConnectorServiceServer::new(svc.clone()))
             .add_service(AgentServiceServer::new(svc.clone()))
+            .add_service(AutomationServiceServer::new(svc.clone()))
+            .add_service(SecurityServiceServer::new(svc.clone()))
             .add_service(HealthServiceServer::new(svc))
             .serve_with_incoming_shutdown(UnixListenerStream::new(listener), async move {
                 tokio::select! {

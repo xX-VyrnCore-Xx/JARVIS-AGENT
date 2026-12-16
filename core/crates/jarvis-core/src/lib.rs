@@ -5,6 +5,7 @@
 //! audit chain, event streams and recovery are NOT implemented yet.
 
 mod agent_svc;
+mod automation_svc;
 pub mod backup;
 pub mod cognition;
 mod connector_svc;
@@ -16,6 +17,7 @@ pub mod http;
 pub mod inference;
 mod memory;
 pub mod remote;
+mod security_svc;
 mod service;
 mod stream;
 mod system;

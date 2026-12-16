@@ -93,6 +93,12 @@ struct DashboardView: View {
             sectionFrame { MemoryView(model: model) }
         case .connectors:
             sectionFrame { ConnectorsView(model: model) }
+        case .goals:
+            sectionFrame { GoalsView(model: model) }
+        case .knowledge:
+            sectionFrame { KnowledgeView(model: model) }
+        case .security:
+            sectionFrame { SecurityView(model: model) }
         case .agents:
             sectionFrame { AgentsView(model: model) }
         case .tools:

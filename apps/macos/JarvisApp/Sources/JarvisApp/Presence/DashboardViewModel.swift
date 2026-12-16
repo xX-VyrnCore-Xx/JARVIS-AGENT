@@ -6,16 +6,19 @@ import JarvisCoreAPI
 import Observation
 
 enum NavItem: String, CaseIterable, Identifiable {
-    case dashboard, chat, agents, tools, memory, connectors, analytics, system
+    case dashboard, chat, goals, agents, tools, memory, knowledge, connectors, security, analytics, system
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .dashboard: "Dashboard"
         case .chat: "Chat"
+        case .goals: "Obiettivi"
         case .agents: "Agenti"
         case .tools: "Strumenti"
         case .memory: "Memoria"
+        case .knowledge: "Conoscenza"
+        case .security: "Sicurezza"
         case .connectors: "Connettori"
         case .analytics: "AI Analytics"
         case .system: "Sistema"
@@ -26,9 +29,12 @@ enum NavItem: String, CaseIterable, Identifiable {
         switch self {
         case .dashboard: "square.grid.2x2"
         case .chat: "bubble.left.and.bubble.right"
+        case .goals: "target"
         case .agents: "person.2.wave.2"
         case .tools: "wrench.and.screwdriver"
         case .memory: "externaldrive"
+        case .knowledge: "books.vertical"
+        case .security: "lock.shield"
         case .connectors: "link"
         case .analytics: "chart.xyaxis.line"
         case .system: "cpu"
@@ -39,9 +45,12 @@ enum NavItem: String, CaseIterable, Identifiable {
         switch self {
         case .dashboard: .overview
         case .chat: .conversations
+        case .goals: .goals
         case .agents: .agents
         case .tools: .tools
         case .memory: .memory
+        case .knowledge: .knowledge
+        case .security: .security
         case .connectors: .integrations
         case .analytics: .intelligence
         case .system: .system
@@ -261,6 +270,107 @@ final class DashboardViewModel {
     func forget(memory id: String, query: String) async {
         guard let connection else { return }
         do { try await connection.forget(memory: id); await loadMemories(query: query) } catch { memoryError = "Cancellazione non riuscita: \(error)" }
+    }
+
+    // MARK: Goals, automations, security, knowledge
+
+    private(set) var goalRows: [GoalRow] = []
+    private(set) var triggerRows: [TriggerRow] = []
+    private(set) var autonomyInfo: AutonomyInfo?
+    private(set) var auditInfo: AuditInfo?
+    private(set) var incidentRows: [IncidentRow] = []
+    private(set) var deviceRows: [DeviceRow] = []
+    private(set) var panelNote: String?
+    private(set) var knowledgeHits: [String] = []
+    private(set) var knowledgeNote: String?
+    private(set) var knowledgeBusy = false
+
+    private func friendlyPanel(_ error: Error) -> String {
+        let t = "\(error)"
+        if t.contains("PermissionDenied") || t.contains("permission") { return "Il Core non ti ha dato il permesso: riavvia JARVIS per aggiornare i permessi." }
+        if t.contains("FailedPrecondition") || t.contains("failedPrecondition") { return "Mossa non consentita nello stato attuale (per chiudere un obiettivo servono tutti i criteri confermati)." }
+        if t.contains("InvalidArgument") || t.contains("invalidArgument") { return "Dati non validi: serve una descrizione, almeno un criterio misurabile e almeno un'azione consentita." }
+        return "Il Core ha rifiutato la richiesta."
+    }
+
+    func loadGoals() async {
+        guard let connection else { panelNote = "Il Core non è raggiungibile."; return }
+        do {
+            goalRows = try await connection.goals(); triggerRows = try await connection.triggers(); autonomyInfo = try await connection.autonomy(); panelNote = nil
+        } catch { panelNote = friendlyPanel(error) }
+    }
+
+    func createGoal(description: String, criteria: [String], actions: [String], budget: Int, priority: Int) async -> Bool {
+        guard let connection else { return false }
+        do { try await connection.createGoal(description: description, criteria: criteria, actions: actions, budget: budget, priority: priority) } catch {
+            panelNote = friendlyPanel(error); return false
+        }
+        await loadGoals(); return true
+    }
+
+    func move(goal: GoalRow, to state: String) async {
+        guard let connection else { return }
+        do { try await connection.move(goal: goal.id, to: state); panelNote = nil } catch { panelNote = friendlyPanel(error) }
+        await loadGoals()
+    }
+
+    func attest(goal: GoalRow, key: String, ok: Bool) async {
+        guard let connection else { return }
+        do { try await connection.attest(goal: goal.id, key: key, ok: ok); panelNote = nil } catch { panelNote = friendlyPanel(error) }
+        await loadGoals()
+    }
+
+    func addTrigger(goal: GoalRow, kind: String, everySeconds: Int, minuteOfDay: Int) async {
+        guard let connection else { return }
+        do { try await connection.addTrigger(goal: goal.id, kind: kind, everySeconds: everySeconds, minuteOfDay: minuteOfDay); panelNote = nil } catch { panelNote = friendlyPanel(error) }
+        await loadGoals()
+    }
+
+    func set(trigger: TriggerRow, enabled: Bool) async {
+        guard let connection else { return }
+        do { try await connection.set(trigger: trigger.id, enabled: enabled); panelNote = nil } catch { panelNote = friendlyPanel(error) }
+        await loadGoals()
+    }
+
+    func switchAutonomy(suspend: Bool) async {
+        guard let connection else { return }
+        do {
+            let cancelled = try await connection.switchAutonomy(suspend: suspend)
+            panelNote = suspend ? "Autonomia sospesa. Esecuzioni interrotte: \(cancelled)." : "Autonomia ripresa."
+        } catch { panelNote = friendlyPanel(error) }
+        await loadGoals()
+    }
+
+    func loadSecurity() async {
+        guard let connection else { panelNote = "Il Core non è raggiungibile."; return }
+        do {
+            auditInfo = try await connection.audit(); incidentRows = try await connection.incidents(); deviceRows = try await connection.devices()
+            autonomyInfo = try await connection.autonomy(); panelNote = nil
+        } catch { panelNote = friendlyPanel(error) }
+    }
+
+    func revoke(device: DeviceRow) async {
+        guard let connection else { return }
+        do { try await connection.revoke(device: device.id); panelNote = nil } catch { panelNote = friendlyPanel(error) }
+        await loadSecurity()
+    }
+
+    /// Looks the query up in what the owner asked JARVIS to remember and in the text of the workspace files. Lexical only: no
+    /// embedding model is configured, so a different wording of the same idea is not found.
+    func searchKnowledge(_ query: String) async {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let connection, !q.isEmpty else { return }
+        knowledgeBusy = true; defer { knowledgeBusy = false }
+        var lines: [String] = []
+        do {
+            let m = try await connection.searchMemory(q)
+            lines += m.items.map { "Memoria · \($0.content)" }
+            let p = try await connection.propose(tool: "fs.search", args: [("path", "."), ("query", q)])
+            let out = try await connection.run(p)
+            lines += out.output.split(separator: "\n").map { "File · \($0)" }
+            knowledgeNote = lines.isEmpty ? "Nessun risultato per «\(q)» nei ricordi e nei file della cartella di lavoro." : nil
+        } catch { knowledgeNote = friendlyPanel(error) }
+        knowledgeHits = lines
     }
 
     // MARK: Live context shown in the navigation bar

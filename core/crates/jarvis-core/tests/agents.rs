@@ -84,7 +84,17 @@ async fn the_owner_approves_a_reviewed_digest_and_can_revoke() {
 
     let all = c.list(list("owner")).await.unwrap().into_inner().agents;
     let ids: Vec<&str> = all.iter().map(|a| a.agent_id.as_str()).collect();
-    assert_eq!(ids, ["keeper", "orchestrator", "reader", "scout", "scribe"]);
+    assert_eq!(
+        ids,
+        [
+            "clerk",
+            "keeper",
+            "orchestrator",
+            "reader",
+            "scout",
+            "scribe"
+        ]
+    );
     assert!(
         all.iter()
             .all(|a| a.state == "PROPOSED" && a.version == 1 && a.digest.len() == 64)
