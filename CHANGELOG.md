@@ -12,6 +12,12 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## Unreleased — 2026-12-16 — Windows client: foundations verified, app shell
+- Verified on Windows 11 (build 26300, .NET SDK 10.0.405): Transport 11, Domain 21→24, Contracts 21 tests pass (DPAPI test ran, not skipped); `dotnet format` passes.
+- Fixed: `.gitattributes` forces LF; with `core.autocrlf=true` Windows checkouts were CRLF and `dotnet format --verify-no-changes` failed (ENDOFLINE).
+- Added: `Jarvis.App` (WinUI 3, unpackaged, self-contained Windows App SDK 1.6, builds with the `dotnet` CLI, no Visual Studio), Italian navigation from `Section`/`Capabilities`, link banner from `ConnectionModel`; `Jarvis.Domain.ShellModel` + 3 tests; `just windows-app`.
+- Not done: pairing with the Core (skipped by the owner for now), Core on Windows, `just ci` (just not installed here), chat/dashboard/presence/voice slices.
+
 ## 0.7.1 — 2026-12-16 — faster, Italian voice, connectors in chat, wake word
 - Changed: chat replies are capped and asked to be brief; the voice starts after the first sentence is synthesized instead of the whole reply; speech defaults to Italian unless the text is clearly English; chat questions about mail or calendar read through the connected account under the `connector.read` policy (deterministic, no model call); new always-listening wake word «JARVIS» (Settings → Microfono, local recognition, non-matching speech dropped).
 - Not verified here: live microphone and wake word on real speech, measured model latency (the NIM test key was refused with 403 today), real Google reads.

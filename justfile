@@ -45,6 +45,11 @@ dotnet:
     cd apps/windows/src/Jarvis.Cli && dotnet build --property:RestoreLockedMode=true
     cd apps/windows/src/Jarvis.Cli && dotnet format --verify-no-changes --no-restore
 
+# Windows only (WinUI 3 needs a Windows host; not part of `ci` so macOS/Linux gates keep working).
+windows-app:
+    cd apps/windows/src/Jarvis.App && dotnet build -p:Platform=x64 --property:RestoreLockedMode=true
+    cd apps/windows/src/Jarvis.App && dotnet format --verify-no-changes --no-restore
+
 swift:
     # Formatting and lint of hand-written Swift (generated bindings are excluded and checked by gen_swift_contracts --check).
     cd apps/macos && swift format lint --strict -r --configuration .swift-format JarvisClientKit/Sources JarvisClientKit/Tests JarvisApp/Sources JarvisContracts/Tests

@@ -1,0 +1,16 @@
+<Window x:Class="Jarvis.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="JARVIS">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <InfoBar x:Name="LinkBar" Grid.Row="0" IsOpen="True" IsClosable="False" Title="Connessione" />
+        <NavigationView x:Name="Nav" Grid.Row="1" IsBackButtonVisible="Collapsed" IsSettingsVisible="False"
+                        PaneDisplayMode="Left" SelectionChanged="OnSelectionChanged">
+            <TextBlock x:Name="PageTitle" Margin="24" Style="{StaticResource TitleTextBlockStyle}" />
+        </NavigationView>
+    </Grid>
+</Window>

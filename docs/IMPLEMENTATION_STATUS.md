@@ -423,6 +423,12 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 ## Windows foundations (after 0.4.10)
 * `apps/windows/src/Jarvis.Transport` + `Jarvis.Cli` + `tests/Jarvis.Transport.Tests`: transport, identity and pairing for a .NET device; unit tests pass on macOS; the end-to-end test against the real Core is SKIPPED here because .NET lacks TLS 1.3 on macOS. REQ-WIN-001..005 stay NOT_RUN (no WinUI app, no Windows host).
 
+## Windows client, first run on Windows 11 (2026-12-16)
+Host: Windows 11 build 26300, .NET SDK 10.0.405, no Visual Studio (the Windows App SDK builds through the `dotnet` CLI).
+* Verified: Transport 11/11 (DPAPI test executed), Domain 24/24, Contracts 21/21, `dotnet format --verify-no-changes` on all .NET projects; `Jarvis.App` (WinUI 3 shell) builds with 0 warnings/errors and starts: process alive, window title «JARVIS», responding after 7 s. Found and fixed: CRLF checkouts broke the format gate (`.gitattributes`); the framework-dependent Windows App SDK 1.6 fails to bootstrap on this PC (no 1.6 DDLM installed), so the app is self-contained.
+* REQ-WIN-001 stays NOT_RUN: its acceptance is a Windows CI run, and Windows Composition/MVVM data binding are not used yet. Evidence so far is a local build and launch, no UI render inspected.
+* Not run: pairing with the Core (owner deferred), Transport against the real Core, `just ci` (`just`, Rust and PostgreSQL absent on this PC), REQ-WIN-002..005.
+
 ## macOS client — what is final and what is not
 * Delivered and tested against a real Core and PostgreSQL: chat with tools and sub-agents, memory, knowledge (lexical), goals/automations with autonomous read-only steps (schedule, file-change, run-now), security/audit/devices, connectors (Google import and sign-in code path), remote listener and pairing, in-app updates, portable backup, local voice (system TTS, Whisper STT).
 * Not verified by a person on screen (no screen capture by policy): every view's appearance; real Google sign-in; live microphone; the update from one release to the next against GitHub.
