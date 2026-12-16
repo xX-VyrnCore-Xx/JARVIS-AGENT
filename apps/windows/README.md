@@ -9,6 +9,7 @@ The development host so far is macOS (see `docs/IMPLEMENTATION_STATUS.md`).
 |---|---|---|---|
 | `src/Jarvis.Transport` | `net10.0` (any OS) | Generated gRPC clients from `contracts/proto`; device identity (self-signed P-256 certificate); at-rest protection (DPAPI on Windows, 0600 file elsewhere); `PinnedChannel` = TLS 1.3 mutual authentication with the Core's certificate pinned by SHA-256, no CA; pairing (`Pair`, `RevokeSelf`) | unit tests on macOS (`tests/Jarvis.Transport.Tests`, 10 pass, 1 Windows-only skipped) |
 | `src/Jarvis.Cli` | `net10.0` | `jarvis-device pair|revoke`: a command-line device on the same transport | built; the end-to-end test against the real Core listener is `core/crates/jarvis-core/tests/remote.rs::the_dotnet_device_transport_pairs_with_the_real_core_and_is_pinned` — **skipped on macOS** (see below) |
+| `src/Jarvis.Domain` | `net10.0` | UI-independent logic ported from the macOS ClientKit: link state machine, presence derivation, conversation replica + outbox, endpointer, transcript cleaning, playback gate with barge-in, section capabilities | `tests/Jarvis.Domain.Tests`: 21 pass on macOS |
 | `tests/Jarvis.Contracts.Tests` | `net10.0` | contract fixtures round trip | passes |
 
 ## Hard constraint found while building this

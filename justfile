@@ -40,6 +40,8 @@ dotnet:
     # Device transport (identity, pinning, pairing) and its command-line device; both build warnings-as-errors.
     cd apps/windows/tests/Jarvis.Transport.Tests && dotnet test --property:RestoreLockedMode=true
     cd apps/windows/tests/Jarvis.Transport.Tests && dotnet format --verify-no-changes --no-restore
+    cd apps/windows/tests/Jarvis.Domain.Tests && dotnet test --property:RestoreLockedMode=true
+    cd apps/windows/tests/Jarvis.Domain.Tests && dotnet format --verify-no-changes --no-restore
     cd apps/windows/src/Jarvis.Cli && dotnet build --property:RestoreLockedMode=true
     cd apps/windows/src/Jarvis.Cli && dotnet format --verify-no-changes --no-restore
 

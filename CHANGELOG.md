@@ -15,6 +15,7 @@ Record versioned changes to specifications and future software.
 ## Unreleased — Windows foundations
 - Added: `apps/windows/src/Jarvis.Transport` (device identity, DPAPI/0600 protection, TLS 1.3 certificate-pinned gRPC channel, pairing/revoke over the generated contracts), `Jarvis.Cli` (`jarvis-device`), `tests/Jarvis.Transport.Tests` (10 pass, 1 Windows-only skipped on macOS) and the cross-language test `remote.rs::the_dotnet_device_transport_pairs_with_the_real_core_and_is_pinned`. All are part of `just ci` (the `dotnet` recipe).
 - Found: .NET has no TLS 1.3 on macOS and Windows 10 lacks it, so the Core's TLS 1.3-only listener cannot be reached by this client there. The end-to-end test reports SKIPPED on this Mac; the Windows client will require Windows 11. See `apps/windows/README.md`.
+- Added: `Jarvis.Domain` (link, presence, replica/outbox, endpointer, playback gate, capabilities) with 21 tests, so the Windows client can share the macOS behaviour without a UI.
 - Not done: the WinUI 3 application and everything that needs a Windows host (REQ-WIN-001..005). No macOS app change, so no new release.
 
 ## 0.4.10 — 2026-12-16 — Run a goal now
