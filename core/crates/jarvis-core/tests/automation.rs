@@ -9,9 +9,10 @@ use hyper_util::rt::TokioIo;
 use jarvis_contracts::v1::{
     AddTriggerRequest, AttestRequest, AuditRequest, AutonomyRequest, AutonomySwitchRequest,
     CreateGoalRequest, DevicesRequest, GoalStepSpec, ListGoalsRequest, ListTriggersRequest,
-    MoveGoalRequest, ReadyRequest, SetLevelRequest, SetPolicyRequest, SetTriggerRequest,
-    automation_service_client::AutomationServiceClient, health_service_client::HealthServiceClient,
-    security_service_client::SecurityServiceClient,
+    MoveGoalRequest, OverviewRequest, ReadyRequest, SetLevelRequest, SetPolicyRequest,
+    SetTriggerRequest, automation_service_client::AutomationServiceClient,
+    health_service_client::HealthServiceClient, security_service_client::SecurityServiceClient,
+    system_service_client::SystemServiceClient,
 };
 use jarvis_testkit::Cluster;
 use tokio::net::UnixStream;
@@ -401,7 +402,9 @@ async fn an_approved_goal_runs_its_read_only_steps_on_schedule_and_never_beyond_
             .success()
     );
     let mut core = spawn_core(&cl, &sock, &keys, &ws);
-    let mut a = AutomationServiceClient::new(connect(&sock).await);
+    let chan = connect(&sock).await;
+    let mut sys = SystemServiceClient::new(chan.clone());
+    let mut a = AutomationServiceClient::new(chan);
     let o = "owner".to_owned();
     let goal = |desc: &str, actions: &[&str], steps: Vec<GoalStepSpec>| CreateGoalRequest {
         principal_id: "owner".into(),
@@ -575,6 +578,20 @@ async fn an_approved_goal_runs_its_read_only_steps_on_schedule_and_never_beyond_
         .unwrap()
         .into_inner();
     assert!(again.starts_24h >= 2);
+
+    // The dashboard's facts about the Core are measured, not invented: counts match what this test created.
+    let e = sys
+        .overview(OverviewRequest {})
+        .await
+        .unwrap()
+        .into_inner()
+        .engine
+        .unwrap();
+    assert!(e.database_ok && e.database_ping_ms < 2000);
+    assert_eq!(e.goals_total, 2);
+    assert_eq!(e.goals_active, 2);
+    assert!(e.audit_records > 0 && e.tool_runs_24h >= 2);
+    assert!(!e.version.is_empty() && !e.autonomy_suspended);
 
     core.kill().unwrap();
     core.wait().unwrap();

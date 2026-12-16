@@ -267,6 +267,7 @@ impl Daemon {
         }
         self.transition(RuntimePhase::Ready)?;
         self.set_connectivity(Connectivity::Online);
+        std::sync::LazyLock::force(&crate::system::BOOTED);
         info!("core ready");
         Ok(())
     }

@@ -87,4 +87,50 @@ impl Store {
                 .get(0),
         )
     }
+
+    /// Counts the owner sees around the Core: everything is read from the database in one round trip.
+    pub async fn engine_facts(&self, now: time::OffsetDateTime) -> Result<EngineFacts, StoreError> {
+        let c = self.pool().get().await?;
+        let r = c
+            .query_one(
+                "select (select count(*) from core.memory where expires_at is null or expires_at > $1),
+                        (select count(*) from core.agent_manifest where state = 'APPROVED'),
+                        (select count(*) from core.agent_manifest),
+                        (select count(*) from core.goal where state = 'ACTIVE'),
+                        (select count(*) from core.goal),
+                        (select count(*) from core.tool_run where created_at > $1 - interval '24 hours'),
+                        (select seq from security.audit_head)",
+                &[&now],
+            )
+            .await?;
+        let n = |i: usize| u64::try_from(r.get::<_, i64>(i)).unwrap_or(0);
+        Ok(EngineFacts {
+            memories: n(0),
+            agents_approved: n(1),
+            agents_total: n(2),
+            goals_active: n(3),
+            goals_total: n(4),
+            tool_runs_24h: n(5),
+            audit_records: n(6),
+        })
+    }
+}
+
+/// See [`Store::engine_facts`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct EngineFacts {
+    /// Live memories (not expired).
+    pub memories: u64,
+    /// Agents the owner approved.
+    pub agents_approved: u64,
+    /// Agents of any state.
+    pub agents_total: u64,
+    /// Goals in state ACTIVE.
+    pub goals_active: u64,
+    /// All goals.
+    pub goals_total: u64,
+    /// Tool runs created in the last 24 hours.
+    pub tool_runs_24h: u64,
+    /// Length of the audit chain.
+    pub audit_records: u64,
 }

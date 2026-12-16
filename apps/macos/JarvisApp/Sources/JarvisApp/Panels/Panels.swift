@@ -61,7 +61,7 @@ struct SystemHealthPanel: View {
     let model: DashboardViewModel
     var body: some View {
         let (tone, text) = status
-        GlassPanel(title: "Stato Sistema", symbol: "heart.text.square") {
+        GlassPanel(title: "Stato Sistema", symbol: "heart.text.square", tone: tone) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -128,19 +128,33 @@ struct CoreServicesPanel: View {
     let model: DashboardViewModel
 
     var body: some View {
-        GlassPanel(title: "Servizi Core", symbol: "square.stack.3d.up") {
+        let e = model.overview?.engine
+        GlassPanel(title: "Servizi Core", symbol: "square.stack.3d.up", tone: overall) {
             VStack(spacing: 7) {
                 row("Runtime", runtime)
-                row("Database (PostgreSQL)", dependency("postgresql"))
-                row("Inference Gateway", notReported)
-                row("Memory Engine", notReported)
-                row("Agent Orchestrator", notReported)
-                row("Connector Engine", notReported)
+                row("Database", database)
+                row("Inferenza", inference)
+                row("Memoria", e.map { (.ok, "\($0.memories) ricordi") } ?? notReported)
+                row("Agenti", e.map { ($0.agentsApproved > 0 ? .ok : .unavailable, "\($0.agentsApproved) approvati su \($0.agentsTotal)") } ?? notReported)
+                row("Obiettivi · strumenti", e.map { (.ok, "\($0.goalsActive) attivi · \($0.toolRuns24h) esec./24 h") } ?? notReported)
+                row("Autonomia", e.map { $0.autonomySuspended ? (.warning, "sospesa") : (.ok, "attiva entro i limiti") } ?? notReported)
+                if let e {
+                    Text("Core \(e.version) · attivo da \(uptime(e.uptime)) · audit \(e.auditRecords) record")
+                        .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary).padding(.top, 2)
+                }
             }
         }
     }
 
-    private var notReported: (DS.Tone, String) { (.unavailable, "non riportato dal Core") }
+    private var notReported: (DS.Tone, String) { (.unavailable, "n/d") }
+
+    private func uptime(_ s: Int) -> String { duration(TimeInterval(s)) }
+
+    private var overall: DS.Tone {
+        guard let c = model.core else { return .unavailable }
+        if c.dependencies.contains(where: { $0.health == .failed }) || c.phase == .stopped { return .failure }
+        return c.phase == .ready ? .ok : .warning
+    }
 
     private var runtime: (DS.Tone, String) {
         guard let c = model.core else { return (.unavailable, "offline") }
@@ -152,14 +166,21 @@ struct CoreServicesPanel: View {
         }
     }
 
-    private func dependency(_ name: String) -> (DS.Tone, String) {
-        guard let d = model.core?.dependencies.first(where: { $0.name == name }) else { return (.unavailable, "sconosciuto") }
+    private var database: (DS.Tone, String) {
+        if let e = model.overview?.engine { return e.databaseOK ? (e.pingMs > 250 ? .warning : .ok, "PostgreSQL · \(e.pingMs) ms") : (.failure, "non risponde") }
+        guard let d = model.core?.dependencies.first(where: { $0.name == "postgresql" }) else { return (.unavailable, "sconosciuto") }
         switch d.health {
         case .healthy: return (.ok, "sano")
         case .degraded: return (.warning, "degradato")
         case .failed: return (.failure, "guasto")
         case .unknown: return (.unavailable, "sconosciuto")
         }
+    }
+
+    private var inference: (DS.Tone, String) {
+        guard let o = model.overview else { return (.unavailable, "n/d") }
+        guard o.configured else { return (.unavailable, "solo locale") }
+        return (o.connectorEnabled ? .ok : .warning, o.connectorEnabled ? o.provider : "\(o.provider) non abilitato")
     }
 
     private func row(_ name: String, _ s: (DS.Tone, String)) -> some View {
@@ -171,8 +192,9 @@ struct CoreServicesPanel: View {
 
 struct VoiceMonitorPanel: View {
     let model: DashboardViewModel
+    @State private var sttReady = false
     var body: some View {
-        GlassPanel(title: "Voce", symbol: "mic") {
+        GlassPanel(title: "Voce", symbol: "mic", tone: mic.0) {
             VStack(alignment: .leading, spacing: 7) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -184,11 +206,12 @@ struct VoiceMonitorPanel: View {
                     Spacer()
                     WaveformView(level: model.micCapturing ? model.micLevel : nil).frame(width: 110, height: 30)
                 }
-                KeyValueRow(key: "Wake word", value: "non installata", tone: .unavailable)
-                KeyValueRow(key: "STT", value: "non installato", tone: .unavailable)
-                KeyValueRow(key: "TTS", value: "non installato", tone: .unavailable)
+                KeyValueRow(key: "Riconoscimento", value: sttReady ? "Whisper locale" : "modello non installato", tone: sttReady ? .ok : .unavailable)
+                KeyValueRow(key: "Sintesi vocale", value: "voce di sistema macOS", tone: .ok)
+                KeyValueRow(key: "Parola di attivazione", value: "non prevista: si usa il pulsante", tone: .unavailable)
             }
         }
+        .onAppear { sttReady = (try? WhisperEngine.locate()) != nil }
     }
 
     private var mic: (DS.Tone, String) {
@@ -229,7 +252,7 @@ struct WaveformView: View {
 struct ActiveModelPanel: View {
     let model: DashboardViewModel
     var body: some View {
-        GlassPanel(title: "Modello Attivo", symbol: "brain") {
+        GlassPanel(title: "Modello Attivo", symbol: "brain", tone: (model.overview?.configured ?? false) ? ((model.overview?.connectorEnabled ?? false) ? .ok : .warning) : .unavailable) {
             VStack(alignment: .leading, spacing: 6) {
                 if let o = model.overview, o.configured {
                     KeyValueRow(key: "Provider", value: o.provider.uppercased(), tone: o.connectorEnabled ? .ok : .warning)
@@ -252,10 +275,12 @@ struct ActiveModelPanel: View {
 struct MemoryMonitorPanel: View {
     let model: DashboardViewModel
     var body: some View {
-        GlassPanel(title: "Memoria", symbol: "externaldrive") {
+        GlassPanel(title: "Memoria", symbol: "externaldrive", tone: persistence.0) {
             VStack(alignment: .leading, spacing: 6) {
                 KeyValueRow(
-                    key: "Memory Engine", value: model.overview == nil ? "Core non raggiungibile" : "attivo (ricerca lessicale, nessun embedding)", tone: model.overview == nil ? .unavailable : .ok)
+                    key: "Ricordi", value: model.overview?.engine.map { "\($0.memories)" } ?? (model.overview == nil ? "Core non raggiungibile" : "n/d"),
+                    tone: model.overview == nil ? .unavailable : .ok)
+                KeyValueRow(key: "Ricerca", value: "per parole (nessun embedding)", tone: .ok)
                 KeyValueRow(key: "Persistenza", value: persistence.1, tone: persistence.0)
                 if let bytes = model.overview?.databaseBytes {
                     KeyValueRow(key: "Database", value: String(format: "%.1f MB", Double(bytes) / 1e6))

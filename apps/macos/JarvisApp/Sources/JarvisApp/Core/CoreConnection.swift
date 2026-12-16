@@ -30,6 +30,14 @@ struct OverviewSample: Sendable, Equatable {
     var connectors: [Connector]
     var pendingApprovals: Int
     var databaseBytes: UInt64?
+    var engine: EngineSample?
+}
+
+/// What the Core measured about itself (counts from the database, latency, uptime). nil with an older Core.
+struct EngineSample: Sendable, Equatable {
+    var version: String, uptime: Int, pingMs: Int, databaseOK: Bool
+    var memories: Int, agentsApproved: Int, agentsTotal: Int, goalsActive: Int, goalsTotal: Int
+    var toolRuns24h: Int, auditRecords: Int, autonomySuspended: Bool
 }
 
 struct RunRow: Sendable, Equatable, Identifiable { var id: String, tool: String, target: String, state: String, detail: String }
@@ -183,7 +191,14 @@ actor CoreConnection {
             requestsLastMinute: r.inference.requestsLastMinute, inFlight: Int(r.inference.inFlight),
             connectors: r.connectors.map { .init(host: $0.host, port: Int($0.port), purposes: $0.purposes, enabled: $0.enabled) },
             pendingApprovals: Int(r.pendingApprovals),
-            databaseBytes: r.databaseSizeKnown ? r.databaseSizeBytes : nil
+            databaseBytes: r.databaseSizeKnown ? r.databaseSizeBytes : nil,
+            engine: r.hasEngine
+                ? EngineSample(
+                    version: r.engine.version, uptime: Int(r.engine.uptimeSecs), pingMs: Int(r.engine.databasePingMs), databaseOK: r.engine.databaseOk,
+                    memories: Int(r.engine.memories), agentsApproved: Int(r.engine.agentsApproved), agentsTotal: Int(r.engine.agentsTotal),
+                    goalsActive: Int(r.engine.goalsActive), goalsTotal: Int(r.engine.goalsTotal), toolRuns24h: Int(r.engine.toolRuns24H),
+                    auditRecords: Int(r.engine.auditRecords), autonomySuspended: r.engine.autonomySuspended)
+                : nil
         )
     }
 

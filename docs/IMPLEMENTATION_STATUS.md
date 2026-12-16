@@ -410,3 +410,6 @@ Build: `scripts/build_macos_app.sh`; local Core: `scripts/dev_core.sh start|stop
 
 ## 0.4.7 — remote listener switch
 - The macOS app can enable the opt-in remote listener (one private address, mutual TLS with pinned fingerprints) and create one-time pairing codes; devices are listed and revoked in Sicurezza. Not done: a client app for any other device, certificate rotation, verification across a real network.
+
+## 0.4.8 — updater, no wizard, one menu
+- The app updates itself from the private GitHub repository using a read-only token kept in the Keychain; the first-run wizard is gone (silent provisioning); the dashboard has a single bar; `Overview.engine` feeds the Core boxes with measured facts. Not verified: an end-to-end update against GitHub, the screens on display.

@@ -2,12 +2,9 @@ import JarvisClientKit
 import SwiftUI
 
 /// Header integrated in the scene: window controls (native traffic lights) and identity on the left,
-/// the framed wordmark centred on the whole window, global actions on the right.
+/// the framed wordmark centred on the whole window. Every action lives in the navigation bar below (one menu, not two).
 struct DashboardHeaderView: View {
     @Bindable var model: DashboardViewModel
-    @State private var showNotifications = false
-    @Environment(\.openSettings) private var openSettings
-    @State private var showProfile = false
 
     static let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.3.0"
 
@@ -20,23 +17,10 @@ struct DashboardHeaderView: View {
                 Text("v\(Self.version)").font(DS.Typeface.metric).foregroundStyle(DS.Palette.textSecondary)
                 LinkChip(state: model.linkState)
                 Spacer(minLength: 0)
-                actions
             }
             .padding(.horizontal, DS.Space.l)
         }
         .frame(height: DS.Layout.headerHeight)
-    }
-
-    private var actions: some View {
-        HStack(spacing: DS.Space.s) {
-            HeaderButton(symbol: "magnifyingglass", label: "Ricerca globale (⌘K)") { model.showSearch = true }
-                .keyboardShortcut("k", modifiers: .command)
-            HeaderButton(symbol: "bell", label: "Notifiche", badge: !model.alerts.isEmpty) { showNotifications.toggle() }
-                .popover(isPresented: $showNotifications, arrowEdge: .bottom) { NotificationsPopover(alerts: model.alerts) }
-            HeaderButton(symbol: "gearshape", label: "Impostazioni (⌘,)") { openSettings() }
-            HeaderButton(symbol: "person.crop.circle", label: "Profilo") { showProfile.toggle() }
-                .popover(isPresented: $showProfile, arrowEdge: .bottom) { ProfilePopover(model: model) }
-        }
     }
 }
 
@@ -145,18 +129,5 @@ struct NotificationsPopover: View {
             }
         }
         .padding(DS.Space.l).frame(minWidth: 260, alignment: .leading)
-    }
-}
-
-struct ProfilePopover: View {
-    let model: DashboardViewModel
-    var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s) {
-            Text("Profilo").font(DS.Typeface.title)
-            Text("Proprietario (accesso locale)").font(DS.Typeface.body)
-            Text("L'identità è l'utente macOS proprietario del socket del Core; non c'è alcun account in cloud.")
-                .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(DS.Space.l).frame(width: 280, alignment: .leading)
     }
 }

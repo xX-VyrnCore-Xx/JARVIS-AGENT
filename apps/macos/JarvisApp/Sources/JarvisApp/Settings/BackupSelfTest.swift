@@ -12,6 +12,11 @@ enum BackupSelfTest {
             LocalRuntime(paths: RuntimePaths(support: base.appendingPathComponent("\(name)/support"), run: base.appendingPathComponent("\(name)/run")))
         }
         func check(_ ok: Bool, _ what: String) { if ok { print("selftest: ok - \(what)") } else { failures.add(what); print("selftest: FAILED - \(what)") } }
+        // A setup file from an older version (fewer fields) must still load as completed: it used to be discarded, which
+        // sent the owner back to the setup wizard after every update.
+        let old = Data(#"{"completed":true,"version":1,"nimEnabled":true,"nimModel":"m"}"#.utf8)
+        let loaded = try? JSONDecoder().decode(SetupState.self, from: old)
+        check(loaded?.completed == true && loaded?.nimEnabled == true && loaded?.remotePort == 7443, "an older setup file still loads")
         let a = rt("a"), b = rt("b")
         guard a.isBundled else { print("selftest: FAILED - run it from the bundled app"); return 1 }
         defer {

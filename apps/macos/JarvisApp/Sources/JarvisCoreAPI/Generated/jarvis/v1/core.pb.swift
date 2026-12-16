@@ -839,33 +839,90 @@ public nonisolated struct Jarvis_V1_ConnectorInfo: Sendable {
   public init() {}
 }
 
-public nonisolated struct Jarvis_V1_OverviewResponse: Sendable {
+public nonisolated struct Jarvis_V1_OverviewResponse: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   public var inference: Jarvis_V1_InferenceStatus {
-    get {_inference ?? Jarvis_V1_InferenceStatus()}
-    set {_inference = newValue}
+    get {_storage._inference ?? Jarvis_V1_InferenceStatus()}
+    set {_uniqueStorage()._inference = newValue}
   }
   /// Returns true if `inference` has been explicitly set.
-  public var hasInference: Bool {self._inference != nil}
+  public var hasInference: Bool {_storage._inference != nil}
   /// Clears the value of `inference`. Subsequent reads from it will return its default value.
-  public mutating func clearInference() {self._inference = nil}
+  public mutating func clearInference() {_uniqueStorage()._inference = nil}
 
-  public var connectors: [Jarvis_V1_ConnectorInfo] = []
+  public var connectors: [Jarvis_V1_ConnectorInfo] {
+    get {_storage._connectors}
+    set {_uniqueStorage()._connectors = newValue}
+  }
 
-  public var pendingApprovals: UInt32 = 0
+  public var pendingApprovals: UInt32 {
+    get {_storage._pendingApprovals}
+    set {_uniqueStorage()._pendingApprovals = newValue}
+  }
 
-  public var databaseSizeKnown: Bool = false
+  public var databaseSizeKnown: Bool {
+    get {_storage._databaseSizeKnown}
+    set {_uniqueStorage()._databaseSizeKnown = newValue}
+  }
 
-  public var databaseSizeBytes: UInt64 = 0
+  public var databaseSizeBytes: UInt64 {
+    get {_storage._databaseSizeBytes}
+    set {_uniqueStorage()._databaseSizeBytes = newValue}
+  }
+
+  public var engine: Jarvis_V1_EngineStatus {
+    get {_storage._engine ?? Jarvis_V1_EngineStatus()}
+    set {_uniqueStorage()._engine = newValue}
+  }
+  /// Returns true if `engine` has been explicitly set.
+  public var hasEngine: Bool {_storage._engine != nil}
+  /// Clears the value of `engine`. Subsequent reads from it will return its default value.
+  public mutating func clearEngine() {_uniqueStorage()._engine = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _inference: Jarvis_V1_InferenceStatus? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// What the Core can honestly say about itself: counts come from the database, latency and uptime are measured.
+public nonisolated struct Jarvis_V1_EngineStatus: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var version: String = String()
+
+  public var uptimeSecs: UInt64 = 0
+
+  /// one round trip to PostgreSQL; 0 when unreachable
+  public var databasePingMs: UInt32 = 0
+
+  public var databaseOk: Bool = false
+
+  public var memories: UInt64 = 0
+
+  public var agentsApproved: UInt32 = 0
+
+  public var agentsTotal: UInt32 = 0
+
+  public var goalsActive: UInt32 = 0
+
+  public var goalsTotal: UInt32 = 0
+
+  public var toolRuns24H: UInt64 = 0
+
+  public var auditRecords: UInt64 = 0
+
+  public var autonomySuspended: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 public nonisolated struct Jarvis_V1_ToolArg: Sendable {
@@ -3897,7 +3954,112 @@ nonisolated extension Jarvis_V1_ConnectorInfo: SwiftProtobuf.Message, SwiftProto
 
 nonisolated extension Jarvis_V1_OverviewResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OverviewResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}inference\0\u{1}connectors\0\u{3}pending_approvals\0\u{3}database_size_known\0\u{3}database_size_bytes\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}inference\0\u{1}connectors\0\u{3}pending_approvals\0\u{3}database_size_known\0\u{3}database_size_bytes\0\u{1}engine\0")
+
+  fileprivate class _StorageClass {
+    var _inference: Jarvis_V1_InferenceStatus? = nil
+    var _connectors: [Jarvis_V1_ConnectorInfo] = []
+    var _pendingApprovals: UInt32 = 0
+    var _databaseSizeKnown: Bool = false
+    var _databaseSizeBytes: UInt64 = 0
+    var _engine: Jarvis_V1_EngineStatus? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _inference = source._inference
+      _connectors = source._connectors
+      _pendingApprovals = source._pendingApprovals
+      _databaseSizeKnown = source._databaseSizeKnown
+      _databaseSizeBytes = source._databaseSizeBytes
+      _engine = source._engine
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularMessageField(value: &_storage._inference) }()
+        case 2: try { try decoder.decodeRepeatedMessageField(value: &_storage._connectors) }()
+        case 3: try { try decoder.decodeSingularUInt32Field(value: &_storage._pendingApprovals) }()
+        case 4: try { try decoder.decodeSingularBoolField(value: &_storage._databaseSizeKnown) }()
+        case 5: try { try decoder.decodeSingularUInt64Field(value: &_storage._databaseSizeBytes) }()
+        case 6: try { try decoder.decodeSingularMessageField(value: &_storage._engine) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      try { if let v = _storage._inference {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+      } }()
+      if !_storage._connectors.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._connectors, fieldNumber: 2)
+      }
+      if _storage._pendingApprovals != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._pendingApprovals, fieldNumber: 3)
+      }
+      if _storage._databaseSizeKnown != false {
+        try visitor.visitSingularBoolField(value: _storage._databaseSizeKnown, fieldNumber: 4)
+      }
+      if _storage._databaseSizeBytes != 0 {
+        try visitor.visitSingularUInt64Field(value: _storage._databaseSizeBytes, fieldNumber: 5)
+      }
+      try { if let v = _storage._engine {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+      } }()
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_OverviewResponse, rhs: Jarvis_V1_OverviewResponse) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._inference != rhs_storage._inference {return false}
+        if _storage._connectors != rhs_storage._connectors {return false}
+        if _storage._pendingApprovals != rhs_storage._pendingApprovals {return false}
+        if _storage._databaseSizeKnown != rhs_storage._databaseSizeKnown {return false}
+        if _storage._databaseSizeBytes != rhs_storage._databaseSizeBytes {return false}
+        if _storage._engine != rhs_storage._engine {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_EngineStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".EngineStatus"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{3}uptime_secs\0\u{3}database_ping_ms\0\u{3}database_ok\0\u{1}memories\0\u{3}agents_approved\0\u{3}agents_total\0\u{3}goals_active\0\u{3}goals_total\0\u{3}tool_runs_24h\0\u{3}audit_records\0\u{3}autonomy_suspended\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3905,45 +4067,76 @@ nonisolated extension Jarvis_V1_OverviewResponse: SwiftProtobuf.Message, SwiftPr
       // allocates stack space for every case branch when no optimizations are
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
-      case 1: try { try decoder.decodeSingularMessageField(value: &self._inference) }()
-      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.connectors) }()
-      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.pendingApprovals) }()
-      case 4: try { try decoder.decodeSingularBoolField(value: &self.databaseSizeKnown) }()
-      case 5: try { try decoder.decodeSingularUInt64Field(value: &self.databaseSizeBytes) }()
+      case 1: try { try decoder.decodeSingularStringField(value: &self.version) }()
+      case 2: try { try decoder.decodeSingularUInt64Field(value: &self.uptimeSecs) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.databasePingMs) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.databaseOk) }()
+      case 5: try { try decoder.decodeSingularUInt64Field(value: &self.memories) }()
+      case 6: try { try decoder.decodeSingularUInt32Field(value: &self.agentsApproved) }()
+      case 7: try { try decoder.decodeSingularUInt32Field(value: &self.agentsTotal) }()
+      case 8: try { try decoder.decodeSingularUInt32Field(value: &self.goalsActive) }()
+      case 9: try { try decoder.decodeSingularUInt32Field(value: &self.goalsTotal) }()
+      case 10: try { try decoder.decodeSingularUInt64Field(value: &self.toolRuns24H) }()
+      case 11: try { try decoder.decodeSingularUInt64Field(value: &self.auditRecords) }()
+      case 12: try { try decoder.decodeSingularBoolField(value: &self.autonomySuspended) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    try { if let v = self._inference {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
-    } }()
-    if !self.connectors.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.connectors, fieldNumber: 2)
+    if !self.version.isEmpty {
+      try visitor.visitSingularStringField(value: self.version, fieldNumber: 1)
     }
-    if self.pendingApprovals != 0 {
-      try visitor.visitSingularUInt32Field(value: self.pendingApprovals, fieldNumber: 3)
+    if self.uptimeSecs != 0 {
+      try visitor.visitSingularUInt64Field(value: self.uptimeSecs, fieldNumber: 2)
     }
-    if self.databaseSizeKnown != false {
-      try visitor.visitSingularBoolField(value: self.databaseSizeKnown, fieldNumber: 4)
+    if self.databasePingMs != 0 {
+      try visitor.visitSingularUInt32Field(value: self.databasePingMs, fieldNumber: 3)
     }
-    if self.databaseSizeBytes != 0 {
-      try visitor.visitSingularUInt64Field(value: self.databaseSizeBytes, fieldNumber: 5)
+    if self.databaseOk != false {
+      try visitor.visitSingularBoolField(value: self.databaseOk, fieldNumber: 4)
+    }
+    if self.memories != 0 {
+      try visitor.visitSingularUInt64Field(value: self.memories, fieldNumber: 5)
+    }
+    if self.agentsApproved != 0 {
+      try visitor.visitSingularUInt32Field(value: self.agentsApproved, fieldNumber: 6)
+    }
+    if self.agentsTotal != 0 {
+      try visitor.visitSingularUInt32Field(value: self.agentsTotal, fieldNumber: 7)
+    }
+    if self.goalsActive != 0 {
+      try visitor.visitSingularUInt32Field(value: self.goalsActive, fieldNumber: 8)
+    }
+    if self.goalsTotal != 0 {
+      try visitor.visitSingularUInt32Field(value: self.goalsTotal, fieldNumber: 9)
+    }
+    if self.toolRuns24H != 0 {
+      try visitor.visitSingularUInt64Field(value: self.toolRuns24H, fieldNumber: 10)
+    }
+    if self.auditRecords != 0 {
+      try visitor.visitSingularUInt64Field(value: self.auditRecords, fieldNumber: 11)
+    }
+    if self.autonomySuspended != false {
+      try visitor.visitSingularBoolField(value: self.autonomySuspended, fieldNumber: 12)
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Jarvis_V1_OverviewResponse, rhs: Jarvis_V1_OverviewResponse) -> Bool {
-    if lhs._inference != rhs._inference {return false}
-    if lhs.connectors != rhs.connectors {return false}
-    if lhs.pendingApprovals != rhs.pendingApprovals {return false}
-    if lhs.databaseSizeKnown != rhs.databaseSizeKnown {return false}
-    if lhs.databaseSizeBytes != rhs.databaseSizeBytes {return false}
+  public static func ==(lhs: Jarvis_V1_EngineStatus, rhs: Jarvis_V1_EngineStatus) -> Bool {
+    if lhs.version != rhs.version {return false}
+    if lhs.uptimeSecs != rhs.uptimeSecs {return false}
+    if lhs.databasePingMs != rhs.databasePingMs {return false}
+    if lhs.databaseOk != rhs.databaseOk {return false}
+    if lhs.memories != rhs.memories {return false}
+    if lhs.agentsApproved != rhs.agentsApproved {return false}
+    if lhs.agentsTotal != rhs.agentsTotal {return false}
+    if lhs.goalsActive != rhs.goalsActive {return false}
+    if lhs.goalsTotal != rhs.goalsTotal {return false}
+    if lhs.toolRuns24H != rhs.toolRuns24H {return false}
+    if lhs.auditRecords != rhs.auditRecords {return false}
+    if lhs.autonomySuspended != rhs.autonomySuspended {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

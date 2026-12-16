@@ -126,6 +126,8 @@ struct PanelShape: Shape {
 struct GlassPanel<Content: View>: View {
     let title: String
     var symbol: String?
+    /// Optional state of the whole box, shown at the right of the title.
+    var tone: DS.Tone?
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -138,7 +140,9 @@ struct GlassPanel<Content: View>: View {
                 }
                 Text(title).font(DS.Typeface.title).foregroundStyle(DS.Palette.textPrimary)
                 Spacer(minLength: 0)
+                if let tone { StatusDot(tone: tone) }
             }
+            Rectangle().fill(LinearGradient(colors: [DS.Palette.cyan.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing)).frame(height: 1)
             content()
         }
         .padding(DS.Space.m)

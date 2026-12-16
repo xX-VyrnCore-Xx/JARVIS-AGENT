@@ -40,6 +40,24 @@ struct SetupState: Codable, Sendable, Equatable {
     var remoteEnabled = false
     var remoteAddress: String?
     var remotePort = 7443
+
+    init() {}
+
+    /// Tolerant on purpose: a setup file written by an older or newer version must never be discarded (it used to send the
+    /// owner back to the wizard every time a field was added).
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        completed = try c.decodeIfPresent(Bool.self, forKey: .completed) ?? false
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        nimEnabled = try c.decodeIfPresent(Bool.self, forKey: .nimEnabled) ?? false
+        nimModel = try c.decodeIfPresent(String.self, forKey: .nimModel) ?? nimModel
+        database = try c.decodeIfPresent(String.self, forKey: .database)
+        remoteEnabled = try c.decodeIfPresent(Bool.self, forKey: .remoteEnabled) ?? false
+        remoteAddress = try c.decodeIfPresent(String.self, forKey: .remoteAddress)
+        remotePort = try c.decodeIfPresent(Int.self, forKey: .remotePort) ?? 7443
+    }
+
+    private enum Keys: String, CodingKey { case completed, version, nimEnabled, nimModel, database, remoteEnabled, remoteAddress, remotePort }
 }
 
 enum RuntimeError: Error, LocalizedError {

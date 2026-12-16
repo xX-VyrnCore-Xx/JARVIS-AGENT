@@ -30,7 +30,12 @@ final class SetupModel {
         // A development build (no bundled engine) or an already running Core goes straight to the dashboard.
         if !rt.isBundled || rt.coreIsUp() { mode = .running; return }
         state = rt.loadState()
-        if !state.completed { mode = .wizard; return }
+        // No wizard on install or update: the engine is prepared with safe defaults, silently. Voice permission and the
+        // optional provider key are asked in Settings when the owner wants them. The wizard stays reachable from there.
+        if !state.completed {
+            state.completed = true
+            try? rt.saveState(state)
+        }
         await startEngine()
     }
 

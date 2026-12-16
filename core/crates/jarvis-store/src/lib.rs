@@ -49,7 +49,7 @@ pub use graph::{ClaimView, Edge};
 pub use inference::{Equivalent, Reserve, Slot, UsageInput, UsageSummary};
 pub use memory::{MemoryFilter, MemoryRow, NewMemory, Remembered};
 pub use observe::{QueueMetrics, TraceEvent};
-pub use overview::ConnectorRow;
+pub use overview::{ConnectorRow, EngineFacts};
 pub use panels::{AuditLine, DeviceRow, GoalSummary, TriggerSummary, owner_only};
 pub use runs::{
     AttemptOutcome, CancelReport, Claim, EffectGate, Observation, ReconcileReport, TaskInfo,

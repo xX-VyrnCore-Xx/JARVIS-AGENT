@@ -490,6 +490,7 @@ private struct AboutPane: View {
             Line(label: "Identità", value: "proprietario locale (utente macOS)")
             Line(label: "Firma", value: "ad-hoc, non notarizzata")
         }
+        UpdateCard()
         Card(title: "Documenti inclusi nell'app", footer: "SBOM, licenze di terze parti, guida e registro dei rischi della release.") {
             Button("Apri la cartella dei documenti") {
                 if let u = Bundle.main.resourceURL?.appendingPathComponent("legal") { NSWorkspace.shared.open(u) }
@@ -560,6 +561,46 @@ private struct RemotePane: View {
             address = setup.state.remoteAddress ?? addresses.first ?? ""
             port = setup.state.remotePort
             setup.loadRemoteFingerprint()
+        }
+    }
+}
+
+/// Updates straight from the private GitHub repository. The only thing the owner provides is a read-only token.
+private struct UpdateCard: View {
+    @State private var updates = UpdateModel.shared
+    @State private var token = ""
+
+    var body: some View {
+        Card(
+            title: "Aggiornamenti",
+            footer:
+                "L'app scarica la release da GitHub, controlla dimensione, SHA-256, firma e identità, sostituisce se stessa e si riapre. I tuoi dati non si toccano. Il token (sola lettura sui contenuti del repository) resta nel Portachiavi."
+        ) {
+            Line(label: "Versione installata", value: UpdateModel.current)
+            switch updates.phase {
+            case .idle: EmptyView()
+            case .checking: Text("Controllo in corso…").font(DS.Typeface.body)
+            case .upToDate: Text("Hai già l'ultima versione.").font(DS.Typeface.body).foregroundStyle(DS.Palette.success)
+            case .available(let r):
+                Text("Disponibile: JARVIS \(r.version) (\(r.size / 1_048_576) MB)").font(DS.Typeface.title)
+                Button("Scarica e installa") { Task { await updates.install() } }.buttonStyle(.borderedProminent).tint(DS.Palette.blue)
+            case .working(let m):
+                HStack {
+                    ProgressView().controlSize(.small); Text(m).font(DS.Typeface.body)
+                }
+            case .failed(let m): Text(m).font(DS.Typeface.caption).foregroundStyle(DS.Palette.warning).fixedSize(horizontal: false, vertical: true)
+            }
+            if updates.hasToken {
+                HStack {
+                    Button("Controlla ora") { Task { await updates.check() } }
+                    Button("Rimuovi il token") { updates.removeToken() }
+                }
+            } else {
+                SecureField("Token GitHub (sola lettura)", text: $token).textFieldStyle(.roundedBorder)
+                Button("Salva nel Portachiavi") {
+                    updates.saveToken(token); token = ""
+                }.disabled(token.count < 20)
+            }
         }
     }
 }

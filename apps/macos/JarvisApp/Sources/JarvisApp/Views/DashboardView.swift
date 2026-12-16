@@ -86,7 +86,7 @@ struct DashboardView: View {
                 }
                 .frame(width: DS.Layout.panelWidth)
             }
-            .padding(.bottom, 100)
+            .padding(.bottom, DS.Space.s)
         case .chat:
             sectionFrame { ChatView(model: model) }
         case .memory:

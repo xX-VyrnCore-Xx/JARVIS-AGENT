@@ -5,6 +5,9 @@ import SwiftUI
 /// network, model, what waits for approval and the next calendar event. Every figure comes from the Core or the system clock.
 struct NavigationBar: View {
     @Bindable var model: DashboardViewModel
+    @State private var showNotifications = false
+    private let updates = UpdateModel.shared
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         HStack(spacing: DS.Space.m) {
@@ -13,9 +16,24 @@ struct NavigationBar: View {
             }
             Spacer(minLength: DS.Space.s)
             live
+            actions
         }
         .padding(.horizontal, DS.Space.l)
         .frame(height: DS.Layout.navHeight)
+    }
+
+    /// Search, notifications and settings: the only other controls, in the same bar as the sections.
+    private var actions: some View {
+        HStack(spacing: 2) {
+            HeaderButton(symbol: "magnifyingglass", label: "Ricerca globale (⌘K)") { model.showSearch = true }
+                .keyboardShortcut("k", modifiers: .command)
+            HeaderButton(symbol: "bell", label: "Notifiche", badge: !model.alerts.isEmpty) { showNotifications.toggle() }
+                .popover(isPresented: $showNotifications, arrowEdge: .bottom) { NotificationsPopover(alerts: model.alerts) }
+            if let u = updates.available {
+                HeaderButton(symbol: "arrow.down.circle", label: "Aggiornamento \(u.version) disponibile", badge: true) { openSettings() }
+            }
+            HeaderButton(symbol: "gearshape", label: "Impostazioni (⌘,)") { openSettings() }
+        }
     }
 
     private func badge(_ item: NavItem) -> Int {

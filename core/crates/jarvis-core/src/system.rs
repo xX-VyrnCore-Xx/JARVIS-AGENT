@@ -1,12 +1,16 @@
 //! `SystemService.Overview`: owner-only, read-only facts for the dashboard.
 
 use jarvis_contracts::v1::{
-    ConnectorInfo, InferenceStatus, OverviewRequest, OverviewResponse,
+    ConnectorInfo, EngineStatus, InferenceStatus, OverviewRequest, OverviewResponse,
     system_service_server::SystemService,
 };
 use tonic::{Request, Response, Status};
 
 use crate::service::Svc;
+
+/// When this process started serving; initialised when the Daemon is created.
+pub(crate) static BOOTED: std::sync::LazyLock<std::time::Instant> =
+    std::sync::LazyLock::new(std::time::Instant::now);
 
 #[tonic::async_trait]
 impl SystemService for Svc {
@@ -35,6 +39,12 @@ impl SystemService for Svc {
         let now = d.clock.now();
         let pending = d.store.pending_approvals(now).await.unwrap_or(0);
         let size = d.store.database_size_bytes().await.ok();
+        let started = std::time::Instant::now();
+        let facts = d.store.engine_facts(now).await;
+        let ping = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
+        let facts_ok = facts.is_ok();
+        let f = facts.unwrap_or_default();
+        let suspended = d.store.autonomy_status().await.is_ok_and(|(s, _)| s);
         Ok(Response::new(OverviewResponse {
             inference: Some(inference),
             connectors: connectors
@@ -49,6 +59,20 @@ impl SystemService for Svc {
             pending_approvals: u32::try_from(pending).unwrap_or(0),
             database_size_known: size.is_some(),
             database_size_bytes: size.and_then(|s| u64::try_from(s).ok()).unwrap_or(0),
+            engine: Some(EngineStatus {
+                version: env!("CARGO_PKG_VERSION").to_owned(),
+                uptime_secs: BOOTED.elapsed().as_secs(),
+                database_ping_ms: if facts_ok { ping } else { 0 },
+                database_ok: facts_ok,
+                memories: f.memories,
+                agents_approved: u32::try_from(f.agents_approved).unwrap_or(u32::MAX),
+                agents_total: u32::try_from(f.agents_total).unwrap_or(u32::MAX),
+                goals_active: u32::try_from(f.goals_active).unwrap_or(u32::MAX),
+                goals_total: u32::try_from(f.goals_total).unwrap_or(u32::MAX),
+                tool_runs_24h: f.tool_runs_24h,
+                audit_records: f.audit_records,
+                autonomy_suspended: suspended,
+            }),
         }))
     }
 }

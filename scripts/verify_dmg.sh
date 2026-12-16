@@ -36,6 +36,8 @@ else
 fi
 out=$(env -i HOME="$HOME" "$app/Contents/MacOS/JARVIS" --models-selftest 2>&1) && echo "ok: model download policy and verification ($(echo "$out" | grep -c "selftest: ok") checks)" || { echo "FAIL: models self-test: $out"; exit 1; }
 out=$(env -i HOME="$HOME" "$app/Contents/MacOS/JARVIS" --backup-selftest 2>&1) && echo "ok: portable backup moves data to a fresh install ($(echo "$out" | grep -c "selftest: ok") checks)" || { echo "FAIL: backup self-test: $out"; exit 1; }
+ver=$(basename "$dmg" | sed -E 's/^JARVIS-([0-9.]+)-macos.*/\1/')
+out=$(env -i HOME="$HOME" "$app/Contents/MacOS/JARVIS" --update-selftest "$dmg" "$ver" 2>&1) && echo "ok: in-app updater verifies and stages this very DMG ($(echo "$out" | grep -c "selftest: ok") checks)" || { echo "FAIL: updater self-test: $out"; exit 1; }
 for pass in "fresh install" "restart on existing data"; do
   out=$(env -i HOME="$HOME" JARVIS_HOME="$t/h" "$app/Contents/MacOS/JARVIS" --engine-selftest 2>&1)
   echo "$out" | grep -q "core socket answers = true" && echo "$out" | tail -1 | grep -q "answers = false" && echo "ok: engine $pass" || { echo "FAIL: engine $pass"; echo "$out"; exit 1; }

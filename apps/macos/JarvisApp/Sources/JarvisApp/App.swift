@@ -59,7 +59,10 @@ struct RootView: View {
         }
         .preferredColorScheme(.dark)
         .background(WindowConfigurator())
-        .task { await setup.boot() }
+        .task {
+            await setup.boot()
+            await UpdateModel.shared.checkIfDue()
+        }
     }
 }
 
@@ -117,6 +120,9 @@ struct JarvisApp: App {
             print("selftest: stopped, core socket answers = \(rt.coreIsUp())")
             fflush(stdout)
             exit(code)
+        }
+        if let i = CommandLine.arguments.firstIndex(of: "--update-selftest"), i + 2 < CommandLine.arguments.count {
+            exit(UpdateSelfTest.run(dmg: URL(fileURLWithPath: CommandLine.arguments[i + 1]), version: CommandLine.arguments[i + 2]))
         }
         if CommandLine.arguments.contains("--backup-selftest") { exit(BackupSelfTest.run()) }
         if CommandLine.arguments.contains("--models-selftest") { exit(ModelSelfTest.run()) }

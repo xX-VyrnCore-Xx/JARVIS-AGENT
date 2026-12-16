@@ -326,6 +326,23 @@ message OverviewResponse {
   uint32 pending_approvals = 3;
   bool database_size_known = 4;
   uint64 database_size_bytes = 5;
+  EngineStatus engine = 6;
+}
+
+// What the Core can honestly say about itself: counts come from the database, latency and uptime are measured.
+message EngineStatus {
+  string version = 1;
+  uint64 uptime_secs = 2;
+  uint32 database_ping_ms = 3;   // one round trip to PostgreSQL; 0 when unreachable
+  bool database_ok = 4;
+  uint64 memories = 5;
+  uint32 agents_approved = 6;
+  uint32 agents_total = 7;
+  uint32 goals_active = 8;
+  uint32 goals_total = 9;
+  uint64 tool_runs_24h = 10;
+  uint64 audit_records = 11;
+  bool autonomy_suspended = 12;
 }
 
 // ToolService: typed, scoped file tools with a durable run per use (REQ-TOOL-001..005, REQ-EXE-*).
