@@ -513,7 +513,7 @@ impl Daemon {
         }
     }
 
-    async fn read_google(
+    pub(crate) async fn read_google(
         &self,
         principal: &str,
         op: &str,

@@ -84,6 +84,32 @@ fn italian(text: &str) -> bool {
     .any(|w| l.contains(w))
 }
 
+/// Which connector read a message asks for: "gmail.messages.list" or "calendar.events.list". Plain keywords only.
+pub(crate) fn connector_request(text: &str) -> Option<&'static str> {
+    let l = text.to_lowercase();
+    let has = |ws: &[&str]| ws.iter().any(|w| l.contains(w));
+    if has(&[
+        "calendario",
+        "agenda",
+        "appuntament",
+        "calendar",
+        "impegni",
+        "eventi",
+    ]) {
+        Some("calendar.events.list")
+    } else if has(&[
+        "mail",
+        "gmail",
+        "posta in arrivo",
+        "la posta",
+        "messaggi di posta",
+    ]) {
+        Some("gmail.messages.list")
+    } else {
+        None
+    }
+}
+
 fn say(it: bool, italian_text: String, english_text: String) -> String {
     if it { italian_text } else { english_text }
 }
@@ -113,7 +139,7 @@ fn situation_text(now_local: &str, phase: &str, online: bool) -> String {
     format!(
         "You are JARVIS, the private assistant of one owner, running on the owner's own computer. \
          Current local date and time: {now_local}. Core state: {phase}. Network: {}. \
-         Answer in the language the owner writes in, briefly and plainly. You know the present only through this note, the \
+         Answer in the language the owner writes in (Italian when unsure), in at most three short sentences unless the owner asks for detail: no preamble, no lists unless asked, spoken-style plain text. You know the present only through this note, the \
          remembered facts and tool results shown to you: never invent news, weather, calendar or mail contents.",
         if online {
             "connected"
@@ -425,6 +451,71 @@ impl Daemon {
     /// policy, writes become a proposal with a diff that waits for the owner's approval. Without a
     /// configured workspace nothing is attempted and the normal path reports the capability as
     /// unavailable. Returns `None` when the text is not a file request.
+    /// "Leggi le mie mail", "cosa ho in calendario": read through the owner's connected account under the same policy as `ConnectorService.Read`.
+    async fn connector_answer(
+        self: &Arc<Self>,
+        principal: &str,
+        text: &str,
+    ) -> Result<Option<String>, GrpcStatus> {
+        let Some(op) = connector_request(text) else {
+            return Ok(None);
+        };
+        let it = italian(text);
+        if crate::stream::authorize(self, principal, "connector.read")
+            .await
+            .is_err()
+        {
+            return Ok(Some(say(
+                it,
+                "Non ho il permesso di leggere i connettori.".into(),
+                "I am not allowed to read connectors.".into(),
+            )));
+        }
+        let what = if op.starts_with("gmail") {
+            say(it, "mail".into(), "emails".into())
+        } else {
+            say(it, "eventi".into(), "events".into())
+        };
+        match self.read_google(principal, op, 5).await {
+            Ok(r) if r.items.is_empty() => Ok(Some(say(
+                it,
+                format!("Nessun elemento ({what}) da mostrare."),
+                format!("Nothing to show ({what})."),
+            ))),
+            Ok(r) => {
+                let lines: Vec<String> = r
+                    .items
+                    .iter()
+                    .enumerate()
+                    .map(|(i, x)| {
+                        let mut l = format!("{}. {}", i + 1, x.title);
+                        if !x.subtitle.is_empty() {
+                            l.push_str(&format!(" — {}", x.subtitle));
+                        }
+                        if !x.when.is_empty() {
+                            l.push_str(&format!(" ({})", x.when));
+                        }
+                        l
+                    })
+                    .collect();
+                Ok(Some(format!(
+                    "{}\n{}",
+                    say(
+                        it,
+                        format!("Ecco i tuoi {what} più recenti:"),
+                        format!("Your latest {what}:")
+                    ),
+                    lines.join("\n")
+                )))
+            }
+            Err(e) => Ok(Some(say(
+                it,
+                format!("Non riesco a leggere il connettore: {}.", e.message()),
+                format!("I cannot read the connector: {}.", e.message()),
+            ))),
+        }
+    }
+
     async fn file_answer(
         self: &Arc<Self>,
         principal: &str,
@@ -668,7 +759,7 @@ impl Daemon {
                     messages,
                     label,
                     purpose: "inference".into(),
-                    max_output_tokens: Some(1024),
+                    max_output_tokens: Some(if user.content.len() > 400 { 1024 } else { 400 }),
                     complexity: if user.content.len() > 400 {
                         Complexity::Complex
                     } else {
@@ -780,11 +871,15 @@ impl ConversationService for Svc {
                 if let Some(text) = d.agent_answer(&principal, &user.content).await? {
                     (text, "final", "deterministic", None, None)
                 } else {
-                    match d.file_answer(&principal, &user.content).await? {
-                        Some((text, status, path, run)) => (text, status, path, None, run),
-                        None => {
-                            let a = d.answer(&principal, conv, &class, &user).await?;
-                            (a.0, a.1, a.2, a.3, None)
+                    if let Some(text) = d.connector_answer(&principal, &user.content).await? {
+                        (text, "final", "deterministic", None, None)
+                    } else {
+                        match d.file_answer(&principal, &user.content).await? {
+                            Some((text, status, path, run)) => (text, status, path, None, run),
+                            None => {
+                                let a = d.answer(&principal, conv, &class, &user).await?;
+                                (a.0, a.1, a.2, a.3, None)
+                            }
                         }
                     }
                 }
@@ -1016,6 +1111,23 @@ mod interruption_tests {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod situation_tests {
     use super::*;
+
+    #[test]
+    fn connector_questions_are_recognized_in_both_languages() {
+        assert_eq!(
+            connector_request("Leggi le mie mail"),
+            Some("gmail.messages.list")
+        );
+        assert_eq!(
+            connector_request("cosa ho in calendario domani?"),
+            Some("calendar.events.list")
+        );
+        assert_eq!(
+            connector_request("what is on my calendar"),
+            Some("calendar.events.list")
+        );
+        assert_eq!(connector_request("che ore sono"), None);
+    }
 
     #[test]
     fn the_note_carries_time_state_and_network_and_forbids_invention() {

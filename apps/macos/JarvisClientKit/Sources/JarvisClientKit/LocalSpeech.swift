@@ -9,12 +9,23 @@ private final class Collected: @unchecked Sendable { var out: [AVAudioPCMBuffer]
 public enum LocalSpeech {
     public enum Failure: Error, Equatable { case noVoice(language: String), emptyText, silent }
 
-    /// "it" or "en", from the text itself. Anything else falls back to the system language.
+    /// "it" or "en", from the text itself. The owner speaks Italian: English is chosen only when the text is clearly English.
     public static func language(of text: String) -> String {
         let r = NLLanguageRecognizer()
         r.languageConstraints = [.italian, .english]
         r.processString(text)
-        return r.dominantLanguage == .english ? "en" : "it"
+        let p = r.languageHypotheses(withMaximum: 2)
+        return (p[.english] ?? 0) > 0.85 ? "en" : "it"
+    }
+
+    /// Sentences of `text`, in order, so playback can begin after the first one is synthesized.
+    public static func sentences(_ text: String) -> [String] {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var out: [String] = []
+        clean.enumerateSubstrings(in: clean.startIndex..., options: .bySentences) { s, _, _, _ in
+            if let s = s?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty { out.append(s) }
+        }
+        return out.isEmpty ? (clean.isEmpty ? [] : [clean]) : out
     }
 
     /// Best installed voice for the language: highest quality tier, then a stable name order.
@@ -34,10 +45,10 @@ public enum LocalSpeech {
     }
 
     /// Synthesizes into PCM buffers without playing anything.
-    @MainActor public static func render(_ text: String) async throws -> (buffers: [AVAudioPCMBuffer], voice: AVSpeechSynthesisVoice) {
+    @MainActor public static func render(_ text: String, language forced: String? = nil) async throws -> (buffers: [AVAudioPCMBuffer], voice: AVSpeechSynthesisVoice) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { throw Failure.emptyText }
-        let lang = language(of: clean)
+        let lang = forced ?? language(of: clean)
         guard let voice = voice(language: lang) else { throw Failure.noVoice(language: lang) }
         let u = AVSpeechUtterance(string: clean)
         u.voice = voice
@@ -104,33 +115,65 @@ public enum LocalSpeech {
     public var muted: Bool { gate.muted }
     public func setMuted(_ m: Bool) { gate.setMuted(m); node.volume = m ? 0 : 1; onChange?() }
 
-    /// Speaks `text`. Returns after playback started; throws when there is nothing honest to play.
+    /// Speaks `text`. Sentences are synthesized one by one: playback starts as soon as the first is ready and the rest
+    /// follows while it plays. Returns after playback started; throws when there is nothing honest to play.
     public func speak(_ text: String) async throws {
         _ = bargeIn()
-        let (buffers, _) = try await LocalSpeech.render(text)
-        guard let format = buffers.first?.format else { throw LocalSpeech.Failure.silent }
+        let parts = LocalSpeech.sentences(text)
+        guard !parts.isEmpty else { throw LocalSpeech.Failure.emptyText }
+        let lang = LocalSpeech.language(of: text)
+        let (first, _) = try await LocalSpeech.render(parts[0], language: lang)
+        guard let format = first.first?.format else { throw LocalSpeech.Failure.silent }
         if !attached { engine.attach(node); attached = true }
         engine.disconnectNodeOutput(node)
         engine.connect(node, to: engine.mainMixerNode, format: format)
         if !engine.isRunning { try engine.start() }
         self.text = text
-        totalSamples = buffers.reduce(0) { $0 + Int($1.frameLength) }
+        totalSamples = 0
         let generation = gate.generation
+        pending = parts.count
+        schedule(first, generation: generation)
+        node.volume = gate.muted ? 0 : 1
+        node.play()
+        _ = gate.playNext()
+        onChange?()
+        if parts.count > 1 {
+            let rest = Array(parts.dropFirst())
+            Task { @MainActor [weak self] in
+                for p in rest {
+                    guard let self, self.gate.generation == generation else { return }
+                    guard let (b, _) = try? await LocalSpeech.render(p, language: lang), self.gate.generation == generation else { self.sentenceDone(generation); continue }
+                    self.schedule(b, generation: generation)
+                }
+            }
+        }
+    }
+
+    private var pending = 0
+
+    private func sentenceDone(_ generation: Int) {
+        guard gate.generation == generation else { return }
+        pending -= 1
+    }
+
+    private func schedule(_ buffers: [AVAudioPCMBuffer], generation: Int) {
+        totalSamples += buffers.reduce(0) { $0 + Int($1.frameLength) }
         for b in buffers { gate.enqueue(.init(generation: generation, samples: Int(b.frameLength), rms: LocalSpeech.rms(b))) }
         let last = buffers.count - 1
         for (i, b) in buffers.enumerated() {
             node.scheduleBuffer(b, completionCallbackType: .dataPlayedBack) { [weak self] _ in
                 Task { @MainActor in
                     guard let self, self.gate.generation == generation else { return }
-                    if i == last { self.gate.finish() } else { _ = self.gate.playNext() }
+                    if i == last {
+                        self.pending -= 1
+                        if self.pending <= 0 { self.gate.finish() } else { _ = self.gate.playNext() }
+                    } else {
+                        _ = self.gate.playNext()
+                    }
                     self.onChange?()
                 }
             }
         }
-        node.volume = gate.muted ? 0 : 1
-        node.play()
-        _ = gate.playNext()
-        onChange?()
     }
 
     /// Stops now. Returns the characters of the current reply that were actually heard, or nil when

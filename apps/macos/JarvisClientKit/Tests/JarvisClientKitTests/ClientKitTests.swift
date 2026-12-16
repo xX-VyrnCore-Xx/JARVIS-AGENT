@@ -7,6 +7,27 @@ import Testing
 private let t0 = Date(timeIntervalSince1970: 1_000_000)
 
 @Suite struct ConnectionTests {
+    @Test func theWakeWordIsFoundEvenWhenTheRecognizerMisspellsIt() {
+        #expect(WakeWord.match("Jarvis, che ore sono?")?.command == "che ore sono")
+        #expect(WakeWord.match("ehi Giarvis leggi le mie mail")?.command == "leggi le mie mail")
+        #expect(WakeWord.match("Jarvis")?.command == "")
+        #expect(WakeWord.match("Garvis apri il calendario")?.command == "apri il calendario")
+        #expect(WakeWord.match("che ore sono") == nil)
+        #expect(WakeWord.match("tavolo marvin servizio") == nil)
+    }
+
+    @Test func speechDefaultsToItalianUnlessTheTextIsClearlyEnglish() {
+        #expect(LocalSpeech.language(of: "Ok.") == "it")
+        #expect(LocalSpeech.language(of: "Sono le dieci e mezza.") == "it")
+        #expect(LocalSpeech.language(of: "The meeting starts at ten and I will bring the report with me.") == "en")
+    }
+
+    @Test func longRepliesAreSplitIntoSentencesSoTheFirstOneCanStartAtOnce() {
+        let parts = LocalSpeech.sentences("Ciao Mattia. Oggi hai tre mail! Vuoi che le legga?")
+        #expect(parts == ["Ciao Mattia.", "Oggi hai tre mail!", "Vuoi che le legga?"])
+        #expect(LocalSpeech.sentences("Uno solo") == ["Uno solo"])
+    }
+
     @Test func opensAsConnectingNeverOnline() {
         var m = ConnectionModel()
         m.tick(at: t0)

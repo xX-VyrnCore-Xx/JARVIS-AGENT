@@ -357,6 +357,11 @@ private struct VoicePane: View {
             case .noInputDevice: Line(label: "Accesso", value: "nessun microfono", tone: .warning)
             case .notDetermined: Line(label: "Accesso", value: "non ancora richiesto", tone: .unavailable)
             }
+            Toggle("Parola di attivazione «JARVIS» (sempre in ascolto)", isOn: Binding(get: { model.wakeWordOn }, set: { model.setWakeWord($0) }))
+            Note(
+                text:
+                    "Il microfono resta aperto: tutto viene riconosciuto sul Mac e scartato, tranne le frasi che iniziano con «JARVIS». Non viene salvato né inviato nulla. Serve un modello vocale scaricato."
+            )
             HStack {
                 Button(model.micCapturing ? "Spegni il microfono" : "Accendi il microfono") { Task { await model.toggleMic() } }
                 Button("Impostazioni di Sistema…") {

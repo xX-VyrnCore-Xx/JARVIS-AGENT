@@ -51,7 +51,9 @@ struct DashboardView: View {
         }
         .background(DS.Palette.background)
         .sheet(isPresented: $model.showSearch) { CommandPalette(model: model) }
-        .onAppear { model.start() }
+        .onAppear {
+            model.start(); model.resumeWakeWordIfEnabled()
+        }
     }
 
     /// Sections are chosen in the navigation bar; Esc returns to the dashboard (no second, duplicate control).

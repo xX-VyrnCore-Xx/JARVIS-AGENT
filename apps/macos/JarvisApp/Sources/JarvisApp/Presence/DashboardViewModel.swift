@@ -88,6 +88,10 @@ final class DashboardViewModel {
     // Local speech (REQ-VOC-003): off until the owner turns it on, never speaks without a real reply.
     let speech = SpeechPlayer()
     private(set) var speakReplies = UserDefaults.standard.bool(forKey: "jarvis.speak.replies")
+    /// Always-listening mode: the microphone stays open, everything is recognized on the Mac and dropped unless it starts with "JARVIS".
+    private(set) var wakeWordOn = UserDefaults.standard.bool(forKey: "jarvis.wake.word")
+    private var awaitingCommand = false
+    private var wakeTask: Task<Void, Never>?
     private(set) var speechNote: String?
     private var speakingTurn: (conversation: String, seq: UInt64)?
     private(set) var memoryNote = ""
@@ -147,6 +151,9 @@ final class DashboardViewModel {
             }
         }
     }
+
+    /// Re-arms the always-listening mode chosen in a previous run.
+    func resumeWakeWordIfEnabled() { if wakeWordOn, !micCapturing { armWake() } }
 
     /// Opens a fresh connection (after the engine was restarted or its settings changed).
     func reconnect() {
@@ -687,6 +694,7 @@ final class DashboardViewModel {
         stopSpeaking()
         if micCapturing {
             mic.stop(); micCapturing = false; voiceStatus = nil
+            if wakeWordOn { setWakeWord(false) }
         } else {
             let engine = Result { try WhisperEngine.locate() }
             let recorder: ((AVAudioFormat) -> UtteranceRecorder?)? = {
@@ -709,19 +717,76 @@ final class DashboardViewModel {
         refreshPresence()
     }
 
+    /// Turns the always-listening mode on or off. Needs the same engine, model and microphone access as the button.
+    func setWakeWord(_ on: Bool) {
+        wakeWordOn = on
+        UserDefaults.standard.set(on, forKey: "jarvis.wake.word")
+        awaitingCommand = false
+        wakeTask?.cancel()
+        if on {
+            if !speakReplies { setSpeakReplies(true) }
+            armWake()
+        } else if micCapturing {
+            mic.stop(); micCapturing = false; voiceStatus = nil
+            refreshPresence()
+        }
+    }
+
+    /// Opens the microphone again once JARVIS has finished speaking, so it never hears itself.
+    private func armWake() {
+        wakeTask?.cancel()
+        wakeTask = Task { @MainActor [weak self] in
+            while let self, self.wakeWordOn, !Task.isCancelled {
+                if self.micCapturing || self.chatBusy || self.speech.speaking { try? await Task.sleep(for: .milliseconds(300)); continue }
+                let engine = Result { try WhisperEngine.locate() }
+                guard case .success = engine else {
+                    if case .failure(let e) = engine { self.voiceStatus = "Parola di attivazione non disponibile: \(e)" }
+                    self.wakeWordOn = false; UserDefaults.standard.set(false, forKey: "jarvis.wake.word")
+                    return
+                }
+                let recorder: (AVAudioFormat) -> UtteranceRecorder? = { [weak self] format in
+                    UtteranceRecorder(format: format) { decision, samples in
+                        Task { @MainActor in await self?.finishUtterance(decision, samples) }
+                    }
+                }
+                self.micAccess = await self.mic.start(recordingTo: recorder)
+                self.micCapturing = self.mic.capturing
+                if self.micCapturing {
+                    self.voiceStatus = self.awaitingCommand ? "Ti ascolto…" : "In attesa: di' «JARVIS»"
+                } else {
+                    self.voiceStatus = "Microfono non disponibile"; self.wakeWordOn = false
+                    UserDefaults.standard.set(false, forKey: "jarvis.wake.word")
+                    self.refreshPresence(); return
+                }
+                self.refreshPresence()
+                while self.micCapturing, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
+            }
+        }
+    }
+
     private func finishUtterance(_ decision: Endpointer.Decision, _ samples: [Float]) async {
         guard micCapturing else { return }
         mic.stop(); micCapturing = false
         refreshPresence()
-        guard decision != .gaveUp else { voiceStatus = "Non ho sentito nulla."; return }
-        voiceStatus = "Riconosco…"
+        guard decision != .gaveUp else {
+            voiceStatus = wakeWordOn ? (awaitingCommand ? nil : "In attesa: di' «JARVIS»") : "Non ho sentito nulla."
+            if awaitingCommand { awaitingCommand = false }
+            return
+        }
+        if !wakeWordOn { voiceStatus = "Riconosco…" }
         do {
             let engine = try WhisperEngine.locate()
-            let text = try await engine.transcribe(samples, language: nil)
-            voiceStatus = nil
-            await sendChat(text)
+            let text = try await engine.transcribe(samples, language: "it")
+            if !wakeWordOn { voiceStatus = nil; await sendChat(text); return }
+            // Always-listening: only a sentence that starts a request with the name is used; anything else is dropped.
+            if awaitingCommand {
+                awaitingCommand = false; voiceStatus = nil
+                await sendChat(WakeWord.match(text)?.command.isEmpty == false ? WakeWord.match(text)!.command : text)
+            } else if let m = WakeWord.match(text) {
+                if m.command.isEmpty { awaitingCommand = true; voiceStatus = "Dimmi…" } else { voiceStatus = nil; await sendChat(m.command) }
+            }
         } catch {
-            voiceStatus = "\(error)"
+            if !wakeWordOn { voiceStatus = "\(error)" }
         }
     }
 
