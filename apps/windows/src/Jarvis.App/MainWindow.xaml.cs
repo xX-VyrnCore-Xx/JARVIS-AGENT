@@ -73,7 +73,7 @@ public sealed partial class MainWindow : Window
             var store = new JsonReplicaStore(Path.Combine(dir, "chat-cache.bin"), dpapi.Protect, dpapi.Unprotect);
             _chat = new ChatSession(new CoreChatBackend(new ConversationClient(_channel, config.PrincipalId)), _link, store);
             Chat.Attach(_chat, null, dir);
-            _dashboard = new DashboardSession(new CoreDashboardBackend(new SystemReader(_channel)), _link);
+            _dashboard = new DashboardSession(new CoreDashboardBackend(new SystemReader(_channel, config.PrincipalId)), _link);
             Dashboard.Attach(_dashboard, null);
             _ = StartChatAsync();
             _sync.Tick += async (_, _) =>

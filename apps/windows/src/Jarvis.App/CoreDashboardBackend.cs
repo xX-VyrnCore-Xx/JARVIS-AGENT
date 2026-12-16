@@ -12,7 +12,7 @@ internal sealed class CoreDashboardBackend(SystemReader reader) : IDashboardBack
     {
         try
         {
-            var r = await reader.OverviewAsync(ct).ConfigureAwait(false);
+            var r = await reader.RawOverviewAsync(ct).ConfigureAwait(false);
             var i = r.Inference ?? new Jarvis.V1.InferenceStatus();
             var e = r.Engine ?? new Jarvis.V1.EngineStatus();
             return new DashboardFacts(
