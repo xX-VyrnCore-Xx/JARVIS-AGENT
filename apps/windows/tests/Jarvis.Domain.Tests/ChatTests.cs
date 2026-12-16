@@ -15,7 +15,7 @@ internal sealed class FakeCore : IChatBackend
     {
         if (!Reachable)
         {
-            throw new ChatUnavailableException("down");
+            throw new CoreUnavailableException("down");
         }
     }
 
@@ -45,7 +45,7 @@ internal sealed class FakeCore : IChatBackend
         Check();
         if (Reject)
         {
-            throw new ChatRejectedException("policy denied");
+            throw new CoreRejectedException("policy denied");
         }
 
         var l = Ledger[conversationId];

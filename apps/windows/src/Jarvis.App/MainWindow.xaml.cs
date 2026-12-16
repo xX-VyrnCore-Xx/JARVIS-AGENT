@@ -15,6 +15,7 @@ public sealed partial class MainWindow : Window
     private readonly DeviceIdentity? _identity;
     private readonly GrpcChannel? _channel;
     private readonly ChatSession? _chat;
+    private readonly DashboardSession? _dashboard;
 
     public MainWindow()
     {
@@ -48,6 +49,7 @@ public sealed partial class MainWindow : Window
             Chat.Attach(null, config is null
                 ? "Dispositivo non associato al Core. Esegui: jarvis-device pair --host <ip> --port 7443 --fingerprint <sha256> --code <codice> --identity-dir \"" + identityDir + "\""
                 : "Questo Windows non supporta TLS 1.3: serve Windows 11.");
+            Dashboard.Attach(null, config is null ? "Nessun dato: dispositivo non associato al Core." : "Nessun dato: serve Windows 11 (TLS 1.3).");
         }
         else
         {
@@ -57,12 +59,15 @@ public sealed partial class MainWindow : Window
             var store = new JsonReplicaStore(Path.Combine(dir, "chat-cache.bin"), dpapi.Protect, dpapi.Unprotect);
             _chat = new ChatSession(new CoreChatBackend(new ConversationClient(_channel, config.PrincipalId)), _link, store);
             Chat.Attach(_chat, null);
+            _dashboard = new DashboardSession(new CoreDashboardBackend(new SystemReader(_channel)), _link);
+            Dashboard.Attach(_dashboard, null);
             _ = StartChatAsync();
             _sync.Tick += async (_, _) =>
             {
                 await _chat.RefreshAsync();
                 await _chat.RefreshHistoryAsync();
                 Chat.Render();
+                await Dashboard.RefreshAsync();
             };
             _sync.Start();
         }
@@ -81,6 +86,7 @@ public sealed partial class MainWindow : Window
     {
         await _chat!.StartAsync();
         Chat.Render();
+        await Dashboard.RefreshAsync();
     }
 
     private void RefreshLink()
@@ -100,9 +106,9 @@ public sealed partial class MainWindow : Window
         if (args.SelectedItem is NavigationViewItem { Tag: Section s } && _shell.TrySelect(s))
         {
             PageTitle.Text = ItalianLabels.Of(s);
-            var chat = s == Section.Conversations;
-            Chat.Visibility = chat ? Visibility.Visible : Visibility.Collapsed;
-            PageTitle.Visibility = chat ? Visibility.Collapsed : Visibility.Visible;
+            Chat.Visibility = s == Section.Conversations ? Visibility.Visible : Visibility.Collapsed;
+            Dashboard.Visibility = s == Section.Overview ? Visibility.Visible : Visibility.Collapsed;
+            PageTitle.Visibility = s is Section.Conversations or Section.Overview ? Visibility.Collapsed : Visibility.Visible;
         }
     }
 }

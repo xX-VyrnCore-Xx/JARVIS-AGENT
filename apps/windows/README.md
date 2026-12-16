@@ -11,6 +11,7 @@ Status: **foundations + app shell**. The tests were run on Windows 11 (see `docs
 | `src/Jarvis.Domain` | `net10.0` | UI-independent logic ported from the macOS ClientKit: link state machine, presence derivation, conversation replica + outbox, endpointer, transcript cleaning, playback gate with barge-in, section capabilities | `tests/Jarvis.Domain.Tests`: 21 pass on macOS |
 | `src/Jarvis.App` | `net10.0-windows10.0.22621.0` | WinUI 3 shell: Italian navigation, link banner (`ShellModel`/`ConnectionModel`); unpackaged, Windows App SDK self-contained (no machine-wide runtime needed) | builds with `just windows-app`; launched on Windows 11, window «JARVIS» responding (no UI screenshot taken, no Core connected yet: the banner shows "Connessione in corso") |
 | `src/Jarvis.App` chat | — | `ChatView` + `ChatSession` (Domain): history list, offline cache (DPAPI), outbox, same conversations as macOS once paired | Domain tests with a test double; UI inspected only unpaired; **not run against a real Core** |
+| `src/Jarvis.App` dashboard | — | `DashboardView` + `DashboardSession` (Domain) from `SystemService.Overview` (read-only, policy `system.read`) | Domain tests with a test double; UI inspected only unpaired; **not run against a real Core** |
 | `tests/Jarvis.Contracts.Tests` | `net10.0` | contract fixtures round trip | passes |
 
 ## Hard constraint found while building this

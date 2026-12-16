@@ -7,10 +7,10 @@ public sealed record ConversationSummary(string Id, string Title, DateTimeOffset
 public sealed record AskOutcome(Turn User, Turn Assistant, bool Duplicate);
 
 /// <summary>The Core could not be reached (network, deadline, TLS). The message stays in the outbox and is retried.</summary>
-public sealed class ChatUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class CoreUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>The Core answered but refused the request (policy, unknown conversation). Retrying the same message will not help.</summary>
-public sealed class ChatRejectedException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class CoreRejectedException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>What the chat needs from the Core. The real implementation is the paired gRPC channel; tests use a clearly marked fake.</summary>
 public interface IChatBackend
@@ -246,11 +246,11 @@ public sealed class ChatSession(IChatBackend backend, ConnectionModel link, IRep
         {
             await action().ConfigureAwait(false);
         }
-        catch (ChatUnavailableException)
+        catch (CoreUnavailableException)
         {
             link.Failed(_now());
         }
-        catch (ChatRejectedException e)
+        catch (CoreRejectedException e)
         {
             LastError = e.Message;
         }

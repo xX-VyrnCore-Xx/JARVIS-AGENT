@@ -35,19 +35,19 @@ internal sealed class CoreChatBackend(ConversationClient client) : IChatBackend
         }
         catch (RpcException e) when (e.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded or StatusCode.Cancelled)
         {
-            throw new ChatUnavailableException(e.Status.Detail, e);
+            throw new CoreUnavailableException(e.Status.Detail, e);
         }
         catch (RpcException e)
         {
-            throw new ChatRejectedException($"{e.StatusCode}: {e.Status.Detail}", e);
+            throw new CoreRejectedException($"{e.StatusCode}: {e.Status.Detail}", e);
         }
         catch (PinException e)
         {
-            throw new ChatRejectedException("Il certificato del Core non corrisponde all'impronta associata: " + e.Message, e);
+            throw new CoreRejectedException("Il certificato del Core non corrisponde all'impronta associata: " + e.Message, e);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or AuthenticationException)
         {
-            throw new ChatUnavailableException(e.Message, e);
+            throw new CoreUnavailableException(e.Message, e);
         }
     }
 }
