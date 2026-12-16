@@ -1,5 +1,5 @@
-# NOT YET EXECUTED: no remote/runner registered yet (docs/ci/RUNNERS.md, ADR-026).
-# Runs on owner-controlled self-hosted runners; hosted runners are not used (quota exhausted).
+# GitHub-hosted runners only (ADR-034 supersedes ADR-026). Not yet run in this form: the first run on GitHub decides whether the
+# hosted images carry every tool `just ci` needs (buf, gitleaks, Rust, Swift/Xcode); add install steps here as that run shows.
 name: ci
 on:
   pull_request:
@@ -13,20 +13,18 @@ concurrency:
   cancel-in-progress: true
 jobs:
   macos-gate:
-    # Prerequisites are pre-installed on the runner; the gate itself installs nothing.
-    runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 30
+    runs-on: macos-14
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
+      - uses: taiki-e/install-action@just
       - run: just ci
   windows-gate:
-    # Blocked until a Windows runner is registered (REQ-DEV-001/003). Enable by setting repo variable HAS_WINDOWS_RUNNER=true.
-    if: ${{ vars.HAS_WINDOWS_RUNNER == 'true' }}
-    runs-on: [self-hosted, Windows]
-    timeout-minutes: 30
+    runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - run: just probe
-      - run: just rust
+      - uses: taiki-e/install-action@just
       - run: just dotnet
+      - run: just windows-app

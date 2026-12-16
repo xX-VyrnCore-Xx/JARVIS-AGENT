@@ -474,3 +474,6 @@ Host: Windows 11 build 26300, .NET SDK 10.0.405.
 * REQ-WIN-003/004/005 stay NOT_RUN.
 ## 0.7.2 — read-only .NET wrappers for the Core overview and connectors
 * `Jarvis.Transport.SystemReader` and `jarvis-device overview|connectors` (policy `system.read` / `connector.read` over the paired channel). Compiled and format-checked only: never run against the real Core (this Mac has no .NET TLS 1.3). Agents, security audit and tool-run readers are still without .NET wrappers.
+
+## CI runners (2026-12-16)
+Self-hosted runners were removed (ADR-034): the registered runner `jarvis-mac`, `docs/ci/RUNNERS.md` and `scripts/setup_runner_macos.sh` are gone and `ci.yml` uses `macos-14` and `windows-latest`. Earlier evidence that names the self-hosted runner (run 49496228669) stays as history. The new workflow has not run yet; whether the hosted images carry buf, gitleaks and the Swift toolchain is unknown until it does.
