@@ -38,7 +38,9 @@ try
             return 2;
         }
 
-        Console.WriteLine("paired as " + await Pairing.PairAsync(host, p, fp, device, code));
+        var paired = await Pairing.PairAsync(host, p, fp, device, code);
+        new ConnectionConfig(host, p, PinnedChannel.NormalizeFingerprint(fp), paired).Save(dir);
+        Console.WriteLine("paired as " + paired + " (connection saved in " + dir + ")");
     }
     else if (args[0] == "revoke")
     {

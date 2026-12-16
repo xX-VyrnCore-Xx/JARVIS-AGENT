@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Jarvis.Domain/Jarvis.Domain.csproj" />
+    <ProjectReference Include="../Jarvis.Transport/Jarvis.Transport.csproj" />
   </ItemGroup>
 
 </Project>

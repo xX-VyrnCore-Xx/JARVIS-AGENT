@@ -34,6 +34,19 @@ public sealed class ConversationReplica
         }
     }
 
+    /// <summary>Puts a previously persisted unsent message back, keeping its original id so a retry stays idempotent.</summary>
+    public void Requeue(PendingMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (_outbox.TrueForAll(m => m.ClientTurnId != message.ClientTurnId))
+        {
+            _outbox.Add(message);
+        }
+    }
+
+    /// <summary>Forgets the cached turns (the outbox is kept separately by the caller).</summary>
+    public void ClearTurns() => _turns.Clear();
+
     public void Acknowledged(string clientTurnId) => _outbox.RemoveAll(m => m.ClientTurnId == clientTurnId);
 
     /// <summary>True when turns are missing (a gap needs a resync from the cursor).</summary>

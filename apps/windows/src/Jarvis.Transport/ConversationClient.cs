@@ -33,6 +33,20 @@ public sealed class ConversationClient(GrpcChannel channel, string principalId)
         return [.. r.Turns];
     }
 
+    public async Task<string> CreateAsync(string title, CancellationToken ct = default)
+    {
+        var r = await _c.CreateAsync(
+            new CreateConversationRequest { PrincipalId = principalId, Title = title, Classification = "internal" },
+            deadline: Deadline(), cancellationToken: ct).ConfigureAwait(false);
+        return r.ConversationId;
+    }
+
+    /// <summary>Sends one message. Retrying with the same <paramref name="clientTurnId"/> never creates a second user turn (the response says <c>Duplicate</c>).</summary>
+    public async Task<AskResponse> AskAsync(string conversationId, string clientTurnId, string text, CancellationToken ct = default) =>
+        await _c.AskAsync(
+            new AskRequest { PrincipalId = principalId, ConversationId = conversationId, ClientTurnId = clientTurnId, Text = text },
+            deadline: DateTime.UtcNow.AddSeconds(120), cancellationToken: ct).ConfigureAwait(false);
+
     /// <summary>Hides (or restores) a conversation; no turn is ever deleted.</summary>
     public async Task ArchiveAsync(string conversationId, bool archived, CancellationToken ct = default) =>
         await _c.ArchiveConversationAsync(

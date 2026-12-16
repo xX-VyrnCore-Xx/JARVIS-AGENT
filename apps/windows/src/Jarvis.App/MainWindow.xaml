@@ -1,6 +1,7 @@
 <Window x:Class="Jarvis.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Jarvis.App"
         Title="JARVIS">
     <Grid>
         <Grid.RowDefinitions>
@@ -10,7 +11,10 @@
         <InfoBar x:Name="LinkBar" Grid.Row="0" IsOpen="True" IsClosable="False" Title="Connessione" />
         <NavigationView x:Name="Nav" Grid.Row="1" IsBackButtonVisible="Collapsed" IsSettingsVisible="False"
                         PaneDisplayMode="Left" SelectionChanged="OnSelectionChanged">
-            <TextBlock x:Name="PageTitle" Margin="24" Style="{StaticResource TitleTextBlockStyle}" />
+            <Grid Margin="24">
+                <TextBlock x:Name="PageTitle" Style="{StaticResource TitleTextBlockStyle}" />
+                <local:ChatView x:Name="Chat" Visibility="Collapsed" />
+            </Grid>
         </NavigationView>
     </Grid>
 </Window>

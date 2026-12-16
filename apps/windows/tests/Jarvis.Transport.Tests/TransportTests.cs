@@ -119,4 +119,17 @@ public class TransportTests : IDisposable
             Assert.Throws<PlatformNotSupportedException>(() => PinnedChannel.Create("127.0.0.1", 1, id.FingerprintHex, id));
         }
     }
+
+    [Fact]
+    public void Connection_config_round_trips_and_rejects_missing_or_damaged_files()
+    {
+        Assert.Null(ConnectionConfig.Load(_dir));
+        var c = new ConnectionConfig("192.0.2.7", 7443, new string('a', 64), "local-owner");
+        c.Save(_dir);
+        Assert.Equal(c, ConnectionConfig.Load(_dir));
+        File.WriteAllText(Path.Combine(_dir, ConnectionConfig.FileName), "{\"Host\":\"\",\"Port\":0}");
+        Assert.Null(ConnectionConfig.Load(_dir));
+        File.WriteAllText(Path.Combine(_dir, ConnectionConfig.FileName), "garbage");
+        Assert.Null(ConnectionConfig.Load(_dir));
+    }
 }
