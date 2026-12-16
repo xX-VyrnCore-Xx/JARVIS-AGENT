@@ -399,8 +399,8 @@ async fn main() -> std::process::ExitCode {
         .dbname(&args.pg_db);
     let run = async {
         let ring = jarvis_crypto::Keyring::load(&args.key_file)?;
-        let store =
-            Store::connect(&cfg, 16)?.with_cipher(Arc::new(jarvis_crypto::Cipher::new(ring)));
+        let store = Store::connect_runtime(&cfg, 16)?
+            .with_cipher(Arc::new(jarvis_crypto::Cipher::new(ring)));
         let ttl = time::Duration::seconds(args.lease_ttl_secs);
         let daemon = Daemon::with_lease_ttl(store, Arc::new(SystemClock), None, ttl);
         // After a crash the previous instance's lease must expire first: wait for it, bounded.

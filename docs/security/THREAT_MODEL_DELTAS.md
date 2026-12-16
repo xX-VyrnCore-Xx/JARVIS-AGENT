@@ -171,3 +171,8 @@ not exist, or a migration is not mentioned (REQ-SEC-005, AT-SEC-005).
 ## Slice 51 — Archive conversations (migration 0030)
 - New write: `conversation.archive` sets or clears `archived_at` on the caller's own conversation (owner-bound devices included). It hides the conversation from the default list; no turn is changed or deleted, so the append-only ledger and the audit trail are untouched. Residual: a stolen paired device can hide history from the list until revoked; `include_archived` shows it again and nothing is lost.
 - Negative test: `core/crates/jarvis-core/tests/remote.rs::a_device_paired_as_the_owner_lists_the_same_conversations_and_a_stranger_sees_none`
+
+## Slice 52 — Least-privilege runtime role (migration 0031)
+- Threat delta: until now the daemon connected as the database owner, so any SQL-level flaw could drop tables, delete turns or rewrite the audit chain. The daemon now assumes `jarvis_core_runtime` on every working connection: select/insert/update only where a service role was granted it, nothing on tables outside those grants, no DDL, no DELETE or TRUNCATE. Migrations use one separate owner connection that never serves requests.
+- Residual: the owner connection lives in the same process (used by `migrate` only); one role still covers core, security and worker access, so a compromised Core process keeps the union of those grants; Unix-socket peer trust to PostgreSQL is unchanged.
+- Negative test: `core/crates/jarvis-store/tests/runtime_role.rs::the_runtime_role_works_but_cannot_change_the_schema_or_rewrite_history`

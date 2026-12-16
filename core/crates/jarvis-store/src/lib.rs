@@ -98,6 +98,8 @@ pub enum StoreError {
 #[derive(Clone)]
 pub struct Store {
     pool: Pool,
+    /// Owner connection used only to apply migrations when `pool` runs as the least-privilege runtime role.
+    admin: Option<Pool>,
     cipher: Option<std::sync::Arc<jarvis_crypto::Cipher>>,
 }
 
@@ -126,7 +128,40 @@ impl Store {
             .max_size(max_connections)
             .build()
             .map_err(|e| StoreError::PoolBuild(e.to_string()))?;
-        Ok(Self { pool, cipher: None })
+        Ok(Self {
+            pool,
+            admin: None,
+            cipher: None,
+        })
+    }
+
+    /// Like [`Store::connect`], but every working connection assumes `jarvis_core_runtime` (migration 0031): the running Core can
+    /// no longer create, alter or drop anything, nor write where no service role may (REQ-DAT-001). Migrations still run through
+    /// one separate owner connection, so the role may not exist yet on first start.
+    pub fn connect_runtime(config: &Config, max_connections: usize) -> Result<Self, StoreError> {
+        use deadpool_postgres::{Hook, HookError};
+        let mut s = Self::connect(config, 1)?;
+        let mgr = Manager::from_config(
+            config.clone(),
+            NoTls,
+            ManagerConfig {
+                recycling_method: RecyclingMethod::Fast,
+            },
+        );
+        let pool = Pool::builder(mgr)
+            .max_size(max_connections)
+            .post_create(Hook::async_fn(|client, _| {
+                Box::pin(async move {
+                    client
+                        .batch_execute("set role jarvis_core_runtime")
+                        .await
+                        .map_err(HookError::Backend)
+                })
+            }))
+            .build()
+            .map_err(|e| StoreError::PoolBuild(e.to_string()))?;
+        s.admin = Some(std::mem::replace(&mut s.pool, pool));
+        Ok(s)
     }
 
     /// Enables encryption at rest for event payloads (REQ-PRV-001). Without it payloads are stored
@@ -192,7 +227,7 @@ impl Store {
 
     /// Applies shipped migrations in order, verifying checksums of already-applied ones.
     pub async fn migrate(&self) -> Result<(), StoreError> {
-        migrate::run(&self.pool).await
+        migrate::run(self.admin.as_ref().unwrap_or(&self.pool)).await
     }
 
     /// Readiness probe used by the health service: a trivial round trip (REQ-RUN-002).

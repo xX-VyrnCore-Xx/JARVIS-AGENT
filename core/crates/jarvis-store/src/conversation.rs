@@ -409,8 +409,14 @@ impl Store {
     ) -> Result<Option<(u32, u32)>, StoreError> {
         let mut c = self.pool().get().await?;
         let tx = c.transaction().await?;
+        // Concurrent reports are serialized on the conversation row: the runtime role may not lock turn rows (they are immutable).
+        tx.query_opt(
+            "select 1 from core.conversation where conversation_id = $1 for update",
+            &[&conversation],
+        )
+        .await?;
         let Some(row) = tx
-            .query_opt(&format!("select {COLS} from core.turn where conversation_id = $1 and seq = $2 and role = 'assistant' for update"), &[&conversation, &seq])
+            .query_opt(&format!("select {COLS} from core.turn where conversation_id = $1 and seq = $2 and role = 'assistant'"), &[&conversation, &seq])
             .await?
         else {
             return Ok(None);

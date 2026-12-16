@@ -12,6 +12,10 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## 0.7.0 — 2026-12-16 — the Core no longer runs as the database owner
+- Changed: the daemon works as `jarvis_core_runtime` (migration 0031, ADR-031): no DDL, no DELETE/TRUNCATE, no rewriting of turns or audit; migrations run on a separate owner connection. Verified by a store test that tries 8 forbidden statements and by the Core's end-to-end suites (conversation, restart, automation, memory, remote) running under the role.
+- Not changed: the worker process and tools that open their own store connections; a per-service split of the role.
+
 ## 0.6.1 — 2026-12-16 — archive conversations
 - Added: `ArchiveConversation` and `include_archived` (migration 0030; nothing is deleted, the ledger stays append-only), "Archivia" and an "Archiviate" switch in the chat, `.NET ArchiveAsync` and `jarvis-device archive`. Tested on real PostgreSQL over the TLS listener; the .NET command is compiled, not run end-to-end here.
 - Deleting conversations remains deliberately unsupported (ledger immutability, REQ-CNV-001).
