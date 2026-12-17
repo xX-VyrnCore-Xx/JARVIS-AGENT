@@ -488,3 +488,7 @@ First real runs of `ci.yml` and `release.yml` on hosted images. What they showed
 * Release `v0.8.9` was published with the signed MSIX and SHA256SUMS only. Its macOS DMG job failed (`protoc` not found); the release notes did not say so, because the job has `continue-on-error` (its result is always success) and the MSIX name had an empty signing label (`x64--signed`). Fixed in PR #5; the DMG build itself has NOT yet succeeded on a hosted runner.
 * Runner label: `macos-latest` sometimes got no runner for tens of minutes (jobs queued, then cancelled); both workflows now use `macos-15` (the client requires macOS 15+). Whether that is enough is not known beyond the runs observed.
 * NOT verified: the MSIX has never been installed; the release workflow is not a gate (it runs on every push to `main` regardless of `ci.yml`); branch protection is unavailable (C-003).
+
+## Release gated on CI (2026-12-17)
+`release.yml` now starts from `workflow_run` of `ci` on `main` and runs only when that run concluded `success`; it builds and tags the commit that `ci` tested. A manual `workflow_dispatch` is not gated. Release `v0.8.10` (MSIX + DMG) was the last one produced by the old push trigger.
+* This covers the "a failing gate blocks the release" half of AT-TEST-005 only: merges are still not blocked (branch protection unavailable, C-003), so REQ-TEST-005 stays BLOCKED. The new trigger has not run yet.
