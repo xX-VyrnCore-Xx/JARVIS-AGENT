@@ -46,12 +46,17 @@ struct WhisperEngine: Sendable {
             let p = Process()
             p.executableURL = cli
             p.arguments = ["-m", model.path, "-f", wav.path, "-l", language ?? "auto", "-nt", "-np", "-t", "4"]
-            let out = Pipe(), err = Pipe()
-            p.standardOutput = out; p.standardError = err
+            let out = Pipe()
+            // stderr is not used: leaving it on a pipe nobody reads can fill the buffer and hang the process.
+            p.standardOutput = out; p.standardError = FileHandle.nullDevice
             do { try p.run() } catch { throw Failure.failed("\(error.localizedDescription)") }
+            // A recognizer that hangs must not freeze the always-listening loop: stop it after a generous multiple of the audio length.
+            let watchdog = ProcessWatchdog(p)
+            watchdog.arm(after: max(30, Double(samples.count) / 16_000 * 8))
             let data = out.fileHandleForReading.readDataToEndOfFile()
-            _ = err.fileHandleForReading.readDataToEndOfFile()
             p.waitUntilExit()
+            watchdog.disarm()
+            if watchdog.fired { throw Failure.failed("tempo scaduto") }
             guard p.terminationStatus == 0 else { throw Failure.failed("codice \(p.terminationStatus)") }
             guard let text = Transcript.clean(String(decoding: data, as: UTF8.self)) else { throw Failure.nothingHeard }
             return text
@@ -78,6 +83,28 @@ struct WhisperEngine: Sendable {
         guard let r = Resampler(from: f.processingFormat, to: target) else { throw Failure.failed("formato audio non supportato") }
         return try r.convertAll(file: f)
     }
+}
+
+/// Terminates a child process that runs too long. Used from a background thread, hence the lock.
+final class ProcessWatchdog: @unchecked Sendable {
+    private let process: Process
+    private let lock = NSLock()
+    private var item: DispatchWorkItem?
+    private var didFire = false
+    init(_ process: Process) { self.process = process }
+
+    var fired: Bool { lock.lock(); defer { lock.unlock() }; return didFire }
+
+    func arm(after seconds: Double) {
+        let w = DispatchWorkItem { [self] in
+            lock.lock(); didFire = true; lock.unlock()
+            if process.isRunning { process.terminate() }
+        }
+        lock.lock(); item = w; lock.unlock()
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds, execute: w)
+    }
+
+    func disarm() { lock.lock(); item?.cancel(); item = nil; lock.unlock() }
 }
 
 /// Converts audio to 16 kHz mono. Not isolated: it is used from the audio thread.

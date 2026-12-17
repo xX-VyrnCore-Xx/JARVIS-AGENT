@@ -135,6 +135,7 @@ final class DashboardViewModel {
         self.socketPath = socketPath
         if let raw = ProcessInfo.processInfo.environment["JARVIS_START_SECTION"], let item = NavItem(rawValue: raw) { selected = item }
         mic.onLevel = { [weak self] in self?.micLevel = $0 }
+        mic.onInterrupted = { [weak self] in self?.micInterrupted() }
     }
 
     func start() {
@@ -732,10 +733,20 @@ final class DashboardViewModel {
         }
     }
 
+    /// The system stopped the microphone (device changed, sleep). The always-listening loop notices `micCapturing == false`
+    /// and opens it again; a single press of the microphone button is simply over.
+    private func micInterrupted() {
+        micCapturing = false
+        awaitingCommand = false
+        voiceStatus = wakeWordOn ? "Microfono cambiato: riprendo l'ascolto…" : "Microfono interrotto."
+        refreshPresence()
+    }
+
     /// Opens the microphone again once JARVIS has finished speaking, so it never hears itself.
     private func armWake() {
         wakeTask?.cancel()
         wakeTask = Task { @MainActor [weak self] in
+            var failures = 0
             while let self, self.wakeWordOn, !Task.isCancelled {
                 if self.micCapturing || self.chatBusy || self.speech.speaking { try? await Task.sleep(for: .milliseconds(300)); continue }
                 let engine = Result { try WhisperEngine.locate() }
@@ -753,10 +764,20 @@ final class DashboardViewModel {
                 self.micCapturing = self.mic.capturing
                 if self.micCapturing {
                     self.voiceStatus = self.awaitingCommand ? "Ti ascolto…" : "In attesa: di' «JARVIS»"
+                    failures = 0
                 } else {
-                    self.voiceStatus = "Microfono non disponibile"; self.wakeWordOn = false
-                    UserDefaults.standard.set(false, forKey: "jarvis.wake.word")
-                    self.refreshPresence(); return
+                    failures += 1
+                    // Permission problems are permanent until the owner changes them; a missing device is usually temporary.
+                    let permanent = self.micAccess == .denied || self.micAccess == .restricted || failures >= 6
+                    if permanent {
+                        self.voiceStatus = self.micAccess == .denied ? "Microfono non autorizzato: abilitalo in Impostazioni di Sistema" : "Microfono non disponibile"
+                        self.wakeWordOn = false; UserDefaults.standard.set(false, forKey: "jarvis.wake.word")
+                        self.refreshPresence(); return
+                    }
+                    self.voiceStatus = "Microfono non disponibile, riprovo…"
+                    self.refreshPresence()
+                    try? await Task.sleep(for: .seconds(min(30, 2 << failures)))
+                    continue
                 }
                 self.refreshPresence()
                 while self.micCapturing, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
