@@ -93,14 +93,16 @@ public sealed class DeviceTaskExecutor(IEnumerable<IDeviceAdapter> adapters)
         }
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(TimeSpan.FromMilliseconds(Math.Clamp(task.TimeoutMs, 100, 10_000)));
+        var timeout = TimeSpan.FromMilliseconds(Math.Clamp(task.TimeoutMs, 100, 10_000));
         try
         {
-            var (previous, observed) = await adapter.RunAsync(task.Args, limit.Token).ConfigureAwait(false);
+            // WaitAsync also covers an adapter that ignores its cancellation token: the task is reported as timed out, not awaited forever.
+            var (previous, observed) = await adapter.RunAsync(task.Args, limit.Token).WaitAsync(timeout, ct).ConfigureAwait(false);
             return new DeviceTaskReport(DeviceOutcome.Succeeded, previous, observed, string.Empty);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (TimeoutException)
         {
+            await limit.CancelAsync().ConfigureAwait(false);
             return new DeviceTaskReport(DeviceOutcome.Failed, string.Empty, string.Empty, "timeout");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
