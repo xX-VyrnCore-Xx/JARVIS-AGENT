@@ -33,6 +33,25 @@ public class DashboardTests
     }
 
     [Fact]
+    public void Evaluation_tile_never_invents_figures()
+    {
+        Assert.Equal("Non riportata dal Core", DashboardTiles.Evaluation(null).Value);
+        var none = DashboardTiles.Evaluation(new EvaluationFacts(false, "nessun benchmark", "", "", 0, "", [], []));
+        Assert.Equal("Nessun benchmark registrato", none.Value);
+        var domains = new[]
+        {
+            new EvaluationDomainFacts("voice_interaction", true, null, 1.0, null, 1.0),
+            new EvaluationDomainFacts("reasoning", false, null, null, null, null),
+        };
+        var ok = DashboardTiles.Evaluation(new EvaluationFacts(true, "", "jarvis-mixed", "1.0.0", 2, "Nessun fine-tuning.", domains, []));
+        Assert.Equal(TileStatus.Neutral, ok.Status);
+        Assert.Contains("1 domini con motore su 2", ok.Detail);
+        Assert.Contains("base — ", ok.Detail);
+        var bad = DashboardTiles.Evaluation(new EvaluationFacts(true, "", "jarvis-mixed", "1.0.0", 2, "", domains, ["voice_interaction · rules: 1.00 → 0.00"]));
+        Assert.Equal(TileStatus.Attention, bad.Status);
+    }
+
+    [Fact]
     public void Failures_and_attention_are_surfaced_not_hidden()
     {
         var bad = DashboardTiles.From(Facts(dbOk: false, configured: false, pending: 2, suspended: true));

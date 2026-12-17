@@ -10,10 +10,17 @@ public sealed record EngineFacts(
     string Version, ulong UptimeSecs, uint DatabasePingMs, bool DatabaseOk, ulong Memories, uint AgentsApproved, uint AgentsTotal,
     uint GoalsActive, uint GoalsTotal, ulong ToolRuns24h, ulong AuditRecords, bool AutonomySuspended);
 
+/// <summary>The latest recorded dataset benchmark as the Core read it from disk. Figures it does not report stay <c>null</c>.</summary>
+public sealed record EvaluationDomainFacts(string Domain, bool HasEngine, double? Baseline, double? Rules, double? Trained, double? TestRules);
+
+public sealed record EvaluationFacts(
+    bool Available, string Reason, string DatasetName, string DatasetVersion, uint EvaluationsRecorded, string FineTuning,
+    IReadOnlyList<EvaluationDomainFacts> Domains, IReadOnlyList<string> Regressions);
+
 /// <summary>What <c>SystemService.Overview</c> says. Nothing here is computed or defaulted by the client.</summary>
 public sealed record DashboardFacts(
     InferenceFacts Inference, IReadOnlyList<ConnectorFacts> Connectors, uint PendingApprovals,
-    bool DatabaseSizeKnown, ulong DatabaseSizeBytes, EngineFacts Engine);
+    bool DatabaseSizeKnown, ulong DatabaseSizeBytes, EngineFacts Engine, EvaluationFacts? Evaluation = null);
 
 public interface IDashboardBackend
 {
@@ -89,7 +96,30 @@ public static class DashboardTiles
             ? new("Connettori", "Nessuno configurato", null, TileStatus.Neutral)
             : new("Connettori", $"{f.Connectors.Count(c => c.Enabled)} abilitati su {f.Connectors.Count}",
                 string.Join(" · ", f.Connectors.Select(c => $"{c.Host}:{c.Port}" + (c.Enabled ? string.Empty : " (disabilitato)"))), TileStatus.Neutral));
+        tiles.Add(Evaluation(f.Evaluation));
         return tiles;
+    }
+
+    private static string Pct(double? v) => v is { } x ? string.Create(It, $"{x * 100:0} %") : "—";
+
+    public static DashboardTile Evaluation(EvaluationFacts? e)
+    {
+        if (e is null)
+        {
+            return new("Valutazione dataset", "Non riportata dal Core", null, TileStatus.Neutral);
+        }
+
+        if (!e.Available)
+        {
+            return new("Valutazione dataset", "Nessun benchmark registrato", e.Reason, TileStatus.Neutral);
+        }
+
+        var engines = e.Domains.Count(d => d.HasEngine);
+        var lines = e.Domains.Where(d => d.HasEngine).Select(d => $"{d.Domain}: base {Pct(d.Baseline)} · regole {Pct(d.Rules)} · test {Pct(d.TestRules)}");
+        var detail = $"{engines} domini con motore su {e.Domains.Count}, {e.EvaluationsRecorded} valutazioni registrate. {e.FineTuning}\n" + string.Join("\n", lines);
+        return e.Regressions.Count > 0
+            ? new("Valutazione dataset", $"{e.DatasetName} {e.DatasetVersion} · {e.Regressions.Count} regressioni", detail + "\nRegressioni: " + string.Join("; ", e.Regressions), TileStatus.Attention)
+            : new("Valutazione dataset", $"{e.DatasetName} {e.DatasetVersion} · nessuna regressione", detail, TileStatus.Neutral);
     }
 }
 
