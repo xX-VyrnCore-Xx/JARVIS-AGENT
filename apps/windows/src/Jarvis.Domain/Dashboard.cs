@@ -100,6 +100,10 @@ public static class DashboardTiles
         return tiles;
     }
 
+    /// <summary>Ten-cell text bar; a figure the Core did not report is a dashed line, never an empty (0 %) bar.</summary>
+    public static string Bar(double? v) =>
+        v is { } x ? new string('█', (int)Math.Round(Math.Clamp(x, 0, 1) * 10)).PadRight(10, '░') : "──────────";
+
     private static string Pct(double? v) => v is { } x ? string.Create(It, $"{x * 100:0} %") : "—";
 
     public static DashboardTile Evaluation(EvaluationFacts? e)
@@ -115,7 +119,7 @@ public static class DashboardTiles
         }
 
         var engines = e.Domains.Count(d => d.HasEngine);
-        var lines = e.Domains.Where(d => d.HasEngine).Select(d => $"{d.Domain}: base {Pct(d.Baseline)} · regole {Pct(d.Rules)} · test {Pct(d.TestRules)}");
+        var lines = e.Domains.Where(d => d.HasEngine).Select(d => $"{d.Domain}\n  base   {Bar(d.Baseline)} {Pct(d.Baseline)}\n  regole {Bar(d.Rules)} {Pct(d.Rules)}\n  test   {Bar(d.TestRules)} {Pct(d.TestRules)}");
         var detail = $"{engines} domini con motore su {e.Domains.Count}, {e.EvaluationsRecorded} valutazioni registrate. {e.FineTuning}\n" + string.Join("\n", lines);
         return e.Regressions.Count > 0
             ? new("Valutazione dataset", $"{e.DatasetName} {e.DatasetVersion} · {e.Regressions.Count} regressioni", detail + "\nRegressioni: " + string.Join("; ", e.Regressions), TileStatus.Attention)

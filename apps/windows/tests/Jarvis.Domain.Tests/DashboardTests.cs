@@ -46,7 +46,10 @@ public class DashboardTests
         var ok = DashboardTiles.Evaluation(new EvaluationFacts(true, "", "jarvis-mixed", "1.0.0", 2, "Nessun fine-tuning.", domains, []));
         Assert.Equal(TileStatus.Neutral, ok.Status);
         Assert.Contains("1 domini con motore su 2", ok.Detail);
-        Assert.Contains("base — ", ok.Detail);
+        Assert.Contains("base   ──────────", ok.Detail);
+        Assert.Equal("██████████", DashboardTiles.Bar(1.0));
+        Assert.Equal("█████░░░░░", DashboardTiles.Bar(0.5));
+        Assert.Equal("░░░░░░░░░░", DashboardTiles.Bar(0.0));
         var bad = DashboardTiles.Evaluation(new EvaluationFacts(true, "", "jarvis-mixed", "1.0.0", 2, "", domains, ["voice_interaction · rules: 1.00 → 0.00"]));
         Assert.Equal(TileStatus.Attention, bad.Status);
     }
