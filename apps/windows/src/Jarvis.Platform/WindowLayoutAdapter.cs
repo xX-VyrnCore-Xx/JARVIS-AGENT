@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
 using Jarvis.Domain;
 
 namespace Jarvis.Platform;
@@ -48,9 +47,9 @@ public sealed class WindowLayoutAdapter : IDeviceAdapter
 
     private static bool IsShellWindow(nint hwnd)
     {
-        var name = new StringBuilder(64);
-        _ = GetClassNameW(hwnd, name, name.Capacity);
-        return ShellClasses.Contains(name.ToString(), StringComparer.Ordinal);
+        var name = new char[64];
+        var length = GetClassNameW(hwnd, ref name[0], name.Length);
+        return ShellClasses.Contains(new string(name, 0, Math.Max(length, 0)), StringComparer.Ordinal);
     }
 
     private static string StateOf(nint hwnd) => IsIconic(hwnd) ? "minimized" : IsZoomed(hwnd) ? "maximized" : "normal";
@@ -64,7 +63,7 @@ public sealed class WindowLayoutAdapter : IDeviceAdapter
         _ => PlaceForeground(layout),
     };
 
-    private (string Previous, string Observed) PlaceForeground(string layout)
+    private static (string Previous, string Observed) PlaceForeground(string layout)
     {
         var hwnd = GetForegroundWindow();
         if (hwnd == 0 || IsShellWindow(hwnd) || !IsWindowVisible(hwnd))
@@ -201,7 +200,7 @@ public sealed class WindowLayoutAdapter : IDeviceAdapter
     private static extern int GetWindowTextLengthW(nint hwnd);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetClassNameW(nint hwnd, StringBuilder name, int max);
+    private static extern int GetClassNameW(nint hwnd, ref char name, int max);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     private static extern nint GetWindowLongPtrW(nint hwnd, int index);
