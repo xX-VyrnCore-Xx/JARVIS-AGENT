@@ -148,10 +148,16 @@ final class DashboardViewModel {
             while !Task.isCancelled {
                 await self?.tick(withMetrics: n % 2 == 0, slow: n % 5 == 0)
                 n += 1
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: self?.pollInterval ?? .seconds(1))
             }
         }
     }
+
+    /// Consecutive polls the Core did not answer. Drives the slower polling while it is down and a fresh client after a long outage
+    /// (a gRPC client is run only once, so a fresh one is the clean way back).
+    @ObservationIgnored private var failedPolls = 0
+    private var pollInterval: Duration { failedPolls > 5 ? .seconds(3) : .seconds(1) }
+    private static let rebuildAfterFailedPolls = 20
 
     /// Re-arms the always-listening mode chosen in a previous run.
     func resumeWakeWordIfEnabled() { if wakeWordOn, !micCapturing { armWake() } }
@@ -207,6 +213,7 @@ final class DashboardViewModel {
             var merged = sample
             if !withMetrics, let old = core { merged.counters = old.counters; merged.gauges = old.gauges }
             core = merged
+            failedPolls = 0
             lastError = nil
             link.confirmed(at: now)
             push(&latencyHistory, sample.roundTrip * 1000, 60)
@@ -224,6 +231,8 @@ final class DashboardViewModel {
                 FileHandle.standardError.write(Data("tick failed: \(error) socket=\(socketPath) connection=\(connection == nil ? "nil" : "ok")\n".utf8))
             }
             link.failed(at: now)
+            failedPolls += 1
+            if failedPolls % Self.rebuildAfterFailedPolls == 0 { reconnect() }
             core = nil
             overview = nil
             tasksPerMinute = nil
