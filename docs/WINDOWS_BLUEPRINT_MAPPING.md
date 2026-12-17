@@ -16,7 +16,7 @@ Status words: DONE = exists and has evidence, PARTIAL, SPEC = only in the specif
 | Wake-word, local Whisper STT, conditional TTS with barge-in (4.1) | `CONVERSATION_INTELLIGENCE`, M07 | M03/M07 | PARTIAL (wake-word + local Whisper + SAPI; barge-in is M07) |
 | Hybrid router local (Ollama) / cloud (3.4) | `MODEL_ROUTER`, `INFERENCE_GATEWAY`, `ZERO_COST_POLICY` | M02 | SPEC (cloud limited to the free tier and budgeted Claude) |
 | Chat history, long-term memory, RAG on folders (3.3, 4.5) | `MEMORY_ENGINE`, `RETRIEVAL_ENGINE`, `KNOWLEDGE_ENGINE` | M05 | SPEC (conversations done; memory and RAG not built) |
-| Windows tools: audio/display, apps/windows, power/network, files, documents, clipboard, screen/OCR, browser, terminal/Git (4.2–4.4, 4.7) | `TOOLS_ENGINE` REQ-TOOL-001…005, `EXECUTION_ENGINE` | M04 | NEW as concrete tools (typed schemas, risk level, approval) |
+| Windows tools: audio/display, apps/windows, power/network, files, documents, clipboard, screen/OCR, browser, terminal/Git (4.2–4.4, 4.7) | `TOOLS_ENGINE` REQ-TOOL-001…008, `EXECUTION_ENGINE`, ADR-035 | M04 | PARTIAL (Core file tools exist; device tools volume/window layout are specified by REQ-TOOL-006…008 and ADR-035 PROPOSED, not built) |
 | Confirmation modal for critical actions, risk levels, audit log (1.1, 4.6, 4.7) | `EXECUTION_SECURITY`, `IDENTITY_ACCESS` | M04 | PARTIAL (Windows "Strumenti" page: confirmation modal with target, risk, exact diff and digest, Annulla by default; run log = the Core's `ListRuns`; the Core already enforces digest-bound approvals; no separate audit viewer) |
 | Private-folder blacklist, privacy filter for screen capture (4.4, 4.6) | `CRYPTOGRAPHY_PRIVACY`, `EXECUTION_SECURITY` | M04 | NEW |
 | Credentials in Windows Credential Manager / DPAPI (3.5) | `CRYPTOGRAPHY_PRIVACY` | M01/M03 | PARTIAL (device identity under DPAPI; provider keys live in the Core) |
@@ -36,3 +36,12 @@ Status words: DONE = exists and has evidence, PARTIAL, SPEC = only in the specif
 4. Memory and routines (M05, M09) once tools run end to end.
 
 Each step is a small PR that cites its requirement IDs; the matrix above is updated with the evidence.
+
+## Device tools (ADR-035, owner option B, 2026-12-17)
+
+Files tools already run in the Core workspace. Tools that act on the Windows PC (volume, window layout) are routed through the Core: it proposes, approves, mints the capability token and audits; the device claims the task, runs an allow-listed adapter and reports a result with read-back.
+
+Build order, each a separate PR:
+1. Contract: additive `DeviceToolService` (claim, report) + Core run state for device targets + Rust tests. **Blocker on this host:** `buf`, `protoc` and Swift are not installed, and the committed Swift bindings must be regenerated on macOS (`scripts/gen_swift_contracts.sh`); CI checks them with `--check`.
+2. Windows adapters (Core Audio volume, Win32 window placement) with their own validation and tests, then the claim loop in the app.
+3. Evidence: contract round trip, negative tests (wrong device, replay, changed arguments), a real run on a Windows 11 desktop.
