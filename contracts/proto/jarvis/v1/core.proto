@@ -991,3 +991,49 @@ message RevokeDeviceByPrintRequest {
   string fingerprint = 2;
 }
 message RevokeDeviceByPrintResponse { bool revoked = 1; }
+
+// AI Analytics: the latest benchmark of the deterministic engines over the fifteen evaluation domains (read only).
+// Every figure was measured by `jarvis-eval bench`; a figure that was not measured is absent, never zero.
+service EvaluationService {
+  rpc Latest(EvaluationLatestRequest) returns (EvaluationLatestResponse);
+}
+
+message EvaluationLatestRequest { string principal_id = 1; }
+
+message EvaluationError {
+  string example_id = 1;
+  string field = 2;
+  string expected = 3;   // JSON
+  string got = 4;        // JSON
+}
+
+message EvaluationDomain {
+  string domain = 1;
+  string status = 2;                     // RUN | NO_ENGINE (the rule engines)
+  optional double baseline = 3;          // accuracy of the engines that existed before; absent when there was none
+  optional double rules = 4;             // validation accuracy of the rule engines
+  optional double trained = 5;           // validation accuracy of the classifier fitted on training data
+  optional double trained_ceiling = 6;   // best a closed-set classifier could reach on this validation split
+  optional double test_rules = 7;        // only after a final test run
+  repeated EvaluationError errors = 8;   // validation misclassifications of the rule engines (first few)
+}
+
+message EvaluationRegression {
+  string domain = 1;
+  string predictor = 2;
+  double before = 3;
+  double after = 4;
+}
+
+message EvaluationLatestResponse {
+  bool available = 1;                    // false when no benchmark was recorded
+  string reason = 2;                     // why not
+  string dataset_name = 3;
+  string dataset_version = 4;
+  string content_hash = 5;
+  uint32 evaluations_recorded = 6;       // history length
+  string results_sha256 = 7;
+  string fine_tuning = 8;                // what was and was not trained
+  repeated EvaluationDomain domains = 9;
+  repeated EvaluationRegression regressions = 10;
+}

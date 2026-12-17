@@ -2711,6 +2711,164 @@ public nonisolated struct Jarvis_V1_RevokeDeviceByPrintResponse: Sendable {
   public init() {}
 }
 
+public nonisolated struct Jarvis_V1_EvaluationLatestRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var principalID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_EvaluationError: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var exampleID: String = String()
+
+  public var field: String = String()
+
+  /// JSON
+  public var expected: String = String()
+
+  /// JSON
+  public var got: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_EvaluationDomain: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var domain: String = String()
+
+  /// RUN | NO_ENGINE (the rule engines)
+  public var status: String = String()
+
+  /// accuracy of the engines that existed before; absent when there was none
+  public var baseline: Double {
+    get {_baseline ?? 0}
+    set {_baseline = newValue}
+  }
+  /// Returns true if `baseline` has been explicitly set.
+  public var hasBaseline: Bool {self._baseline != nil}
+  /// Clears the value of `baseline`. Subsequent reads from it will return its default value.
+  public mutating func clearBaseline() {self._baseline = nil}
+
+  /// validation accuracy of the rule engines
+  public var rules: Double {
+    get {_rules ?? 0}
+    set {_rules = newValue}
+  }
+  /// Returns true if `rules` has been explicitly set.
+  public var hasRules: Bool {self._rules != nil}
+  /// Clears the value of `rules`. Subsequent reads from it will return its default value.
+  public mutating func clearRules() {self._rules = nil}
+
+  /// validation accuracy of the classifier fitted on training data
+  public var trained: Double {
+    get {_trained ?? 0}
+    set {_trained = newValue}
+  }
+  /// Returns true if `trained` has been explicitly set.
+  public var hasTrained: Bool {self._trained != nil}
+  /// Clears the value of `trained`. Subsequent reads from it will return its default value.
+  public mutating func clearTrained() {self._trained = nil}
+
+  /// best a closed-set classifier could reach on this validation split
+  public var trainedCeiling: Double {
+    get {_trainedCeiling ?? 0}
+    set {_trainedCeiling = newValue}
+  }
+  /// Returns true if `trainedCeiling` has been explicitly set.
+  public var hasTrainedCeiling: Bool {self._trainedCeiling != nil}
+  /// Clears the value of `trainedCeiling`. Subsequent reads from it will return its default value.
+  public mutating func clearTrainedCeiling() {self._trainedCeiling = nil}
+
+  /// only after a final test run
+  public var testRules: Double {
+    get {_testRules ?? 0}
+    set {_testRules = newValue}
+  }
+  /// Returns true if `testRules` has been explicitly set.
+  public var hasTestRules: Bool {self._testRules != nil}
+  /// Clears the value of `testRules`. Subsequent reads from it will return its default value.
+  public mutating func clearTestRules() {self._testRules = nil}
+
+  /// validation misclassifications of the rule engines (first few)
+  public var errors: [Jarvis_V1_EvaluationError] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _baseline: Double? = nil
+  fileprivate var _rules: Double? = nil
+  fileprivate var _trained: Double? = nil
+  fileprivate var _trainedCeiling: Double? = nil
+  fileprivate var _testRules: Double? = nil
+}
+
+public nonisolated struct Jarvis_V1_EvaluationRegression: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var domain: String = String()
+
+  public var predictor: String = String()
+
+  public var before: Double = 0
+
+  public var after: Double = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_EvaluationLatestResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// false when no benchmark was recorded
+  public var available: Bool = false
+
+  /// why not
+  public var reason: String = String()
+
+  public var datasetName: String = String()
+
+  public var datasetVersion: String = String()
+
+  public var contentHash: String = String()
+
+  /// history length
+  public var evaluationsRecorded: UInt32 = 0
+
+  public var resultsSha256: String = String()
+
+  /// what was and was not trained
+  public var fineTuning: String = String()
+
+  public var domains: [Jarvis_V1_EvaluationDomain] = []
+
+  public var regressions: [Jarvis_V1_EvaluationRegression] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "jarvis.v1"
@@ -8532,6 +8690,270 @@ nonisolated extension Jarvis_V1_RevokeDeviceByPrintResponse: SwiftProtobuf.Messa
 
   public static func ==(lhs: Jarvis_V1_RevokeDeviceByPrintResponse, rhs: Jarvis_V1_RevokeDeviceByPrintResponse) -> Bool {
     if lhs.revoked != rhs.revoked {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_EvaluationLatestRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".EvaluationLatestRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}principal_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.principalID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.principalID.isEmpty {
+      try visitor.visitSingularStringField(value: self.principalID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_EvaluationLatestRequest, rhs: Jarvis_V1_EvaluationLatestRequest) -> Bool {
+    if lhs.principalID != rhs.principalID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_EvaluationError: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".EvaluationError"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}example_id\0\u{1}field\0\u{1}expected\0\u{1}got\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.exampleID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.field) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.expected) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.got) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.exampleID.isEmpty {
+      try visitor.visitSingularStringField(value: self.exampleID, fieldNumber: 1)
+    }
+    if !self.field.isEmpty {
+      try visitor.visitSingularStringField(value: self.field, fieldNumber: 2)
+    }
+    if !self.expected.isEmpty {
+      try visitor.visitSingularStringField(value: self.expected, fieldNumber: 3)
+    }
+    if !self.got.isEmpty {
+      try visitor.visitSingularStringField(value: self.got, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_EvaluationError, rhs: Jarvis_V1_EvaluationError) -> Bool {
+    if lhs.exampleID != rhs.exampleID {return false}
+    if lhs.field != rhs.field {return false}
+    if lhs.expected != rhs.expected {return false}
+    if lhs.got != rhs.got {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_EvaluationDomain: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".EvaluationDomain"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}domain\0\u{1}status\0\u{1}baseline\0\u{1}rules\0\u{1}trained\0\u{3}trained_ceiling\0\u{3}test_rules\0\u{1}errors\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.domain) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.status) }()
+      case 3: try { try decoder.decodeSingularDoubleField(value: &self._baseline) }()
+      case 4: try { try decoder.decodeSingularDoubleField(value: &self._rules) }()
+      case 5: try { try decoder.decodeSingularDoubleField(value: &self._trained) }()
+      case 6: try { try decoder.decodeSingularDoubleField(value: &self._trainedCeiling) }()
+      case 7: try { try decoder.decodeSingularDoubleField(value: &self._testRules) }()
+      case 8: try { try decoder.decodeRepeatedMessageField(value: &self.errors) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.domain.isEmpty {
+      try visitor.visitSingularStringField(value: self.domain, fieldNumber: 1)
+    }
+    if !self.status.isEmpty {
+      try visitor.visitSingularStringField(value: self.status, fieldNumber: 2)
+    }
+    try { if let v = self._baseline {
+      try visitor.visitSingularDoubleField(value: v, fieldNumber: 3)
+    } }()
+    try { if let v = self._rules {
+      try visitor.visitSingularDoubleField(value: v, fieldNumber: 4)
+    } }()
+    try { if let v = self._trained {
+      try visitor.visitSingularDoubleField(value: v, fieldNumber: 5)
+    } }()
+    try { if let v = self._trainedCeiling {
+      try visitor.visitSingularDoubleField(value: v, fieldNumber: 6)
+    } }()
+    try { if let v = self._testRules {
+      try visitor.visitSingularDoubleField(value: v, fieldNumber: 7)
+    } }()
+    if !self.errors.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.errors, fieldNumber: 8)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_EvaluationDomain, rhs: Jarvis_V1_EvaluationDomain) -> Bool {
+    if lhs.domain != rhs.domain {return false}
+    if lhs.status != rhs.status {return false}
+    if lhs._baseline != rhs._baseline {return false}
+    if lhs._rules != rhs._rules {return false}
+    if lhs._trained != rhs._trained {return false}
+    if lhs._trainedCeiling != rhs._trainedCeiling {return false}
+    if lhs._testRules != rhs._testRules {return false}
+    if lhs.errors != rhs.errors {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_EvaluationRegression: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".EvaluationRegression"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}domain\0\u{1}predictor\0\u{1}before\0\u{1}after\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.domain) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.predictor) }()
+      case 3: try { try decoder.decodeSingularDoubleField(value: &self.before) }()
+      case 4: try { try decoder.decodeSingularDoubleField(value: &self.after) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.domain.isEmpty {
+      try visitor.visitSingularStringField(value: self.domain, fieldNumber: 1)
+    }
+    if !self.predictor.isEmpty {
+      try visitor.visitSingularStringField(value: self.predictor, fieldNumber: 2)
+    }
+    if self.before.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.before, fieldNumber: 3)
+    }
+    if self.after.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.after, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_EvaluationRegression, rhs: Jarvis_V1_EvaluationRegression) -> Bool {
+    if lhs.domain != rhs.domain {return false}
+    if lhs.predictor != rhs.predictor {return false}
+    if lhs.before != rhs.before {return false}
+    if lhs.after != rhs.after {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_EvaluationLatestResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".EvaluationLatestResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}available\0\u{1}reason\0\u{3}dataset_name\0\u{3}dataset_version\0\u{3}content_hash\0\u{3}evaluations_recorded\0\u{3}results_sha256\0\u{3}fine_tuning\0\u{1}domains\0\u{1}regressions\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.available) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.reason) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.datasetName) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.datasetVersion) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.contentHash) }()
+      case 6: try { try decoder.decodeSingularUInt32Field(value: &self.evaluationsRecorded) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.resultsSha256) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.fineTuning) }()
+      case 9: try { try decoder.decodeRepeatedMessageField(value: &self.domains) }()
+      case 10: try { try decoder.decodeRepeatedMessageField(value: &self.regressions) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.available != false {
+      try visitor.visitSingularBoolField(value: self.available, fieldNumber: 1)
+    }
+    if !self.reason.isEmpty {
+      try visitor.visitSingularStringField(value: self.reason, fieldNumber: 2)
+    }
+    if !self.datasetName.isEmpty {
+      try visitor.visitSingularStringField(value: self.datasetName, fieldNumber: 3)
+    }
+    if !self.datasetVersion.isEmpty {
+      try visitor.visitSingularStringField(value: self.datasetVersion, fieldNumber: 4)
+    }
+    if !self.contentHash.isEmpty {
+      try visitor.visitSingularStringField(value: self.contentHash, fieldNumber: 5)
+    }
+    if self.evaluationsRecorded != 0 {
+      try visitor.visitSingularUInt32Field(value: self.evaluationsRecorded, fieldNumber: 6)
+    }
+    if !self.resultsSha256.isEmpty {
+      try visitor.visitSingularStringField(value: self.resultsSha256, fieldNumber: 7)
+    }
+    if !self.fineTuning.isEmpty {
+      try visitor.visitSingularStringField(value: self.fineTuning, fieldNumber: 8)
+    }
+    if !self.domains.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.domains, fieldNumber: 9)
+    }
+    if !self.regressions.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.regressions, fieldNumber: 10)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_EvaluationLatestResponse, rhs: Jarvis_V1_EvaluationLatestResponse) -> Bool {
+    if lhs.available != rhs.available {return false}
+    if lhs.reason != rhs.reason {return false}
+    if lhs.datasetName != rhs.datasetName {return false}
+    if lhs.datasetVersion != rhs.datasetVersion {return false}
+    if lhs.contentHash != rhs.contentHash {return false}
+    if lhs.evaluationsRecorded != rhs.evaluationsRecorded {return false}
+    if lhs.resultsSha256 != rhs.resultsSha256 {return false}
+    if lhs.fineTuning != rhs.fineTuning {return false}
+    if lhs.domains != rhs.domains {return false}
+    if lhs.regressions != rhs.regressions {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

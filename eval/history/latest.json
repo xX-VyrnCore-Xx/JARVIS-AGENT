@@ -1,0 +1,251 @@
+{
+  "dataset": {
+    "content_hash": "86376f3262b7f44a5502df126bb5aca0c7706d47296618fd9523c173fbaca86e",
+    "name": "jarvis-mixed",
+    "version": "1.0.0"
+  },
+  "domains": [
+    {
+      "domain": "intent_recognition",
+      "errors": [],
+      "test": 0.0,
+      "validation": {
+        "baseline": 0.0,
+        "rules": 1.0,
+        "status": "RUN",
+        "trained": 0.0,
+        "trained_ceiling": 0.0
+      }
+    },
+    {
+      "domain": "entity_extraction",
+      "errors": null,
+      "test": null,
+      "validation": {
+        "baseline": null,
+        "rules": null,
+        "status": "NO_ENGINE",
+        "trained": null,
+        "trained_ceiling": null
+      }
+    },
+    {
+      "domain": "agent_routing",
+      "errors": [
+        {
+          "expected": [
+            "projects"
+          ],
+          "field": "secondary",
+          "got": [],
+          "id": "JRV-0087"
+        },
+        {
+          "expected": [
+            "projects"
+          ],
+          "field": "secondary",
+          "got": [
+            "system",
+            "projects"
+          ],
+          "id": "JRV-0090"
+        }
+      ],
+      "test": 0.4,
+      "validation": {
+        "baseline": null,
+        "rules": 0.6,
+        "status": "RUN",
+        "trained": 0.0,
+        "trained_ceiling": 0.0
+      }
+    },
+    {
+      "domain": "tool_calling",
+      "errors": [
+        {
+          "expected": "filesystem.list",
+          "field": "tool",
+          "got": "system.memory.usage",
+          "id": "JRV-0117"
+        },
+        {
+          "expected": {
+            "path": "Documenti"
+          },
+          "field": "arguments",
+          "got": {},
+          "id": "JRV-0117"
+        },
+        {
+          "expected": "filesystem.list",
+          "field": "tool",
+          "got": null,
+          "id": "JRV-0118"
+        },
+        {
+          "expected": {
+            "path": "Documenti"
+          },
+          "field": "arguments",
+          "got": null,
+          "id": "JRV-0118"
+        }
+      ],
+      "test": 1.0,
+      "validation": {
+        "baseline": null,
+        "rules": 0.6,
+        "status": "RUN",
+        "trained": 0.3333,
+        "trained_ceiling": 0.3333
+      }
+    },
+    {
+      "domain": "task_planning",
+      "errors": null,
+      "test": null,
+      "validation": {
+        "baseline": null,
+        "rules": null,
+        "status": "NO_ENGINE",
+        "trained": 0.0,
+        "trained_ceiling": 0.0
+      }
+    },
+    {
+      "domain": "conversational_memory",
+      "errors": null,
+      "test": null,
+      "validation": {
+        "baseline": null,
+        "rules": null,
+        "status": "NO_ENGINE",
+        "trained": 0.0,
+        "trained_ceiling": 0.0
+      }
+    },
+    {
+      "domain": "personalization",
+      "errors": [],
+      "test": 0.0,
+      "validation": {
+        "baseline": null,
+        "rules": 1.0,
+        "status": "RUN",
+        "trained": 0.8,
+        "trained_ceiling": 1.0
+      }
+    },
+    {
+      "domain": "reasoning",
+      "errors": null,
+      "test": null,
+      "validation": {
+        "baseline": null,
+        "rules": null,
+        "status": "NO_ENGINE",
+        "trained": 0.0,
+        "trained_ceiling": 0.0
+      }
+    },
+    {
+      "domain": "error_recovery",
+      "errors": [],
+      "test": 0.0,
+      "validation": {
+        "baseline": null,
+        "rules": 1.0,
+        "status": "RUN",
+        "trained": 0.0,
+        "trained_ceiling": 0.0
+      }
+    },
+    {
+      "domain": "security_authorization",
+      "errors": [],
+      "test": 0.0,
+      "validation": {
+        "baseline": 0.0,
+        "rules": 1.0,
+        "status": "RUN",
+        "trained": 0.0,
+        "trained_ceiling": 0.0
+      }
+    },
+    {
+      "domain": "autonomous_behavior",
+      "errors": [],
+      "test": 0.0,
+      "validation": {
+        "baseline": null,
+        "rules": 1.0,
+        "status": "RUN",
+        "trained": 0.0,
+        "trained_ceiling": 0.0
+      }
+    },
+    {
+      "domain": "model_routing",
+      "errors": [
+        {
+          "expected": [
+            "summarization"
+          ],
+          "field": "capabilities",
+          "got": [],
+          "id": "JRV-0384"
+        }
+      ],
+      "test": 1.0,
+      "validation": {
+        "baseline": null,
+        "rules": 0.8,
+        "status": "RUN",
+        "trained": 0.0,
+        "trained_ceiling": 0.0
+      }
+    },
+    {
+      "domain": "personality_identity",
+      "errors": null,
+      "test": null,
+      "validation": {
+        "baseline": null,
+        "rules": null,
+        "status": "NO_ENGINE",
+        "trained": 0.0,
+        "trained_ceiling": 0.0
+      }
+    },
+    {
+      "domain": "voice_interaction",
+      "errors": [],
+      "test": 1.0,
+      "validation": {
+        "baseline": null,
+        "rules": 1.0,
+        "status": "RUN",
+        "trained": 0.0,
+        "trained_ceiling": 0.0
+      }
+    },
+    {
+      "domain": "multi_agent_coordination",
+      "errors": null,
+      "test": null,
+      "validation": {
+        "baseline": null,
+        "rules": null,
+        "status": "NO_ENGINE",
+        "trained": 0.0,
+        "trained_ceiling": 0.0
+      }
+    }
+  ],
+  "evaluations_recorded": 2,
+  "fine_tuning": "none: no language model weights were changed by this benchmark",
+  "regressions": [],
+  "results_sha256": "03e1b9e7a92ec8ebe806baa96a544345fc66854f73c408c3c81f251c5fdaf4cd"
+}

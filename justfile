@@ -24,6 +24,10 @@ rust:
     cd core && cargo clippy --workspace --all-targets --locked -- -D warnings
     cd core && cargo test --workspace --locked
 
+# Benchmark of the registered dataset (validation only; the sealed test split is never scored here). Fails on a regression versus the last recorded run.
+bench:
+    cd core && cargo run -q --locked -p jarvis-eval -- bench --registry ../eval/registry --name jarvis-mixed --history ../eval/history --check > /dev/null
+
 # Deterministic evaluation gate: fails when a critical security case regresses (REQ-EVAL-003).
 eval:
     cd core && cargo run -q --locked -p jarvis-eval -- run ../eval --out ../docs/evidence/eval-report.json > /dev/null
@@ -86,5 +90,5 @@ secrets:
     bash scripts/test_secret_scan.sh
 
 # Full local gate (REQ-TEST-005). `swift` runs only on macOS; `dotnet` WinUI projects need Windows.
-ci: probe arch reqs contracts rust eval python dotnet audit secrets
+ci: probe arch reqs contracts rust eval bench python dotnet audit secrets
     @if [ "$(uname)" = "Darwin" ]; then just swift; fi

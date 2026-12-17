@@ -25,11 +25,38 @@ struct AnalyticsView: View {
                         if counters.isEmpty { Text("Nessun evento contato dall'avvio.").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary) }
                         ForEach(counters, id: \.key) { KeyValueRow(key: $0.key, value: "\($0.value)") }
                     }
+                    evaluationSection
                     Text("Costi, token e confronti fra modelli non sono ancora registrati dal Core: non li mostro per non inventarli.")
                         .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .frame(maxWidth: 760, maxHeight: .infinity).frame(maxWidth: .infinity)
+        .task { await model.loadEvaluation() }
+    }
+
+    private static func pct(_ v: Double?) -> String { v.map { String(format: "%.0f%%", $0 * 100) } ?? "—" }
+
+    @ViewBuilder private var evaluationSection: some View {
+        Text("Valutazione dataset").font(DS.Typeface.title)
+        if let e = model.evaluation, e.available {
+            KeyValueRow(key: "Dataset", value: "\(e.datasetName) \(e.datasetVersion)")
+            KeyValueRow(key: "Hash contenuto", value: String(e.contentHash.prefix(12)))
+            KeyValueRow(key: "Valutazioni registrate", value: "\(e.evaluationsRecorded)")
+            ForEach(e.regressions, id: \.self) { KeyValueRow(key: "Regressione", value: $0, tone: .warning) }
+            if e.regressions.isEmpty { KeyValueRow(key: "Regressioni", value: "nessuna") }
+            Text("Dominio · base · regole · addestrato (tetto) · test").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+            ForEach(e.domains) { d in
+                if d.status == "NO_ENGINE" {
+                    KeyValueRow(key: d.domain, value: "nessun motore")
+                } else {
+                    KeyValueRow(key: d.domain, value: "\(Self.pct(d.baseline)) · \(Self.pct(d.rules)) · \(Self.pct(d.trained)) (\(Self.pct(d.trainedCeiling))) · \(Self.pct(d.testRules))")
+                }
+                ForEach(d.errors.prefix(3), id: \.self) { Text($0).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary) }
+            }
+            Text(e.fineTuning).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+        } else {
+            Text(model.evaluation?.reason ?? "Il Core non ha riportato valutazioni.").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+        }
     }
 }

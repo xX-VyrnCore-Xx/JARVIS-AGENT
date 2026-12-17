@@ -1,0 +1,68 @@
+{
+  "datasets": [
+    {
+      "content_hash": "86376f3262b7f44a5502df126bb5aca0c7706d47296618fd9523c173fbaca86e",
+      "examples": 500,
+      "files": [
+        {
+          "examples": 350,
+          "file": "train.jsonl",
+          "scenarios": 70,
+          "sha256": "a9a254e7986c2bd514e9e0a98893d008676d43b45228ca33985bfff3f5a1f462",
+          "split": "train"
+        },
+        {
+          "examples": 75,
+          "file": "validation.jsonl",
+          "scenarios": 15,
+          "sha256": "f638922ba8d5bd9459eceb11110b9764cb08d6e01c9fe85c0adc3261c36faf8e",
+          "split": "validation"
+        },
+        {
+          "examples": 75,
+          "file": "test.jsonl",
+          "scenarios": 15,
+          "sha256": "d5d8f0f6482231e13859a1d12bd3920915bf25e596001e5c1771a8a9a47bf678",
+          "split": "test"
+        }
+      ],
+      "findings": {
+        "errors": 0,
+        "warning_codes": [
+          "dup.near",
+          "semantic.context_missing"
+        ],
+        "warnings": 6
+      },
+      "id_mapping": {
+        "agents_without_core_contract": [
+          "analytics",
+          "automation",
+          "code",
+          "communications",
+          "documents",
+          "projects",
+          "research",
+          "security",
+          "supervisor",
+          "system",
+          "verifier"
+        ],
+        "note": "identifiers without a Core contract are scored as labels and can never be executed",
+        "tools_without_core_contract": [
+          "execution.list",
+          "git.status",
+          "system.disk.usage",
+          "system.logs.search",
+          "system.memory.usage"
+        ]
+      },
+      "language": "it",
+      "name": "jarvis-mixed",
+      "parent": null,
+      "source": "synthetic",
+      "version": "1.0.0"
+    }
+  ],
+  "schema": 1
+}
