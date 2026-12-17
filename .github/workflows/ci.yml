@@ -20,7 +20,7 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-dotnet@v4
         with: { global-json-file: global.json }
-      - run: brew install just uv protobuf bufbuild/buf/buf gitleaks postgresql@17
+      - run: brew install just uv protobuf bufbuild/buf/buf gitleaks postgresql@17 cargo-audit pip-audit
       - run: just ci
   windows-gate:
     runs-on: windows-latest
