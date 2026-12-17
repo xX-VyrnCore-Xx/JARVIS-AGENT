@@ -48,7 +48,8 @@ struct Env {
 async fn boot() -> Env {
     let cl = Cluster::start();
     let store = Store::connect(&cl.config(), 8).unwrap();
-    let uid = std::fs::metadata("/proc/self").unwrap().uid();
+    // The cluster directory was created by this process, so its owner is the current uid (portable, unlike /proc).
+    let uid = std::fs::metadata(cl.dir()).unwrap().uid();
     let daemon = Daemon::new(store.clone(), Arc::new(Real), Some(uid));
     daemon.start().await.unwrap();
     let sock = cl.dir().join("core.sock");
