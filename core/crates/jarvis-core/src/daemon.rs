@@ -84,6 +84,8 @@ pub struct Daemon {
     pub(crate) google_api_port: std::sync::OnceLock<u16>,
     pub(crate) oauth_pending: std::sync::Mutex<jarvis_domain::oauth::Pendings>,
     pub(crate) tool_caps: Arc<crate::tool_cap::ToolCaps>,
+    /// Directory holding `latest.json` from `jarvis-eval bench --record`.
+    pub(crate) eval_dir: std::sync::OnceLock<std::path::PathBuf>,
     pub(crate) device_tasks: crate::device_tool_svc::DeviceTasks,
     pub(crate) proposals:
         std::sync::Mutex<std::collections::HashMap<uuid::Uuid, crate::tools::Proposal>>,
@@ -142,6 +144,11 @@ impl Daemon {
             }
         }
         Ok(added)
+    }
+
+    /// Where the latest benchmark summary lives. Set once at startup.
+    pub fn set_eval_dir(&self, dir: &Path) -> bool {
+        self.eval_dir.set(dir.to_path_buf()).is_ok()
     }
 
     /// The store.
@@ -213,6 +220,7 @@ impl Daemon {
             oauth_pending: std::sync::Mutex::default(),
             tool_caps: Arc::default(),
             proposals: std::sync::Mutex::default(),
+            eval_dir: std::sync::OnceLock::new(),
             device_tasks: crate::device_tool_svc::DeviceTasks::default(),
             model_in_flight: std::sync::atomic::AtomicU32::new(0),
             model_requests: std::sync::Mutex::default(),
@@ -446,6 +454,11 @@ impl Daemon {
                 crate::security_svc::ReadOnlySecurity(svc.clone()),
             ))
             .add_service(SystemServiceServer::new(svc.clone()))
+            .add_service(
+                jarvis_contracts::v1::evaluation_service_server::EvaluationServiceServer::new(
+                    svc.clone(),
+                ),
+            )
             .add_service(PairingServiceServer::new(svc))
             .serve_with_incoming_shutdown(crate::remote::incoming(listener, tls), async move {
                 tokio::select! {
@@ -685,6 +698,11 @@ impl Daemon {
             .add_service(AgentServiceServer::new(svc.clone()))
             .add_service(AutomationServiceServer::new(svc.clone()))
             .add_service(SecurityServiceServer::new(svc.clone()))
+            .add_service(
+                jarvis_contracts::v1::evaluation_service_server::EvaluationServiceServer::new(
+                    svc.clone(),
+                ),
+            )
             .add_service(HealthServiceServer::new(svc))
             .serve_with_incoming_shutdown(UnixListenerStream::new(listener), async move {
                 tokio::select! {

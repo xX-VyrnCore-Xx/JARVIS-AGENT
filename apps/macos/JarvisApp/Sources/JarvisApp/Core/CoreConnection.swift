@@ -392,6 +392,25 @@ actor CoreConnection {
         return Dictionary(r.runs.map { ($0.runID, $0.state) }, uniquingKeysWith: { a, _ in a })
     }
 
+    func evaluation() async throws -> EvaluationInfo {
+        var req = Jarvis_V1_EvaluationLatestRequest(); req.principalID = ownerPrincipal
+        var options = CallOptions.defaults; options.timeout = .seconds(5)
+        let r = try await Jarvis_V1_EvaluationService.Client(wrapping: client).latest(req, options: options)
+        return EvaluationInfo(
+            available: r.available, reason: r.reason, datasetName: r.datasetName, datasetVersion: r.datasetVersion,
+            contentHash: r.contentHash, evaluationsRecorded: Int(r.evaluationsRecorded), resultsSHA256: r.resultsSha256,
+            fineTuning: r.fineTuning,
+            domains: r.domains.map { d in
+                EvaluationDomainRow(
+                    domain: d.domain, status: d.status,
+                    baseline: d.hasBaseline ? d.baseline : nil, rules: d.hasRules ? d.rules : nil,
+                    trained: d.hasTrained ? d.trained : nil, trainedCeiling: d.hasTrainedCeiling ? d.trainedCeiling : nil,
+                    testRules: d.hasTestRules ? d.testRules : nil,
+                    errors: d.errors.map { "\($0.exampleID) · \($0.field): atteso \($0.expected), ottenuto \($0.got)" })
+            },
+            regressions: r.regressions.map { "\($0.domain) · \($0.predictor): \(String(format: "%.2f", $0.before)) → \(String(format: "%.2f", $0.after))" })
+    }
+
     func runs() async throws -> [RunRow] {
         var req = Jarvis_V1_ListRunsRequest(); req.principalID = ownerPrincipal; req.limit = 50
         var options = CallOptions.defaults; options.timeout = .seconds(5)
@@ -624,4 +643,20 @@ actor CoreConnection {
         default: .unknown
         }
     }
+}
+
+/// Latest recorded benchmark as the Core read it from disk. Absent figures stay `nil`; nothing is estimated.
+struct EvaluationDomainRow: Identifiable, Sendable {
+    var id: String { domain }
+    let domain: String, status: String
+    let baseline: Double?, rules: Double?, trained: Double?, trainedCeiling: Double?, testRules: Double?
+    let errors: [String]
+}
+
+struct EvaluationInfo: Sendable {
+    let available: Bool, reason: String
+    let datasetName: String, datasetVersion: String, contentHash: String
+    let evaluationsRecorded: Int, resultsSHA256: String, fineTuning: String
+    let domains: [EvaluationDomainRow]
+    let regressions: [String]
 }

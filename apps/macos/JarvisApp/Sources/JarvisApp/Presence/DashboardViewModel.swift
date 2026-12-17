@@ -469,6 +469,12 @@ final class DashboardViewModel {
         await loadAgents()
     }
 
+    private(set) var evaluation: EvaluationInfo?
+
+    func loadEvaluation() async {
+        if let e = try? await connection.evaluation() { evaluation = e }
+    }
+
     func loadToolRuns() async {
         guard let connection else { return }
         if let r = try? await connection.runs() { toolRuns = r }

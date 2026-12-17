@@ -6,6 +6,10 @@
 //! judging, live latency, NIM RPM, cost) is reported as `NOT_RUN` with the reason; it is never
 //! estimated or invented here.
 
+pub mod bench;
+pub mod feedback;
+pub mod registry;
+
 use std::collections::BTreeMap;
 use std::path::Path;
 

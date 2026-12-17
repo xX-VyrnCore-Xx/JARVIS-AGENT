@@ -13,6 +13,7 @@ mod conversation;
 mod daemon;
 mod device_tool_svc;
 pub mod egress;
+mod eval_svc;
 pub mod gate;
 mod goal_exec;
 pub mod http;
