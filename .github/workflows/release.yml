@@ -46,12 +46,12 @@ jobs:
             $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_BASE64))
             $msixArgs.PfxPath = $pfx
-            "signed=owner" | Out-File $env:GITHUB_ENV -Append
+            $kind = "signed"
           } else {
-            "signed=test" | Out-File $env:GITHUB_ENV -Append
+            $kind = "test-signed"
           }
           ./apps/windows/packaging/build-msix.ps1 @msixArgs
-          Copy-Item "$env:RUNNER_TEMP/msix/Jarvis.msix" "JARVIS-$($env:VERSION)-windows-x64-$env:signed-signed.msix"
+          Copy-Item "$env:RUNNER_TEMP/msix/Jarvis.msix" "JARVIS-$($env:VERSION)-windows-x64-$kind.msix"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-msix
@@ -64,7 +64,8 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - run: brew install postgresql@17 just
+      - run: brew install postgresql@17 just protobuf uv
+      - run: command -v cargo-cyclonedx || cargo install cargo-cyclonedx --locked
       - run: scripts/build_release_dmg.sh "${{ needs.version.outputs.version }}"
       - uses: actions/upload-artifact@v4
         with:
@@ -97,7 +98,7 @@ jobs:
           if ls assets/windows-msix/*test-signed.msix >/dev/null 2>&1; then
             note+=$'Il pacchetto Windows è firmato con un certificato di prova: Windows non lo considera attendibile e non si installa senza fidarsi di quel certificato.\n\n'
           fi
-          if [ "$DMG_RESULT" != "success" ]; then
+          if ! ls assets/macos-dmg/*.dmg >/dev/null 2>&1; then
             note+=$'Il DMG macOS non è stato prodotto in questa esecuzione.\n\n'
           fi
           note+=$'Gli elenchi SHA-256 sono in SHA256SUMS.'
