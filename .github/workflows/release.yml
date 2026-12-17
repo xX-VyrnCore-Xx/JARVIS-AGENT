@@ -101,4 +101,4 @@ jobs:
             note+=$'Il DMG macOS non è stato prodotto in questa esecuzione.\n\n'
           fi
           note+=$'Gli elenchi SHA-256 sono in SHA256SUMS.'
-          gh release create "v$VERSION" $files assets/SHA256SUMS --target "$GITHUB_SHA" --title "JARVIS $VERSION" --notes "$note" --latest
+          gh release create "v$VERSION" $files --target "$GITHUB_SHA" --title "JARVIS $VERSION" --notes "$note" --latest

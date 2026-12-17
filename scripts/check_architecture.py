@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import os
+import json
 import re
 import sys
 import tomllib
@@ -42,6 +43,21 @@ DENY = {
     "slint",
 }
 FORBIDDEN_APP_MARKERS = ("electron", "tauri", "webview2", "cef", "wkwebview-shell")
+
+
+def direct_lock_text(text: str) -> str:
+    """NuGet lock file reduced to its direct dependencies.
+
+    Transitive packages are not a shell choice: WindowsAppSDK pulls Microsoft.Web.WebView2 in by itself,
+    while the app is native WinUI 3. Only what the project references on its own is judged."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return text
+    kept = []
+    for framework in data.get("dependencies", {}).values():
+        kept += [name for name, v in framework.items() if v.get("type") != "transitive"]
+    return " ".join(kept)
 
 
 def deps_of(manifest: dict) -> set[str]:
@@ -94,6 +110,8 @@ def main() -> int:
                 ".plist",
             }:
                 text = f.read_text(encoding="utf-8", errors="ignore").lower()
+                if f.name == "packages.lock.json":
+                    text = direct_lock_text(text)
                 for marker in FORBIDDEN_APP_MARKERS:
                     if re.search(rf"\b{re.escape(marker)}\b", text):
                         errors.append(f"{f.relative_to(ROOT)}: forbidden shell marker '{marker}'")
