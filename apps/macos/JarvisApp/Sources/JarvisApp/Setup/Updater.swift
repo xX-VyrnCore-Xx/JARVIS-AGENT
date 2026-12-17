@@ -21,15 +21,26 @@ enum UpdateLogic {
         return false
     }
 
-    /// The release notes carry `SHA-256 del DMG: <64 hex>`; only that exact form is accepted.
+    /// `SHA256SUMS` holds `sha256sum` lines, `<64 lowercase hex>  <file name>`; only the entry for exactly this file counts.
+    static func sha256(forFile file: String, inSums sums: String) -> String? {
+        for line in sums.split(whereSeparator: \.isNewline) {
+            let f = line.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
+            guard f.count == 2, f[0].count == 64, f[0].allSatisfy({ $0.isASCII && ($0.isNumber || ("a"..."f").contains($0)) }) else { continue }
+            let name = String(f[1]).trimmingCharacters(in: .whitespaces)
+            if name == file || name == "*" + file { return String(f[0]) }
+        }
+        return nil
+    }
+
+    /// Older releases carried `SHA-256 del DMG: <64 hex>` in the notes; only that exact form is accepted.
     static func sha256(inNotes notes: String) -> String? {
         guard let r = notes.range(of: #"SHA-256 del DMG:\s*([0-9a-f]{64})"#, options: .regularExpression) else { return nil }
         return String(notes[r].suffix(64))
     }
 }
 
-/// The GitHub token lives in the macOS Keychain (never in a file, never logged). A fine-grained token with read-only
-/// access to the repository's contents is enough.
+/// An optional GitHub token lives in the macOS Keychain (never in a file, never logged). The repository is public, so none is
+/// needed for a manual check; with one saved, the automatic check runs too. Read-only access to the contents is enough.
 enum UpdateToken {
     private static let service = "JARVIS updates (GitHub)"
     private static var query: [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "github"] }
@@ -63,7 +74,7 @@ private final class StripAuthOnRedirect: NSObject, URLSessionTaskDelegate {
     }
 }
 
-/// Checks the private GitHub repository for a newer release and installs it over the running app, so the owner never has to
+/// Checks the GitHub repository for a newer release and installs it over the running app, so the owner never has to
 /// uninstall and reinstall. Data lives outside the app bundle, so it is untouched.
 @MainActor @Observable
 final class UpdateModel {
@@ -93,9 +104,9 @@ final class UpdateModel {
         await check()
     }
 
-    private func request(_ url: URL, accept: String, token: String) -> URLRequest {
+    private func request(_ url: URL, accept: String, token: String?) -> URLRequest {
         var r = URLRequest(url: url, timeoutInterval: 30)
-        r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let token { r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         r.setValue(accept, forHTTPHeaderField: "Accept")
         r.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         r.setValue("JARVIS-updater", forHTTPHeaderField: "User-Agent")
@@ -103,26 +114,35 @@ final class UpdateModel {
     }
 
     func check() async {
-        guard let token = UpdateToken.read() else { phase = .failed("Serve un token GitHub di sola lettura: inseriscilo qui sotto."); return }
+        let token = UpdateToken.read()  // optional: the repository is public
         phase = .checking; lastCheck = Date()
         do {
             let url = URL(string: "https://api.github.com/repos/\(Self.repo)/releases/latest")!
             let (data, resp) = try await URLSession.shared.data(for: request(url, accept: "application/vnd.github+json", token: token))
             guard let http = resp as? HTTPURLResponse else { throw URLError(.badServerResponse) }
             if http.statusCode == 401 || http.statusCode == 403 || http.statusCode == 404 {
-                phase = .failed("GitHub rifiuta il token (\(http.statusCode)): serve accesso in sola lettura ai contenuti di \(Self.repo).")
+                phase = .failed("GitHub rifiuta la richiesta (\(http.statusCode)). Se il repository è privato serve un token con accesso in sola lettura ai contenuti di \(Self.repo).")
                 return
             }
             guard http.statusCode == 200, let j = try JSONSerialization.jsonObject(with: data) as? [String: Any], let tag = j["tag_name"] as? String else { throw URLError(.cannotParseResponse) }
             guard UpdateLogic.isNewer(tag, than: Self.current) else { phase = .upToDate; return }
             let notes = (j["body"] as? String) ?? ""
             let assets = (j["assets"] as? [[String: Any]]) ?? []
-            guard assets.count == 1, let a = assets.first, let name = a["name"] as? String, name.hasSuffix(".dmg"), let api = (a["url"] as? String).flatMap(URL.init(string:)),
+            let dmgs = assets.filter { a in (a["name"] as? String).map { $0.hasSuffix(".dmg") && $0.contains("macos-arm64") } ?? false }
+            guard dmgs.count == 1, let a = dmgs.first, let name = a["name"] as? String, let api = (a["url"] as? String).flatMap(URL.init(string:)),
                 let size = a["size"] as? Int
             else {
-                phase = .failed("La release \(tag) non ha un solo DMG: non la installo."); return
+                phase = .failed("La release \(tag) non ha un solo DMG per macOS: non la installo."); return
             }
-            guard let sha = UpdateLogic.sha256(inNotes: notes) else { phase = .failed("La release \(tag) non riporta l'impronta SHA-256: non la installo."); return }
+            // The checksum list is a separate small asset of the same release; the notes are the fallback for older releases.
+            var found: String?
+            if let sums = assets.first(where: { ($0["name"] as? String) == "SHA256SUMS" }), let sumsURL = (sums["url"] as? String).flatMap(URL.init(string:)) {
+                let session = URLSession(configuration: .ephemeral, delegate: StripAuthOnRedirect(), delegateQueue: nil)
+                let (d, r) = try await session.data(for: request(sumsURL, accept: "application/octet-stream", token: token))
+                if (r as? HTTPURLResponse)?.statusCode == 200, d.count < 65_536 { found = UpdateLogic.sha256(forFile: name, inSums: String(decoding: d, as: UTF8.self)) }
+            }
+            if found == nil { found = UpdateLogic.sha256(inNotes: notes) }
+            guard let sha = found else { phase = .failed("La release \(tag) non riporta l'impronta SHA-256 del DMG: non la installo."); return }
             phase = .available(AppRelease(version: tag.hasPrefix("v") ? String(tag.dropFirst()) : tag, notes: notes, sha256: sha, assetURL: api, size: size))
         } catch {
             phase = .failed("Controllo non riuscito: \(error.localizedDescription)")
@@ -131,7 +151,8 @@ final class UpdateModel {
 
     /// Downloads, verifies (size, SHA-256, signature, identity, version), swaps the app and relaunches it.
     func install() async {
-        guard case .available(let rel) = phase, let token = UpdateToken.read() else { return }
+        guard case .available(let rel) = phase else { return }
+        let token = UpdateToken.read()
         let app = Bundle.main.bundleURL
         guard app.pathExtension == "app", FileManager.default.isWritableFile(atPath: app.deletingLastPathComponent().path), !app.path.contains("/AppTranslocation/"), !app.path.hasPrefix("/Volumes/")
         else {
@@ -146,7 +167,7 @@ final class UpdateModel {
                 try fm.createDirectory(at: work, withIntermediateDirectories: true)
                 let session = URLSession(configuration: .ephemeral, delegate: StripAuthOnRedirect(), delegateQueue: nil)
                 var r = URLRequest(url: rel.assetURL, timeoutInterval: 600)
-                r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                if let token { r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
                 r.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
                 r.setValue("JARVIS-updater", forHTTPHeaderField: "User-Agent")
                 let (tmp, resp) = try await session.download(for: r)

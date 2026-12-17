@@ -135,6 +135,7 @@ final class DashboardViewModel {
         self.socketPath = socketPath
         if let raw = ProcessInfo.processInfo.environment["JARVIS_START_SECTION"], let item = NavItem(rawValue: raw) { selected = item }
         mic.onLevel = { [weak self] in self?.micLevel = $0 }
+        mic.onInterrupted = { [weak self] in self?.micInterrupted() }
     }
 
     func start() {
@@ -147,10 +148,16 @@ final class DashboardViewModel {
             while !Task.isCancelled {
                 await self?.tick(withMetrics: n % 2 == 0, slow: n % 5 == 0)
                 n += 1
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: self?.pollInterval ?? .seconds(1))
             }
         }
     }
+
+    /// Consecutive polls the Core did not answer. Drives the slower polling while it is down and a fresh client after a long outage
+    /// (a gRPC client is run only once, so a fresh one is the clean way back).
+    @ObservationIgnored private var failedPolls = 0
+    private var pollInterval: Duration { failedPolls > 5 ? .seconds(3) : .seconds(1) }
+    private static let rebuildAfterFailedPolls = 20
 
     /// Re-arms the always-listening mode chosen in a previous run.
     func resumeWakeWordIfEnabled() { if wakeWordOn, !micCapturing { armWake() } }
@@ -206,6 +213,7 @@ final class DashboardViewModel {
             var merged = sample
             if !withMetrics, let old = core { merged.counters = old.counters; merged.gauges = old.gauges }
             core = merged
+            failedPolls = 0
             lastError = nil
             link.confirmed(at: now)
             push(&latencyHistory, sample.roundTrip * 1000, 60)
@@ -223,6 +231,8 @@ final class DashboardViewModel {
                 FileHandle.standardError.write(Data("tick failed: \(error) socket=\(socketPath) connection=\(connection == nil ? "nil" : "ok")\n".utf8))
             }
             link.failed(at: now)
+            failedPolls += 1
+            if failedPolls % Self.rebuildAfterFailedPolls == 0 { reconnect() }
             core = nil
             overview = nil
             tasksPerMinute = nil
@@ -732,10 +742,20 @@ final class DashboardViewModel {
         }
     }
 
+    /// The system stopped the microphone (device changed, sleep). The always-listening loop notices `micCapturing == false`
+    /// and opens it again; a single press of the microphone button is simply over.
+    private func micInterrupted() {
+        micCapturing = false
+        awaitingCommand = false
+        voiceStatus = wakeWordOn ? "Microfono cambiato: riprendo l'ascolto…" : "Microfono interrotto."
+        refreshPresence()
+    }
+
     /// Opens the microphone again once JARVIS has finished speaking, so it never hears itself.
     private func armWake() {
         wakeTask?.cancel()
         wakeTask = Task { @MainActor [weak self] in
+            var failures = 0
             while let self, self.wakeWordOn, !Task.isCancelled {
                 if self.micCapturing || self.chatBusy || self.speech.speaking { try? await Task.sleep(for: .milliseconds(300)); continue }
                 let engine = Result { try WhisperEngine.locate() }
@@ -753,10 +773,20 @@ final class DashboardViewModel {
                 self.micCapturing = self.mic.capturing
                 if self.micCapturing {
                     self.voiceStatus = self.awaitingCommand ? "Ti ascolto…" : "In attesa: di' «JARVIS»"
+                    failures = 0
                 } else {
-                    self.voiceStatus = "Microfono non disponibile"; self.wakeWordOn = false
-                    UserDefaults.standard.set(false, forKey: "jarvis.wake.word")
-                    self.refreshPresence(); return
+                    failures += 1
+                    // Permission problems are permanent until the owner changes them; a missing device is usually temporary.
+                    let permanent = self.micAccess == .denied || self.micAccess == .restricted || failures >= 6
+                    if permanent {
+                        self.voiceStatus = self.micAccess == .denied ? "Microfono non autorizzato: abilitalo in Impostazioni di Sistema" : "Microfono non disponibile"
+                        self.wakeWordOn = false; UserDefaults.standard.set(false, forKey: "jarvis.wake.word")
+                        self.refreshPresence(); return
+                    }
+                    self.voiceStatus = "Microfono non disponibile, riprovo…"
+                    self.refreshPresence()
+                    try? await Task.sleep(for: .seconds(min(30, 2 << failures)))
+                    continue
                 }
                 self.refreshPresence()
                 while self.micCapturing, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }

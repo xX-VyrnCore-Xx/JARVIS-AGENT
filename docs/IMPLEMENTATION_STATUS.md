@@ -286,7 +286,7 @@ Not done: passkey/MFA and OS-backed owner approval beyond the local uid, certifi
 | Shared cross-language fixtures consumed by Rust (validation), Python (round-trip), .NET (round-trip), Swift (decode + vocabulary) | REQ-TEC-002 (partial) | pytest 22, dotnet 21, swift 1 test/2 cases |
 | Toolchain probe + matrix; never installs or elevates | REQ-REPO-002, REQ-TEC-003 (partial) | `docs/evidence/toolchain-matrix.json` |
 | Lockfiles: `Cargo.lock`, `services/uv.lock`, NuGet `packages.lock.json`; CI uses `--locked/--frozen` | REQ-TEC-001 | `just ci` |
-| Quality gates: rustfmt, clippy `-D warnings` (+ unwrap/expect/panic denied), ruff, buf, architecture-boundary, requirement-register and evidence-status consistency, gitleaks with planted canary | REQ-DEV-002, REQ-TEST-001, REQ-REPO-003 | `docs/evidence/m00-just-ci.log` |
+| Quality gates: rustfmt, clippy `-D warnings` (+ unwrap/expect/panic denied), ruff, buf, architecture-boundary, requirement-register and evidence-status consistency, gitleaks with planted canary | REQ-DEV-002, REQ-TEST-001, REQ-REPO-003 | the M00 gate output (log file removed 2026-12-17, it carried local paths; see docs/evidence/M00-evidence.md) |
 | Threat register + residual limits; intake doc; PR template; example config | REQ-THR-001/002, REQ-SECPOL-001, REQ-REPO-003 | `docs/security/*` |
 
 ## M00 requirement status (37 requirements as originally targeted)
@@ -492,3 +492,16 @@ First real runs of `ci.yml` and `release.yml` on hosted images. What they showed
 ## Release gated on CI (2026-12-17)
 `release.yml` now starts from `workflow_run` of `ci` on `main` and runs only when that run concluded `success`; it builds and tags the commit that `ci` tested. A manual `workflow_dispatch` is not gated. Release `v0.8.10` (MSIX + DMG) was the last one produced by the old push trigger.
 * This covers the "a failing gate blocks the release" half of AT-TEST-005 only: merges are still not blocked (branch protection unavailable, C-003), so REQ-TEST-005 stays BLOCKED. The new trigger has not run yet.
+
+## Release publishing and tag clean-up (2026-12-17)
+* `release.yml` publish: the release is created as a draft, every file is uploaded, the asset count is checked, and only then it is published as Latest; a failed upload leaves a draft, never a half-published release. `SHA256SUMS` is computed over exactly the uploaded files and verified with `sha256sum -c` before upload (a tampered copy is detected: tried in isolation). Notes now include the generated change list since the previous release and say the DMG is not notarized. A re-run replaces a leftover draft and refuses to touch an already published release.
+* `scripts/prune_releases.sh` + `.github/workflows/prune-releases.yml` (manual): keeps the newest N published releases (default 5) and the Latest one; removes older releases with their tags, drafts older than a day and version tags without a release. It is a dry run unless `apply` is ticked. Dry run tried against this repository with `KEEP=1` (lists v0.8.9, v0.8.0, v0.7.2 as candidates); NO deletion has been run. This session cannot delete releases or tags itself (proxy 403), the workflow runs on GitHub with the repository token.
+* Not verified: the new publish steps have never run on GitHub (first real run is the next release); `gh release create --generate-notes` together with `--notes` is relied on to append, not checked.
+
+## macOS: background listening hardening (2026-12-17)
+Found by reading the code; changed WITHOUT a Swift toolchain on this host (compiled and run only by the macOS CI gate, never exercised with a real microphone):
+* `MicLevelMonitor` now observes `AVAudioEngineConfigurationChange` (input device changed, headphones, sleep) and reports `onInterrupted`; before, the engine stopped silently while the app kept showing "listening". The view model clears the capture state so the always-listening loop opens the microphone again.
+* Wake-word loop: a missing or unplugged input device no longer switches the wake word off for good (and saves that choice); it retries with backoff (4 s … 30 s, six attempts). A denied or restricted permission still switches it off, now with a message that says why.
+* `WhisperEngine.transcribe`: stderr goes to the null device (reading stdout to the end while stderr sat on an unread pipe could hang the process) and a watchdog stops a recognizer that runs longer than max(30 s, 8x the audio).
+* Not done: no automated test for the interruption path (needs an audio device), no handling of `NSWorkspace.didWakeNotification` beyond the engine notification.
+* Core connection (same caveat: not compiled or run here): the polling loop slows from 1 s to 3 s after five unanswered polls and builds a fresh gRPC client every 20 failed polls (a client is run once, so an old one that gave up could not recover); both counters reset on the first answer. Reconnect after a Core restart was not tested against a real restart.

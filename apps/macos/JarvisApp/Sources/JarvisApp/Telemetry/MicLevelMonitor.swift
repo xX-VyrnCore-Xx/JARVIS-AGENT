@@ -10,7 +10,11 @@ final class MicLevelMonitor {
     private let engine = AVAudioEngine()
     private(set) var capturing = false
     var onLevel: (@MainActor (Double) -> Void)?
+    /// Called after the engine was stopped by the system (headphones plugged in, input device changed, sleep): the owner of this
+    /// monitor must start it again, otherwise it would keep believing it is listening.
+    var onInterrupted: (@MainActor () -> Void)?
     private var smoothed = 0.0
+    private var configObserver: NSObjectProtocol?
 
     static var access: MicAccess {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -39,6 +43,9 @@ final class MicLevelMonitor {
         do {
             try engine.start()
             capturing = true
+            configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.interrupted() }
+            }
             return .authorized
         } catch {
             input.removeTap(onBus: 0)
@@ -58,8 +65,15 @@ final class MicLevelMonitor {
         }
     }
 
+    private func interrupted() {
+        guard capturing else { return }
+        stop()
+        onInterrupted?()
+    }
+
     func stop() {
         guard capturing else { return }
+        if let o = configObserver { NotificationCenter.default.removeObserver(o); configObserver = nil }
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         capturing = false

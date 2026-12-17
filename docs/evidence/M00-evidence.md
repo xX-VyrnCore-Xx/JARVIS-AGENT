@@ -17,9 +17,9 @@ protoc 37.0, buf 1.76.0, gitleaks 8.30.1, just 1.59.0. Full matrix: `toolchain-m
 | AT-DEV-001/003 | REQ-DEV-001/003 | — | BLOCKED | needs Windows host and CI runners |
 | AT-TEST-005, AT-CONTRIB-001/002 | — | — | BLOCKED | needs remote with protected main |
 
-Raw output of the local gate: `m00-just-ci.log` (exit status 0 on the last line).
+The raw output of the local gate was removed on 2026-12-17 (it carried local paths of the build machine); the claim rests on this summary and on the gate run in CI.
 
-## CI (GitHub, private repo)
+## CI (GitHub; the repository is now public)
 | run | job | status |
 |---|---|---|
 | 49492963802 | gate on macos-latest (hosted) | PASS (fixture/local, arm64 runner) |

@@ -104,11 +104,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
-          DMG_RESULT: ${{ needs.macos-dmg.result }}
         run: |
           set -euo pipefail
-          cd assets && (find . -type f ! -name '*.sha256' -exec sha256sum {} + | sed 's# \./[^/]*/# #' > SHA256SUMS) && cd ..
-          files=$(find assets -type f)
+          tag="v$VERSION"
+          # Re-running a job keeps the run number, hence the tag: replace a leftover draft, refuse to touch a published release.
+          if state=$(gh release view "$tag" --json isDraft -q .isDraft 2>/dev/null); then
+            [ "$state" = true ] || { echo "release $tag is already published; nothing to do" >&2; exit 1; }
+            gh release delete "$tag" --yes --cleanup-tag
+          fi
+          # One flat folder with exactly what is uploaded; its checksums are verified before anything is public.
+          stage="$(mktemp -d)"
+          find assets -type f -exec cp {} "$stage"/ \;
+          (cd "$stage" && sha256sum $(ls | grep -v -E '\.sha256$') > SHA256SUMS && sha256sum -c SHA256SUMS)
           note=$'Build automatica del commit '"${RELEASE_SHA::7}"$' su main.\n\n'
           if ls assets/windows-msix/*test-signed.msix >/dev/null 2>&1; then
             note+=$'Il pacchetto Windows è firmato con un certificato di prova: Windows non lo considera attendibile e non si installa senza fidarsi di quel certificato.\n\n'
@@ -116,5 +123,11 @@ jobs:
           if ! ls assets/macos-dmg/*.dmg >/dev/null 2>&1; then
             note+=$'Il DMG macOS non è stato prodotto in questa esecuzione.\n\n'
           fi
-          note+=$'Gli elenchi SHA-256 sono in SHA256SUMS.'
-          gh release create "v$VERSION" $files --target "$RELEASE_SHA" --title "JARVIS $VERSION" --notes "$note" --latest
+          note+=$'Gli elenchi SHA-256 sono in SHA256SUMS. Il DMG non è notarizzato.\n'
+          # Draft first, so a failed upload never leaves a half-published release; publish only when every file is attached.
+          gh release create "$tag" --draft --target "$RELEASE_SHA" --title "JARVIS $VERSION" --notes "$note" --generate-notes
+          gh release upload "$tag" "$stage"/*
+          want=$(ls "$stage" | wc -l)
+          have=$(gh release view "$tag" --json assets -q '.assets | length')
+          [ "$have" -eq "$want" ] || { echo "expected $want assets, release has $have; left as draft" >&2; exit 1; }
+          gh release edit "$tag" --draft=false --latest
