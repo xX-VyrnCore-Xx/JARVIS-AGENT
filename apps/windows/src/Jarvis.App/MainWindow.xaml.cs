@@ -17,6 +17,7 @@ public sealed partial class MainWindow : Window
     private readonly GrpcChannel? _channel;
     private readonly ChatSession? _chat;
     private readonly DashboardSession? _dashboard;
+    private readonly ToolSession? _tools;
     private readonly OwnerLock _lock;
     private readonly string _lockMarker;
     private bool _updatingLock;
@@ -70,6 +71,7 @@ public sealed partial class MainWindow : Window
                 ? "Dispositivo non associato al Core. Esegui: jarvis-device pair --host <ip> --port 7443 --fingerprint <sha256> --code <codice> --identity-dir \"" + identityDir + "\""
                 : "Questo Windows non supporta TLS 1.3: serve Windows 11.");
             Dashboard.Attach(null, config is null ? "Nessun dato: dispositivo non associato al Core." : "Nessun dato: serve Windows 11 (TLS 1.3).");
+            Tools.Attach(null, config is null ? "Dispositivo non associato al Core." : "Serve Windows 11 (TLS 1.3).");
         }
         else
         {
@@ -81,6 +83,8 @@ public sealed partial class MainWindow : Window
             Chat.Attach(_chat, null, dir);
             _dashboard = new DashboardSession(new CoreDashboardBackend(new SystemReader(_channel, config.PrincipalId)), _link);
             Dashboard.Attach(_dashboard, null);
+            _tools = new ToolSession(new CoreToolBackend(_channel, config.PrincipalId), _link);
+            Tools.Attach(_tools, null);
             _ = StartChatAsync();
             _sync.Tick += async (_, _) =>
             {
@@ -246,7 +250,13 @@ public sealed partial class MainWindow : Window
             Chat.Visibility = s == Section.Conversations ? Visibility.Visible : Visibility.Collapsed;
             Dashboard.Visibility = s == Section.Overview ? Visibility.Visible : Visibility.Collapsed;
             Dashboard.CoreView.Active = s == Section.Overview;
-            PageTitle.Visibility = s is Section.Conversations or Section.Overview ? Visibility.Collapsed : Visibility.Visible;
+            Tools.Visibility = s == Section.Tools ? Visibility.Visible : Visibility.Collapsed;
+            if (s == Section.Tools)
+            {
+                _ = Tools.RefreshAsync();
+            }
+
+            PageTitle.Visibility = s is Section.Conversations or Section.Overview or Section.Tools ? Visibility.Collapsed : Visibility.Visible;
         }
     }
 }

@@ -17,7 +17,7 @@ Status words: DONE = exists and has evidence, PARTIAL, SPEC = only in the specif
 | Hybrid router local (Ollama) / cloud (3.4) | `MODEL_ROUTER`, `INFERENCE_GATEWAY`, `ZERO_COST_POLICY` | M02 | SPEC (cloud limited to the free tier and budgeted Claude) |
 | Chat history, long-term memory, RAG on folders (3.3, 4.5) | `MEMORY_ENGINE`, `RETRIEVAL_ENGINE`, `KNOWLEDGE_ENGINE` | M05 | SPEC (conversations done; memory and RAG not built) |
 | Windows tools: audio/display, apps/windows, power/network, files, documents, clipboard, screen/OCR, browser, terminal/Git (4.2–4.4, 4.7) | `TOOLS_ENGINE` REQ-TOOL-001…005, `EXECUTION_ENGINE` | M04 | NEW as concrete tools (typed schemas, risk level, approval) |
-| Confirmation modal for critical actions, risk levels, audit log (1.1, 4.6, 4.7) | `EXECUTION_SECURITY`, `IDENTITY_ACCESS` | M04 | SPEC (UI and audit viewer not built) |
+| Confirmation modal for critical actions, risk levels, audit log (1.1, 4.6, 4.7) | `EXECUTION_SECURITY`, `IDENTITY_ACCESS` | M04 | PARTIAL (Windows "Strumenti" page: confirmation modal with target, risk, exact diff and digest, Annulla by default; run log = the Core's `ListRuns`; the Core already enforces digest-bound approvals; no separate audit viewer) |
 | Private-folder blacklist, privacy filter for screen capture (4.4, 4.6) | `CRYPTOGRAPHY_PRIVACY`, `EXECUTION_SECURITY` | M04 | NEW |
 | Credentials in Windows Credential Manager / DPAPI (3.5) | `CRYPTOGRAPHY_PRIVACY` | M01/M03 | PARTIAL (device identity under DPAPI; provider keys live in the Core) |
 | Plugins folder and MCP clients (3.5, 4.6) | REQ-TOOL-004, M11 extensions | M04/M11 | SPEC |
