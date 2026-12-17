@@ -32,3 +32,10 @@ jobs:
       - run: choco install just -y --no-progress
       - run: just dotnet
       - run: just windows-app
+      - name: Vulnerability audit of the Windows-only test projects
+        shell: bash
+        run: |
+          for proj in apps/windows/tests/Jarvis.Platform.Tests apps/windows/tests/Jarvis.Presence.D3D12.Tests; do
+            out="$(cd "$proj" && dotnet list package --vulnerable --include-transitive 2>&1)" || { echo "$out"; exit 1; }
+            echo "$out" | grep -qiE "no vulnerable packages" || { echo "$out"; exit 1; }
+          done
