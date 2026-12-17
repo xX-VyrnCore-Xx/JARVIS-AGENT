@@ -42,7 +42,11 @@ public sealed partial class DashboardView : UserControl
             return;
         }
 
-        Tiles.ItemsSource = s.Tiles;
+        var tiles = s.Tiles;
+        var half = (tiles.Count + 1) / 2;
+        LeftTiles.ItemsSource = tiles.Take(half).ToList();
+        RightTiles.ItemsSource = tiles.Skip(half).ToList();
+        AllTiles.ItemsSource = tiles;
         Note.Text = s.Note;
     }
 }

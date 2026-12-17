@@ -51,6 +51,9 @@ public sealed partial class ChatView : UserControl
         _http.Dispose();
     }
 
+    /// <summary>Puts the keyboard cursor in the message box (used by the global shortcut).</summary>
+    public void FocusInput() => Input.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
+
     public void Render()
     {
         if (_session is not { } s)

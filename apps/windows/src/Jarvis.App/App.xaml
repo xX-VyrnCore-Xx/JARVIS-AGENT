@@ -1,11 +1,18 @@
 <Application x:Class="Jarvis.App.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             RequestedTheme="Dark">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- Semantic HUD tokens (Windows column of DASHBOARD_VISUAL_SPEC). Components use these, never literal colors. -->
+            <SolidColorBrush x:Key="HudVoidBrush" Color="#080F1A" />
+            <SolidColorBrush x:Key="HudSurfaceBrush" Color="#122235" />
+            <SolidColorBrush x:Key="HudEdgeBrush" Color="#294258" />
+            <SolidColorBrush x:Key="HudAccentBrush" Color="#40C7F4" />
+            <CornerRadius x:Key="HudCorner">8</CornerRadius>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

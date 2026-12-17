@@ -3,31 +3,70 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:domain="using:Jarvis.Domain"
              xmlns:local="using:Jarvis.App">
-    <Grid RowSpacing="8">
+    <UserControl.Resources>
+        <DataTemplate x:Key="TileTemplate" x:DataType="domain:DashboardTile">
+            <StackPanel Padding="14" Spacing="4" Margin="0,0,0,16"
+                        Background="{StaticResource HudSurfaceBrush}"
+                        BorderBrush="{StaticResource HudEdgeBrush}" BorderThickness="1" CornerRadius="{StaticResource HudCorner}"
+                        AutomationProperties.Name="{x:Bind Title}">
+                <TextBlock Text="{x:Bind Title}" FontSize="11" CharacterSpacing="60" Foreground="{StaticResource HudAccentBrush}" />
+                <TextBlock Text="{x:Bind Value}" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Bind StatusLabel}" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Opacity="0.8" />
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+    <Grid x:Name="Root" RowSpacing="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="260" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <TextBlock Grid.Row="0" Text="Panoramica" Style="{StaticResource TitleTextBlockStyle}" />
-        <TextBlock x:Name="Note" Grid.Row="1" TextWrapping="Wrap" />
-        <local:PresenceView x:Name="Core" Grid.Row="2" />
-        <GridView x:Name="Tiles" Grid.Row="3" SelectionMode="None" IsItemClickEnabled="False"
-                  AutomationProperties.Name="Indicatori del Core">
-            <GridView.ItemTemplate>
-                <DataTemplate x:DataType="domain:DashboardTile">
-                    <StackPanel Width="260" Padding="12" Spacing="4"
-                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6"
-                                AutomationProperties.Name="{x:Bind Title}">
-                        <TextBlock Text="{x:Bind Title}" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.8" />
-                        <TextBlock Text="{x:Bind Value}" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
-                        <TextBlock Text="{x:Bind StatusLabel}" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
-                        <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Opacity="0.8" />
-                    </StackPanel>
-                </DataTemplate>
-            </GridView.ItemTemplate>
-        </GridView>
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="Wide">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="1000" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="Narrow">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <!-- Narrow windows keep the Core in the centre; the cards move below it. -->
+                        <Setter Target="LeftCol.Width" Value="0" />
+                        <Setter Target="RightCol.Width" Value="0" />
+                        <Setter Target="NarrowTiles.Visibility" Value="Visible" />
+                        <Setter Target="LeftTiles.Visibility" Value="Collapsed" />
+                        <Setter Target="RightTiles.Visibility" Value="Collapsed" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <TextBlock x:Name="Note" Grid.Row="0" TextWrapping="Wrap" />
+        <Grid Grid.Row="1" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="LeftCol" Width="280" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition x:Name="RightCol" Width="300" />
+            </Grid.ColumnDefinitions>
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Indicatori del Core, colonna sinistra">
+                <ItemsControl x:Name="LeftTiles" ItemTemplate="{StaticResource TileTemplate}" IsTabStop="False" />
+            </ScrollViewer>
+            <Grid Grid.Column="1" RowSpacing="12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" MinHeight="260" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <local:PresenceView x:Name="Core" Grid.Row="0" />
+                <ScrollViewer x:Name="NarrowTiles" Grid.Row="1" Visibility="Collapsed" MaxHeight="220" VerticalScrollBarVisibility="Auto"
+                              AutomationProperties.Name="Indicatori del Core">
+                    <ItemsControl x:Name="AllTiles" ItemTemplate="{StaticResource TileTemplate}" IsTabStop="False" />
+                </ScrollViewer>
+            </Grid>
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Indicatori del Core, colonna destra">
+                <ItemsControl x:Name="RightTiles" ItemTemplate="{StaticResource TileTemplate}" IsTabStop="False" />
+            </ScrollViewer>
+        </Grid>
     </Grid>
 </UserControl>
