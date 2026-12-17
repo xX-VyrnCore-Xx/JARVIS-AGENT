@@ -171,6 +171,23 @@ impl Daemon {
         let now = self.clock.now();
         let mut settled = 0;
         for r in self.store.interrupted_tool_runs().await? {
+            if r.tool.starts_with("device.") {
+                // The effect happened on another machine: never guess, mark it for the owner.
+                if r.state != "UNKNOWN_EFFECT" {
+                    self.store
+                        .transition_tool_run(
+                            r.run_id,
+                            &r.state,
+                            "UNKNOWN_EFFECT",
+                            None,
+                            Some("restart while the device was working"),
+                            now,
+                        )
+                        .await?;
+                    settled += 1;
+                }
+                continue;
+            }
             let observed = resolve(root, &r.target)
                 .ok()
                 .and_then(|p| current_hash(&p).ok().flatten());
@@ -214,11 +231,25 @@ impl ToolService for Svc {
         &self,
         req: Request<ProposeRequest>,
     ) -> Result<Response<ProposeResponse>, Status> {
-        // Device targets belong to ADR-035 and are not served yet: refuse instead of running a Core tool by mistake.
+        // Device targets (ADR-035): owner on the Core host only; the device itself never proposes.
         if !req.get_ref().device_id.is_empty() {
-            return Err(Status::unimplemented(
-                "device tools are not available in this Core yet",
-            ));
+            self.check_peer(&req)?;
+            let name = req.get_ref().tool.clone();
+            let principal = self
+                .authorize_principal(&req, |r| r.principal_id.clone(), &format!("tool.{name}"))
+                .await?;
+            let args = req
+                .get_ref()
+                .args
+                .iter()
+                .map(|a| (a.name.clone(), a.value.clone()))
+                .collect();
+            let device = req.get_ref().device_id.clone();
+            return self
+                .0
+                .propose_device(&principal, &device, &name, args)
+                .await
+                .map(Response::new);
         }
         let tool_name = req.get_ref().tool.clone();
         let m = tool::manifest(&tool_name).ok_or_else(|| bad(&ToolError::UnknownTool))?;
@@ -303,6 +334,25 @@ impl ToolService for Svc {
             .await
             .map_err(|_| Status::unavailable("run store unavailable"))?
             .ok_or_else(|| Status::not_found("unknown run"))?;
+        if row.tool.starts_with("device.") {
+            self.check_peer(&req)?;
+            let principal = self
+                .authorize_principal(
+                    &req,
+                    |x| x.principal_id.clone(),
+                    &format!("tool.{}", row.tool),
+                )
+                .await?;
+            if row.principal_id != principal {
+                return Err(Status::permission_denied(
+                    "the run belongs to another principal",
+                ));
+            }
+            return d
+                .dispatch_device(&principal, run, &row.state)
+                .await
+                .map(Response::new);
+        }
         let m = tool::manifest(&row.tool).ok_or_else(|| bad(&ToolError::UnknownTool))?;
         let principal = self
             .authorize_principal(
@@ -359,6 +409,7 @@ impl ToolService for Svc {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(&run);
+        d.device_tasks.forget(run);
         d.run_audit(&principal, run, "CANCELLED").await;
         Ok(Response::new(CancelRunResponse {
             state: "CANCELLED".into(),
