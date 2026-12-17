@@ -407,9 +407,11 @@ actor CoreConnection {
             for e in d.errors {
                 errors.append("\(e.exampleID) · \(e.field): atteso \(e.expected), ottenuto \(e.got)")
             }
-            rows.append(EvaluationDomainRow(
+            let row = EvaluationDomainRow(
                 domain: d.domain, status: d.status, baseline: baseline, rules: rules,
-                trained: trained, trainedCeiling: ceiling, testRules: testRules, errors: errors))
+                trained: trained, trainedCeiling: ceiling, testRules: testRules, errors: errors
+            )
+            rows.append(row)
         }
         var regressions: [String] = []
         for g in r.regressions {
