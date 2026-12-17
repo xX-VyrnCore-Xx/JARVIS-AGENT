@@ -47,6 +47,7 @@ jobs:
           JARVIS_PFX_PASSWORD: ${{ secrets.JARVIS_PFX_PASSWORD }}
           JARVIS_PUBLISHER: ${{ vars.JARVIS_PUBLISHER }}
         run: |
+          choco install innosetup -y --no-progress
           $msixArgs = @{ Output = "$env:RUNNER_TEMP/msix"; Version = "$($env:VERSION).0" }
           if ($env:JARVIS_PUBLISHER) { $msixArgs.Publisher = $env:JARVIS_PUBLISHER }
           if ($env:PFX_BASE64) {
@@ -59,10 +60,24 @@ jobs:
           }
           ./apps/windows/packaging/build-msix.ps1 @msixArgs
           Copy-Item "$env:RUNNER_TEMP/msix/Jarvis.msix" "JARVIS-$($env:VERSION)-windows-x64-$kind.msix"
+          # The setup wizard (tray icon, uninstaller that stops the background process). Optional: a failure here
+          # is reported as a warning and the release goes on with the MSIX; signed only with the owner's certificate.
+          try {
+            $setupArgs = @{ Output = "$env:RUNNER_TEMP/setup"; Version = $env:VERSION }
+            if ($env:PFX_BASE64) { $setupArgs.PfxPath = $pfx }
+            ./apps/windows/packaging/build-installer.ps1 @setupArgs
+            Copy-Item "$env:RUNNER_TEMP/setup/JARVIS-$($env:VERSION)-windows-x64-setup.exe" "JARVIS-$($env:VERSION)-windows-x64-setup.exe"
+            if (-not $env:PFX_BASE64) { New-Item -ItemType File 'setup-unsigned.flag' | Out-Null }
+          } catch {
+            Write-Host "::warning::The setup wizard was not built: $_"
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-msix
-          path: JARVIS-*.msix
+          path: |
+            JARVIS-*.msix
+            JARVIS-*.exe
+            setup-unsigned.flag
 
   macos-dmg:
     needs: version
@@ -114,11 +129,20 @@ jobs:
           fi
           # One flat folder with exactly what is uploaded; its checksums are verified before anything is public.
           stage="$(mktemp -d)"
-          find assets -type f -exec cp {} "$stage"/ \;
+          find assets -type f -not -name '*.flag' -exec cp {} "$stage"/ \;
           (cd "$stage" && sha256sum $(ls | grep -v -E '\.sha256$') > SHA256SUMS && sha256sum -c SHA256SUMS)
           note=$'Build automatica del commit '"${RELEASE_SHA::7}"$' su main.\n\n'
           if ls assets/windows-msix/*test-signed.msix >/dev/null 2>&1; then
             note+=$'Il pacchetto Windows è firmato con un certificato di prova: Windows non lo considera attendibile e non si installa senza fidarsi di quel certificato.\n\n'
+          fi
+          if ls assets/windows-msix/*-setup.exe >/dev/null 2>&1; then
+            note+=$'Per Windows usa JARVIS-*-windows-x64-setup.exe: procedura guidata, icona nell\'area di notifica e disinstallazione che chiude i processi in background.'
+            if [ -e assets/windows-msix/setup-unsigned.flag ]; then
+              note+=$' L\'installer non è firmato: SmartScreen mostrerà un avviso ("Esegui comunque").'
+            fi
+            note+=$'\n\n'
+          else
+            note+=$'La procedura guidata per Windows non è stata prodotta in questa esecuzione.\n\n'
           fi
           if ! ls assets/macos-dmg/*.dmg >/dev/null 2>&1; then
             note+=$'Il DMG macOS non è stato prodotto in questa esecuzione.\n\n'

@@ -20,6 +20,8 @@ public sealed partial class MainWindow : Window
     private readonly OwnerLock _lock;
     private readonly string _lockMarker;
     private bool _updatingLock;
+    private TrayIcon? _tray;
+    private bool _quitting;
 
     public MainWindow()
     {
@@ -86,8 +88,20 @@ public sealed partial class MainWindow : Window
             _sync.Start();
         }
 
+        // Closing the window keeps JARVIS running (background listening) in the notification area; "Esci" really quits.
+        AppWindow.Closing += (_, closing) =>
+        {
+            if (!_quitting)
+            {
+                closing.Cancel = true;
+                AppWindow.Hide();
+            }
+        };
+        _tray = new TrayIcon(WinRT.Interop.WindowNative.GetWindowHandle(this), "JARVIS", ShowFromTray, QuitFromTray);
+
         Closed += (_, _) =>
         {
+            _tray?.Dispose();
             _tick.Stop();
             _sync.Stop();
             _channel?.Dispose();
@@ -95,6 +109,26 @@ public sealed partial class MainWindow : Window
             Chat.Shutdown();
             _chat?.Dispose();
         };
+    }
+
+    /// <summary>Brings the window back from the notification area (also used by a second launch).</summary>
+    public void ShowFromTray()
+    {
+        AppWindow.Show();
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+        {
+            presenter.Restore();
+        }
+
+        Activate();
+    }
+
+    /// <summary>Really quits: removes the tray icon, releases the Core channel and ends the process.</summary>
+    public void QuitFromTray()
+    {
+        _quitting = true;
+        Close();
+        Application.Current.Exit();
     }
 
     private async Task RestoreLockAsync()

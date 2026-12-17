@@ -505,3 +505,21 @@ Found by reading the code; changed WITHOUT a Swift toolchain on this host (compi
 * `WhisperEngine.transcribe`: stderr goes to the null device (reading stdout to the end while stderr sat on an unread pipe could hang the process) and a watchdog stops a recognizer that runs longer than max(30 s, 8x the audio).
 * Not done: no automated test for the interruption path (needs an audio device), no handling of `NSWorkspace.didWakeNotification` beyond the engine notification.
 * Core connection (same caveat: not compiled or run here): the polling loop slows from 1 s to 3 s after five unanswered polls and builds a fresh gRPC client every 20 failed polls (a client is run once, so an old one that gave up could not recover); both counters reset on the first answer. Reconnect after a Core restart was not tested against a real restart.
+
+## Windows: setup wizard, tray icon, uninstaller (not yet verified on a real machine)
+
+What was added (code only, built by CI, never installed or run by hand on a real Windows 11 desktop):
+
+* `apps/windows/packaging/installer/JARVIS.iss` + `build-installer.ps1`: Inno Setup wizard (Italian/English), per-user by default
+  (optional "for all users"), Windows 11 only, Start-menu entry, optional desktop icon, optional "start with Windows" (hidden, `--background`),
+  Add/Remove Programs entry, in-place upgrade (fixed AppId). Icon and wizard images are generated at build time (no binary assets in the repo).
+* Uninstall / upgrade stop the resident app first: `Jarvis.App.exe --quit` (clean exit), then `taskkill /F /T` if it is still alive after 8 s;
+  if it cannot be stopped the uninstall/upgrade is refused with a message. The uninstaller asks whether to delete `%LOCALAPPDATA%\Jarvis`
+  (default: keep; `/PURGE=1` for silent runs) and removes the autostart value.
+* `Jarvis.App`: notification-area icon (`TrayIcon.cs`, plain Win32 `Shell_NotifyIcon`, menu "Apri JARVIS" / "Esci da JARVIS"), closing the window
+  hides it to the tray (background listening keeps running), single instance (`SingleInstance.cs`; a second launch shows the first), `--background`, `--quit`.
+* CI (`windows-gate`) now builds the installer and runs a silent install + uninstall; the release attaches `JARVIS-<v>-windows-x64-setup.exe`
+  (signed only if the owner's certificate secrets exist, otherwise SmartScreen warns). If the installer build fails the release still ships the MSIX.
+
+Not verified: the wizard UI, the tray icon and its menu, hide-to-tray, autostart, the clean `--quit` path and force-kill on a real desktop session,
+upgrade over an older install, ARM64 (the installer is x64 only). The CI install test does not launch the app.

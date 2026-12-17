@@ -38,6 +38,21 @@ jobs:
       - run: choco install just -y --no-progress
       - run: just dotnet
       - run: just windows-app
+      - name: Build the setup wizard and run a silent install / uninstall
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          ./apps/windows/packaging/build-installer.ps1 -Output "$env:RUNNER_TEMP/setup" -Version 0.0.1
+          $setup = "$env:RUNNER_TEMP/setup/JARVIS-0.0.1-windows-x64-setup.exe"
+          $dir = Join-Path $env:RUNNER_TEMP 'jarvis-installed'
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR=`"$dir`" /LOG=`"$env:RUNNER_TEMP/install.log`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP/install.log" -ErrorAction SilentlyContinue | Select-Object -Last 40; throw "installer exit code $($p.ExitCode)" }
+          if (-not (Test-Path "$dir/Jarvis.App.exe")) { throw 'Jarvis.App.exe not installed' }
+          if (-not (Test-Path "$dir/unins000.exe")) { throw 'uninstaller missing' }
+          $u = Start-Process "$dir/unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "uninstaller exit code $($u.ExitCode)" }
+          Start-Sleep -Seconds 3
+          if (Test-Path "$dir/Jarvis.App.exe") { throw 'Jarvis.App.exe still present after uninstall' }
       - name: Vulnerability audit of the Windows-only test projects
         shell: bash
         run: |
