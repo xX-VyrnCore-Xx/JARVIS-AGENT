@@ -236,6 +236,51 @@ async fn configure_nim(
     Ok(())
 }
 
+/// Loads the keyring: a wrapped file is opened with the KEK from the OS secret store (fails closed where there is none);
+/// a plaintext file still loads, with a warning, until `jarvis-core wrap-keys` migrates it.
+fn load_ring(path: &std::path::Path) -> Result<jarvis_crypto::Keyring, Box<dyn std::error::Error>> {
+    if jarvis_crypto::Keyring::is_wrapped(path)? {
+        let kek = jarvis_core::kek::kek(false)?;
+        return Ok(jarvis_crypto::Keyring::load_wrapped(path, &kek)?);
+    }
+    tracing::warn!(
+        "keyring file is not wrapped under an OS-held key; run `jarvis-core wrap-keys <path>` (macOS Keychain)"
+    );
+    Ok(jarvis_crypto::Keyring::load(path)?)
+}
+
+/// Migrates a plaintext keyring to a wrapped one, in place, under a KEK created in the OS secret store if absent.
+fn wrap_keys(path: &std::path::Path) -> std::process::ExitCode {
+    let result = (|| -> Result<bool, Box<dyn std::error::Error>> {
+        if jarvis_crypto::Keyring::is_wrapped(path)? {
+            return Ok(false);
+        }
+        let ring = jarvis_crypto::Keyring::load(path)?;
+        let kek = jarvis_core::kek::kek(true)?;
+        ring.save_wrapped(path, &kek)?;
+        // Read it back with the stored key before reporting success: a lost KEK would make every sealed row unreadable.
+        jarvis_crypto::Keyring::load_wrapped(path, &*jarvis_core::kek::kek(false)?)?;
+        Ok(true)
+    })();
+    match result {
+        Ok(true) => {
+            println!(
+                "keyring {} is now wrapped under the OS secret store key; back up that key separately",
+                path.display()
+            );
+            std::process::ExitCode::SUCCESS
+        }
+        Ok(false) => {
+            println!("keyring {} was already wrapped", path.display());
+            std::process::ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
 fn init_keys(path: &std::path::Path) -> std::process::ExitCode {
     let result = jarvis_crypto::Keyring::generate(1).and_then(|r| r.save(path));
     match result {
@@ -299,9 +344,7 @@ async fn backup_cli(argv: &[String]) -> std::process::ExitCode {
         config: cfg.clone(),
     };
     let run = async {
-        let cipher = Arc::new(jarvis_crypto::Cipher::new(jarvis_crypto::Keyring::load(
-            &keys,
-        )?));
+        let cipher = Arc::new(jarvis_crypto::Cipher::new(load_ring(&keys)?));
         if argv[0] == "backup" {
             let store = Store::connect(&cfg, 2)?;
             let info = create_backup(&tools, &db, &cipher, &store, &file).await?;
@@ -399,6 +442,15 @@ async fn main() -> std::process::ExitCode {
     if matches!(argv.first().map(String::as_str), Some("backup" | "restore")) {
         return backup_cli(&argv).await;
     }
+    if argv.first().map(String::as_str) == Some("wrap-keys") {
+        return match argv.get(1) {
+            Some(p) => wrap_keys(std::path::Path::new(p)),
+            None => {
+                eprintln!("usage: jarvis-core wrap-keys <path>");
+                std::process::ExitCode::from(2)
+            }
+        };
+    }
     if argv.first().map(String::as_str) == Some("init-keys") {
         return match argv.get(1) {
             Some(p) => init_keys(std::path::Path::new(p)),
@@ -421,7 +473,7 @@ async fn main() -> std::process::ExitCode {
         .user(&args.pg_user)
         .dbname(&args.pg_db);
     let run = async {
-        let ring = jarvis_crypto::Keyring::load(&args.key_file)?;
+        let ring = load_ring(&args.key_file)?;
         let store = Store::connect_runtime(&cfg, 16)?
             .with_cipher(Arc::new(jarvis_crypto::Cipher::new(ring)));
         let ttl = time::Duration::seconds(args.lease_ttl_secs);

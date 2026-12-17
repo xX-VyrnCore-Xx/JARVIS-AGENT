@@ -18,6 +18,7 @@ pub mod gate;
 mod goal_exec;
 pub mod http;
 pub mod inference;
+pub mod kek;
 mod memory;
 pub mod remote;
 mod security_svc;
