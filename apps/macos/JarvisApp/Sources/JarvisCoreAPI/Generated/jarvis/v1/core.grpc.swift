@@ -7990,3 +7990,187 @@ extension Jarvis_V1_SecurityService.ClientProtocol {
         )
     }
 }
+
+// MARK: - jarvis.v1.EvaluationService
+
+/// Namespace containing generated types for the "jarvis.v1.EvaluationService" service.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+public enum Jarvis_V1_EvaluationService: Sendable {
+    /// Service descriptor for the "jarvis.v1.EvaluationService" service.
+    public static let descriptor = GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.EvaluationService")
+    /// Namespace for method metadata.
+    public enum Method: Sendable {
+        /// Namespace for "Latest" metadata.
+        public enum Latest: Sendable {
+            /// Request type for "Latest".
+            public typealias Input = Jarvis_V1_EvaluationLatestRequest
+            /// Response type for "Latest".
+            public typealias Output = Jarvis_V1_EvaluationLatestResponse
+            /// Descriptor for "Latest".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.EvaluationService"),
+                method: "Latest",
+                type: .unary
+            )
+        }
+        /// Descriptors for all methods in the "jarvis.v1.EvaluationService" service.
+        public static let descriptors: [GRPCCore.MethodDescriptor] = [
+            Latest.descriptor
+        ]
+    }
+}
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension GRPCCore.ServiceDescriptor {
+    /// Service descriptor for the "jarvis.v1.EvaluationService" service.
+    public static let jarvis_v1_EvaluationService = GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.EvaluationService")
+}
+
+// MARK: jarvis.v1.EvaluationService (client)
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_EvaluationService {
+    /// Generated client protocol for the "jarvis.v1.EvaluationService" service.
+    ///
+    /// You don't need to implement this protocol directly, use the generated
+    /// implementation, ``Client``.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > AI Analytics: the latest benchmark of the deterministic engines over the fifteen evaluation domains (read only).
+    /// > Every figure was measured by `jarvis-eval bench`; a figure that was not measured is absent, never zero.
+    public protocol ClientProtocol: Sendable {
+        /// Call the "Latest" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_EvaluationLatestRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_EvaluationLatestRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_EvaluationLatestResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func latest<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_EvaluationLatestRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_EvaluationLatestRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_EvaluationLatestResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_EvaluationLatestResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+    }
+
+    /// Generated client for the "jarvis.v1.EvaluationService" service.
+    ///
+    /// The ``Client`` provides an implementation of ``ClientProtocol`` which wraps
+    /// a `GRPCCore.GRPCCClient`. The underlying `GRPCClient` provides the long-lived
+    /// means of communication with the remote peer.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > AI Analytics: the latest benchmark of the deterministic engines over the fifteen evaluation domains (read only).
+    /// > Every figure was measured by `jarvis-eval bench`; a figure that was not measured is absent, never zero.
+    public struct Client<Transport>: ClientProtocol where Transport: GRPCCore.ClientTransport {
+        private let client: GRPCCore.GRPCClient<Transport>
+
+        /// Creates a new client wrapping the provided `GRPCCore.GRPCClient`.
+        ///
+        /// - Parameters:
+        ///   - client: A `GRPCCore.GRPCClient` providing a communication channel to the service.
+        public init(wrapping client: GRPCCore.GRPCClient<Transport>) {
+            self.client = client
+        }
+
+        /// Call the "Latest" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_EvaluationLatestRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_EvaluationLatestRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_EvaluationLatestResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func latest<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_EvaluationLatestRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_EvaluationLatestRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_EvaluationLatestResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_EvaluationLatestResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_EvaluationService.Method.Latest.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+    }
+}
+
+// Helpers providing default arguments to 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_EvaluationService.ClientProtocol {
+    /// Call the "Latest" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_EvaluationLatestRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func latest<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_EvaluationLatestRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_EvaluationLatestResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.latest(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_EvaluationLatestRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_EvaluationLatestResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}
+
+// Helpers providing sugared APIs for 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_EvaluationService.ClientProtocol {
+    /// Call the "Latest" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func latest<Result>(
+        _ message: Jarvis_V1_EvaluationLatestRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_EvaluationLatestResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_EvaluationLatestRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.latest(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}
