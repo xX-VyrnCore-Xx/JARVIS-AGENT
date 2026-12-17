@@ -1,6 +1,6 @@
 # Guida introduttiva a JARVIS
 
-**Versione:** 0.1.0 — progetto non implementato
+**Versione:** 0.3.0 — progetto non implementato
 
 ## Documenti di riferimento
 
