@@ -554,3 +554,7 @@ Evaluation figures are now drawn as bars (macOS `DomainBars`, Windows text bars 
 ## Per-task NIM model selection (ADR-036, PROPOSED)
 
 `route` ranks NIM models per task from measured quality/latency; `--nim-models-file` registers them; `scripts/bench_models.py` measures them on the validation split. Seven models measured, six registered (details and limits in `docs/evidence/model-selection.md`). Not run: a real chat through the Core with the key. Not done: embedding model, TTS/STT and background-listening improvements, new dataset work.
+
+## Local embedding model (ADR-037, PROPOSED)
+
+`jarvis-embed` loads `multilingual-e5-small` on candle (hash-pinned; weights fetched by `scripts/fetch_embedding_model.sh`, not committed). Run on the real weights on Linux: `cargo test -p jarvis-embed --release` with `JARVIS_EMBED_DIR` (2 real-model tests pass; without the variable they print "NOT run"). `jarvis-eval dataset semantic` measured the dataset (`eval/history/semantic.json`): same-scenario mean cosine 0.917, same-domain other scenario 0.878, other domain 0.865; closest held-out/train pairs are 0.95-0.96 but belong to different scenarios (no paraphrase leak found). Because e5 cosines are compressed, no absolute dedup threshold is adopted. Not done: memory search and the dataset import do not use it yet; not built on macOS/Windows (the Core is the only user); `cargo deny` not run.

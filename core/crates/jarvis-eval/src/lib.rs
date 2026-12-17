@@ -9,6 +9,7 @@
 pub mod bench;
 pub mod feedback;
 pub mod registry;
+pub mod semantic;
 
 use std::collections::BTreeMap;
 use std::path::Path;
