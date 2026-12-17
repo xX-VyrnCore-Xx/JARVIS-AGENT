@@ -1,0 +1,28 @@
+# Manual clean-up of old releases and orphan version tags. Starts as a dry run: nothing is deleted unless `apply` is ticked.
+name: prune-releases
+on:
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: "How many of the newest published releases to keep (the Latest one is always kept)"
+        default: "5"
+      apply:
+        description: "Actually delete (unticked = dry run, lists only)"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prune
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: ${{ inputs.keep }}
+          APPLY: ${{ inputs.apply && '1' || '0' }}
+        run: bash scripts/prune_releases.sh
