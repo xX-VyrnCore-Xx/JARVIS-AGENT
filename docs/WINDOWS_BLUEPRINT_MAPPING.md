@@ -42,6 +42,6 @@ Each step is a small PR that cites its requirement IDs; the matrix above is upda
 Files tools already run in the Core workspace. Tools that act on the Windows PC (volume, window layout) are routed through the Core: it proposes, approves, mints the capability token and audits; the device claims the task, runs an allow-listed adapter and reports a result with read-back.
 
 Build order, each a separate PR:
-1. Contract: additive `DeviceToolService` (claim, report) + Core run state for device targets + Rust tests. **Blocker on this host:** `buf`, `protoc` and Swift are not installed, and the committed Swift bindings must be regenerated on macOS (`scripts/gen_swift_contracts.sh`); CI checks them with `--check`.
+1. Contract (written): additive `DeviceToolService` (Claim, Report) and `ProposeRequest.device_id` in `core.proto`; allow-list, argument validation and postcondition as pure Rust in `jarvis-domain::device_tool` (7 unit tests, run). NOT built yet: Core run state and dispatch for device targets, token minting for a device, the service registration, integration tests. The committed Swift bindings must be regenerated on macOS (`scripts/gen_swift_contracts.sh`, then commit): until then `macos-gate` fails on contract drift.
 2. Windows adapters (Core Audio volume, Win32 window placement) with their own validation and tests, then the claim loop in the app.
 3. Evidence: contract round trip, negative tests (wrong device, replay, changed arguments), a real run on a Windows 11 desktop.

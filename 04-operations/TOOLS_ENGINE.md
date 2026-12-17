@@ -63,7 +63,7 @@ Register and execute typed tools through policy and isolated adapters.
 
 ### REQ-TOOL-007 — Adapter
 
-**Requirement:** A device runs only adapters compiled into the client from a fixed allow-list, validates every argument itself (range, enumeration, no free-form command, no shell, no path), applies a timeout and refuses anything outside the list even with a valid Core token. First allow-list: `device.volume.get`, `device.volume.set`, `device.window.layout`.
+**Requirement:** A device runs only adapters compiled into the client from a fixed allow-list, validates every argument itself (range, enumeration, no free-form command, no shell, no path), applies a timeout and refuses anything outside the list even with a valid Core token. First allow-list: `device.volume.get`, `device.volume.set` (level 0–100), `device.volume.mute` (true/false), `device.window.layout` (snap_left, snap_right, maximize, minimize_all, restore_all).
 
 **Acceptance (AT-TOOL-007):** An unknown adapter, an out-of-range volume or a layout name outside the enumeration is refused by the device and reported as refused.
 

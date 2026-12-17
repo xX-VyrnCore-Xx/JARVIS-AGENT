@@ -8,6 +8,7 @@ pub mod autonomy;
 mod capability;
 mod clock;
 pub mod context;
+pub mod device_tool;
 mod egress;
 mod error;
 pub mod extension;

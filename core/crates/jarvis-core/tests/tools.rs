@@ -80,6 +80,7 @@ fn propose(p: &str, tool: &str, v: &[(&str, &str)]) -> ProposeRequest {
         principal_id: p.into(),
         tool: tool.into(),
         args: args(v),
+        device_id: String::new(),
     }
 }
 
