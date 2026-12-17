@@ -3640,6 +3640,345 @@ extension Jarvis_V1_ToolService.ClientProtocol {
     }
 }
 
+// MARK: - jarvis.v1.DeviceToolService
+
+/// Namespace containing generated types for the "jarvis.v1.DeviceToolService" service.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+public enum Jarvis_V1_DeviceToolService: Sendable {
+    /// Service descriptor for the "jarvis.v1.DeviceToolService" service.
+    public static let descriptor = GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.DeviceToolService")
+    /// Namespace for method metadata.
+    public enum Method: Sendable {
+        /// Namespace for "Claim" metadata.
+        public enum Claim: Sendable {
+            /// Request type for "Claim".
+            public typealias Input = Jarvis_V1_ClaimDeviceTaskRequest
+            /// Response type for "Claim".
+            public typealias Output = Jarvis_V1_ClaimDeviceTaskResponse
+            /// Descriptor for "Claim".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.DeviceToolService"),
+                method: "Claim",
+                type: .unary
+            )
+        }
+        /// Namespace for "Report" metadata.
+        public enum Report: Sendable {
+            /// Request type for "Report".
+            public typealias Input = Jarvis_V1_ReportDeviceTaskRequest
+            /// Response type for "Report".
+            public typealias Output = Jarvis_V1_ReportDeviceTaskResponse
+            /// Descriptor for "Report".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.DeviceToolService"),
+                method: "Report",
+                type: .unary
+            )
+        }
+        /// Descriptors for all methods in the "jarvis.v1.DeviceToolService" service.
+        public static let descriptors: [GRPCCore.MethodDescriptor] = [
+            Claim.descriptor,
+            Report.descriptor
+        ]
+    }
+}
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension GRPCCore.ServiceDescriptor {
+    /// Service descriptor for the "jarvis.v1.DeviceToolService" service.
+    public static let jarvis_v1_DeviceToolService = GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.DeviceToolService")
+}
+
+// MARK: jarvis.v1.DeviceToolService (client)
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_DeviceToolService {
+    /// Generated client protocol for the "jarvis.v1.DeviceToolService" service.
+    ///
+    /// You don't need to implement this protocol directly, use the generated
+    /// implementation, ``Client``.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > DeviceToolService: tools that act on a paired device (ADR-035, REQ-TOOL-006..008). The Core proposes, approves
+    /// > (ToolService) and audits; the device only claims a task, runs a LOCAL allow-listed adapter and reports.
+    /// > Served on the remote mutually authenticated listener; the caller is the device principal, and `device_id`
+    /// > must equal the device bound to that certificate or the call is refused. A task is claimable only by the device
+    /// > it names, once, within its short lifetime; a report needs the task's capability token.
+    public protocol ClientProtocol: Sendable {
+        /// Call the "Claim" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Long-polls up to `wait_seconds` (0..=30) for a task for this device whose adapter is in `adapters`.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ClaimDeviceTaskRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ClaimDeviceTaskRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ClaimDeviceTaskResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func claim<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ClaimDeviceTaskRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ClaimDeviceTaskRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ClaimDeviceTaskResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ClaimDeviceTaskResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "Report" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Reports the result with the value read back from the device; the Core verifies the postcondition.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ReportDeviceTaskRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ReportDeviceTaskRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ReportDeviceTaskResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func report<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ReportDeviceTaskRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ReportDeviceTaskRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ReportDeviceTaskResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ReportDeviceTaskResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+    }
+
+    /// Generated client for the "jarvis.v1.DeviceToolService" service.
+    ///
+    /// The ``Client`` provides an implementation of ``ClientProtocol`` which wraps
+    /// a `GRPCCore.GRPCCClient`. The underlying `GRPCClient` provides the long-lived
+    /// means of communication with the remote peer.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > DeviceToolService: tools that act on a paired device (ADR-035, REQ-TOOL-006..008). The Core proposes, approves
+    /// > (ToolService) and audits; the device only claims a task, runs a LOCAL allow-listed adapter and reports.
+    /// > Served on the remote mutually authenticated listener; the caller is the device principal, and `device_id`
+    /// > must equal the device bound to that certificate or the call is refused. A task is claimable only by the device
+    /// > it names, once, within its short lifetime; a report needs the task's capability token.
+    public struct Client<Transport>: ClientProtocol where Transport: GRPCCore.ClientTransport {
+        private let client: GRPCCore.GRPCClient<Transport>
+
+        /// Creates a new client wrapping the provided `GRPCCore.GRPCClient`.
+        ///
+        /// - Parameters:
+        ///   - client: A `GRPCCore.GRPCClient` providing a communication channel to the service.
+        public init(wrapping client: GRPCCore.GRPCClient<Transport>) {
+            self.client = client
+        }
+
+        /// Call the "Claim" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Long-polls up to `wait_seconds` (0..=30) for a task for this device whose adapter is in `adapters`.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ClaimDeviceTaskRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ClaimDeviceTaskRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ClaimDeviceTaskResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func claim<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ClaimDeviceTaskRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ClaimDeviceTaskRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ClaimDeviceTaskResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ClaimDeviceTaskResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_DeviceToolService.Method.Claim.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "Report" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Reports the result with the value read back from the device; the Core verifies the postcondition.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_ReportDeviceTaskRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_ReportDeviceTaskRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_ReportDeviceTaskResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func report<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_ReportDeviceTaskRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_ReportDeviceTaskRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_ReportDeviceTaskResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ReportDeviceTaskResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_DeviceToolService.Method.Report.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+    }
+}
+
+// Helpers providing default arguments to 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_DeviceToolService.ClientProtocol {
+    /// Call the "Claim" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Long-polls up to `wait_seconds` (0..=30) for a task for this device whose adapter is in `adapters`.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_ClaimDeviceTaskRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func claim<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_ClaimDeviceTaskRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ClaimDeviceTaskResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.claim(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_ClaimDeviceTaskRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ClaimDeviceTaskResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Report" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Reports the result with the value read back from the device; the Core verifies the postcondition.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_ReportDeviceTaskRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func report<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_ReportDeviceTaskRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ReportDeviceTaskResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.report(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_ReportDeviceTaskRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_ReportDeviceTaskResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}
+
+// Helpers providing sugared APIs for 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_DeviceToolService.ClientProtocol {
+    /// Call the "Claim" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Long-polls up to `wait_seconds` (0..=30) for a task for this device whose adapter is in `adapters`.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func claim<Result>(
+        _ message: Jarvis_V1_ClaimDeviceTaskRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ClaimDeviceTaskResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_ClaimDeviceTaskRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.claim(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Report" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Reports the result with the value read back from the device; the Core verifies the postcondition.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func report<Result>(
+        _ message: Jarvis_V1_ReportDeviceTaskRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_ReportDeviceTaskResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_ReportDeviceTaskRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.report(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}
+
 // MARK: - jarvis.v1.MemoryService
 
 /// Namespace containing generated types for the "jarvis.v1.MemoryService" service.

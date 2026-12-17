@@ -148,6 +148,50 @@ public nonisolated enum Jarvis_V1_AttemptOutcomeKind: SwiftProtobuf.Enum, Swift.
 
 }
 
+public nonisolated enum Jarvis_V1_DeviceTaskStatus: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case succeeded // = 1
+  case failed // = 2
+
+  /// The device refused: unknown adapter, argument out of range, nothing was changed.
+  case refused // = 3
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .succeeded
+    case 2: self = .failed
+    case 3: self = .refused
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .succeeded: return 1
+    case .failed: return 2
+    case .refused: return 3
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Jarvis_V1_DeviceTaskStatus] = [
+    .unspecified,
+    .succeeded,
+    .failed,
+    .refused,
+  ]
+
+}
+
 public nonisolated struct Jarvis_V1_SnapshotRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1063,6 +1107,9 @@ public nonisolated struct Jarvis_V1_ProposeRequest: Sendable {
 
   public var args: [Jarvis_V1_ToolArg] = []
 
+  /// Target device for `device.*` tools (ADR-035); empty for Core tools. Must be a paired, not revoked device.
+  public var deviceID: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1250,6 +1297,125 @@ public nonisolated struct Jarvis_V1_ListRunsResponse: Sendable {
   // methods supported on all messages.
 
   public var runs: [Jarvis_V1_RunInfo] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_ClaimDeviceTaskRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var deviceID: String = String()
+
+  public var waitSeconds: UInt32 = 0
+
+  /// Adapters this client build implements; the Core never dispatches anything else.
+  public var adapters: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_ClaimDeviceTaskResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var hasTask_p: Bool = false
+
+  public var task: Jarvis_V1_DeviceTask {
+    get {_task ?? Jarvis_V1_DeviceTask()}
+    set {_task = newValue}
+  }
+  /// Returns true if `task` has been explicitly set.
+  public var hasTask: Bool {self._task != nil}
+  /// Clears the value of `task`. Subsequent reads from it will return its default value.
+  public mutating func clearTask() {self._task = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _task: Jarvis_V1_DeviceTask? = nil
+}
+
+public nonisolated struct Jarvis_V1_DeviceTask: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var runID: String = String()
+
+  /// for example device.volume.set
+  public var adapter: String = String()
+
+  /// the device re-validates every argument itself
+  public var args: [Jarvis_V1_ToolArg] = []
+
+  /// hex; what the approval and the token bind to
+  public var paramsDigest: String = String()
+
+  /// secret, single use, never logged; bound to run, adapter, device and arguments
+  public var capabilityToken: String = String()
+
+  public var expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_expiresAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_expiresAt = newValue}
+  }
+  /// Returns true if `expiresAt` has been explicitly set.
+  public var hasExpiresAt: Bool {self._expiresAt != nil}
+  /// Clears the value of `expiresAt`. Subsequent reads from it will return its default value.
+  public mutating func clearExpiresAt() {self._expiresAt = nil}
+
+  public var timeoutMs: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public nonisolated struct Jarvis_V1_ReportDeviceTaskRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var deviceID: String = String()
+
+  public var runID: String = String()
+
+  public var capabilityToken: String = String()
+
+  public var status: Jarvis_V1_DeviceTaskStatus = .unspecified
+
+  /// value before the change, so the owner can undo it
+  public var previousValue: String = String()
+
+  /// read back after the change; compared with the request by the Core
+  public var observedValue: String = String()
+
+  /// clipped and redacted by the Core
+  public var detail: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_ReportDeviceTaskResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// SUCCEEDED | FAILED | REFUSED
+  public var runState: String = String()
+
+  public var postconditionOk: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -2555,6 +2721,10 @@ nonisolated extension Jarvis_V1_ControlAction: SwiftProtobuf._ProtoNameProviding
 
 nonisolated extension Jarvis_V1_AttemptOutcomeKind: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ATTEMPT_OUTCOME_KIND_UNSPECIFIED\0\u{1}ATTEMPT_OUTCOME_KIND_SUCCEEDED\0\u{1}ATTEMPT_OUTCOME_KIND_PERMANENT_FAILURE\0\u{1}ATTEMPT_OUTCOME_KIND_TRANSIENT_FAILURE\0")
+}
+
+nonisolated extension Jarvis_V1_DeviceTaskStatus: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DEVICE_TASK_STATUS_UNSPECIFIED\0\u{1}DEVICE_TASK_STATUS_SUCCEEDED\0\u{1}DEVICE_TASK_STATUS_FAILED\0\u{1}DEVICE_TASK_STATUS_REFUSED\0")
 }
 
 nonisolated extension Jarvis_V1_SnapshotRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -4580,7 +4750,7 @@ nonisolated extension Jarvis_V1_ToolArg: SwiftProtobuf.Message, SwiftProtobuf._M
 
 nonisolated extension Jarvis_V1_ProposeRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProposeRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}principal_id\0\u{1}tool\0\u{1}args\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}principal_id\0\u{1}tool\0\u{1}args\0\u{3}device_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4591,6 +4761,7 @@ nonisolated extension Jarvis_V1_ProposeRequest: SwiftProtobuf.Message, SwiftProt
       case 1: try { try decoder.decodeSingularStringField(value: &self.principalID) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.tool) }()
       case 3: try { try decoder.decodeRepeatedMessageField(value: &self.args) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.deviceID) }()
       default: break
       }
     }
@@ -4606,6 +4777,9 @@ nonisolated extension Jarvis_V1_ProposeRequest: SwiftProtobuf.Message, SwiftProt
     if !self.args.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.args, fieldNumber: 3)
     }
+    if !self.deviceID.isEmpty {
+      try visitor.visitSingularStringField(value: self.deviceID, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -4613,6 +4787,7 @@ nonisolated extension Jarvis_V1_ProposeRequest: SwiftProtobuf.Message, SwiftProt
     if lhs.principalID != rhs.principalID {return false}
     if lhs.tool != rhs.tool {return false}
     if lhs.args != rhs.args {return false}
+    if lhs.deviceID != rhs.deviceID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -5052,6 +5227,244 @@ nonisolated extension Jarvis_V1_ListRunsResponse: SwiftProtobuf.Message, SwiftPr
 
   public static func ==(lhs: Jarvis_V1_ListRunsResponse, rhs: Jarvis_V1_ListRunsResponse) -> Bool {
     if lhs.runs != rhs.runs {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_ClaimDeviceTaskRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ClaimDeviceTaskRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}device_id\0\u{3}wait_seconds\0\u{1}adapters\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.deviceID) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.waitSeconds) }()
+      case 3: try { try decoder.decodeRepeatedStringField(value: &self.adapters) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.deviceID.isEmpty {
+      try visitor.visitSingularStringField(value: self.deviceID, fieldNumber: 1)
+    }
+    if self.waitSeconds != 0 {
+      try visitor.visitSingularUInt32Field(value: self.waitSeconds, fieldNumber: 2)
+    }
+    if !self.adapters.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.adapters, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_ClaimDeviceTaskRequest, rhs: Jarvis_V1_ClaimDeviceTaskRequest) -> Bool {
+    if lhs.deviceID != rhs.deviceID {return false}
+    if lhs.waitSeconds != rhs.waitSeconds {return false}
+    if lhs.adapters != rhs.adapters {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_ClaimDeviceTaskResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ClaimDeviceTaskResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}has_task\0\u{1}task\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.hasTask_p) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._task) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.hasTask_p != false {
+      try visitor.visitSingularBoolField(value: self.hasTask_p, fieldNumber: 1)
+    }
+    try { if let v = self._task {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_ClaimDeviceTaskResponse, rhs: Jarvis_V1_ClaimDeviceTaskResponse) -> Bool {
+    if lhs.hasTask_p != rhs.hasTask_p {return false}
+    if lhs._task != rhs._task {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_DeviceTask: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DeviceTask"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}run_id\0\u{1}adapter\0\u{1}args\0\u{3}params_digest\0\u{3}capability_token\0\u{3}expires_at\0\u{3}timeout_ms\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.runID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.adapter) }()
+      case 3: try { try decoder.decodeRepeatedMessageField(value: &self.args) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.paramsDigest) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.capabilityToken) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._expiresAt) }()
+      case 7: try { try decoder.decodeSingularUInt32Field(value: &self.timeoutMs) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.runID.isEmpty {
+      try visitor.visitSingularStringField(value: self.runID, fieldNumber: 1)
+    }
+    if !self.adapter.isEmpty {
+      try visitor.visitSingularStringField(value: self.adapter, fieldNumber: 2)
+    }
+    if !self.args.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.args, fieldNumber: 3)
+    }
+    if !self.paramsDigest.isEmpty {
+      try visitor.visitSingularStringField(value: self.paramsDigest, fieldNumber: 4)
+    }
+    if !self.capabilityToken.isEmpty {
+      try visitor.visitSingularStringField(value: self.capabilityToken, fieldNumber: 5)
+    }
+    try { if let v = self._expiresAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
+    if self.timeoutMs != 0 {
+      try visitor.visitSingularUInt32Field(value: self.timeoutMs, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_DeviceTask, rhs: Jarvis_V1_DeviceTask) -> Bool {
+    if lhs.runID != rhs.runID {return false}
+    if lhs.adapter != rhs.adapter {return false}
+    if lhs.args != rhs.args {return false}
+    if lhs.paramsDigest != rhs.paramsDigest {return false}
+    if lhs.capabilityToken != rhs.capabilityToken {return false}
+    if lhs._expiresAt != rhs._expiresAt {return false}
+    if lhs.timeoutMs != rhs.timeoutMs {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_ReportDeviceTaskRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReportDeviceTaskRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}device_id\0\u{3}run_id\0\u{3}capability_token\0\u{1}status\0\u{3}previous_value\0\u{3}observed_value\0\u{1}detail\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.deviceID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.runID) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.capabilityToken) }()
+      case 4: try { try decoder.decodeSingularEnumField(value: &self.status) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.previousValue) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.observedValue) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.detail) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.deviceID.isEmpty {
+      try visitor.visitSingularStringField(value: self.deviceID, fieldNumber: 1)
+    }
+    if !self.runID.isEmpty {
+      try visitor.visitSingularStringField(value: self.runID, fieldNumber: 2)
+    }
+    if !self.capabilityToken.isEmpty {
+      try visitor.visitSingularStringField(value: self.capabilityToken, fieldNumber: 3)
+    }
+    if self.status != .unspecified {
+      try visitor.visitSingularEnumField(value: self.status, fieldNumber: 4)
+    }
+    if !self.previousValue.isEmpty {
+      try visitor.visitSingularStringField(value: self.previousValue, fieldNumber: 5)
+    }
+    if !self.observedValue.isEmpty {
+      try visitor.visitSingularStringField(value: self.observedValue, fieldNumber: 6)
+    }
+    if !self.detail.isEmpty {
+      try visitor.visitSingularStringField(value: self.detail, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_ReportDeviceTaskRequest, rhs: Jarvis_V1_ReportDeviceTaskRequest) -> Bool {
+    if lhs.deviceID != rhs.deviceID {return false}
+    if lhs.runID != rhs.runID {return false}
+    if lhs.capabilityToken != rhs.capabilityToken {return false}
+    if lhs.status != rhs.status {return false}
+    if lhs.previousValue != rhs.previousValue {return false}
+    if lhs.observedValue != rhs.observedValue {return false}
+    if lhs.detail != rhs.detail {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_ReportDeviceTaskResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReportDeviceTaskResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}run_state\0\u{3}postcondition_ok\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.runState) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.postconditionOk) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.runState.isEmpty {
+      try visitor.visitSingularStringField(value: self.runState, fieldNumber: 1)
+    }
+    if self.postconditionOk != false {
+      try visitor.visitSingularBoolField(value: self.postconditionOk, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_ReportDeviceTaskResponse, rhs: Jarvis_V1_ReportDeviceTaskResponse) -> Bool {
+    if lhs.runState != rhs.runState {return false}
+    if lhs.postconditionOk != rhs.postconditionOk {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
