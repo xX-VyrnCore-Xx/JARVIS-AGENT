@@ -12,15 +12,22 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # The same gate on three separate GitHub macOS pools: hosted capacity is per pool and any one of them may never assign a
+  # runner. The code is verified as soon as ONE pool is green; the rest are redundancy (fail-fast off).
   macos-gate:
-    runs-on: macos-15
+    name: macos-gate (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: actions/setup-dotnet@v4
         with: { global-json-file: global.json }
-      - name: Select the newest installed Xcode (Swift packages need tools 6.2+; macos-15 defaults to Xcode 16.4)
+      - name: Select the newest installed Xcode (Swift packages need tools 6.2+; the runner image default may be older)
         run: |
           ls -d /Applications/Xcode_*.app
           x="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"

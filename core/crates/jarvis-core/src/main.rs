@@ -37,6 +37,8 @@ struct Nim {
     key_file: PathBuf,
     model: String,
     accept_notice: bool,
+    /// Measured benchmark of further models the orchestrator may pick per task.
+    models_file: Option<PathBuf>,
 }
 
 const NIM_NOTICE: &str =
@@ -55,6 +57,7 @@ fn parse() -> Result<Args, String> {
     let mut google_api_port = None;
     let (mut owner_principal, mut nim_key, mut nim_model, mut nim_accept) =
         (None, None, None, false);
+    let mut nim_models_file = None;
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -82,6 +85,7 @@ fn parse() -> Result<Args, String> {
             "--owner-principal" => owner_principal = Some(val()?),
             "--nim-key-file" => nim_key = Some(PathBuf::from(val()?)),
             "--nim-model" => nim_model = Some(val()?),
+            "--nim-models-file" => nim_models_file = Some(PathBuf::from(val()?)),
             "--nim-accept-notice" => nim_accept = true,
             "--identity-dir" => identity_dir = Some(PathBuf::from(val()?)),
             "--lease-ttl-secs" => {
@@ -118,6 +122,7 @@ fn parse() -> Result<Args, String> {
                 key_file,
                 model,
                 accept_notice: nim_accept,
+                models_file: nim_models_file,
             }),
             (None, None) => None,
             _ => return Err("--nim-key-file and --nim-model go together".into()),
@@ -180,9 +185,16 @@ async fn configure_nim(
             "NIM connector registered but NOT enabled: pass --nim-accept-notice to acknowledge the retention notice"
         );
     }
+    let measured = match &nim.models_file {
+        Some(f) => {
+            jarvis_core::inference::nim_profiles_from_benchmark(&std::fs::read_to_string(f)?)?
+        }
+        None => Vec::new(),
+    };
+    let default_measured = measured.iter().any(|p| p.model_id == nim.model);
     let registry = Registry {
         version: 1,
-        models: vec![ModelProfile {
+        models: std::iter::once(ModelProfile {
             provider: Provider::Nim,
             model_id: nim.model.clone(),
             context_tokens: 128_000,
@@ -192,18 +204,25 @@ async fn configure_nim(
             latency_ms: 0,
             verified_free: true, // owner-asserted through the explicit flag
             available: true,
-        }],
+        })
+        .filter(|_| !default_measured)
+        .chain(measured)
+        .collect(),
     };
-    let bindings = vec![Binding {
-        model_id: nim.model.clone(),
-        endpoint: Endpoint {
-            host: host.into(),
-            port,
-            path: "/v1/chat/completions".into(),
-            tls: true,
-            api_key: Some(key),
-        },
-    }];
+    let bindings = registry
+        .models
+        .iter()
+        .map(|p| Binding {
+            model_id: p.model_id.clone(),
+            endpoint: Endpoint {
+                host: host.into(),
+                port,
+                path: "/v1/chat/completions".into(),
+                tls: true,
+                api_key: Some(key.clone()),
+            },
+        })
+        .collect();
     let identity = store.identity().await?.map(|(doc, _)| doc);
     let egress = Arc::new(Gateway::new(daemon.clone(), Arc::new(LoopbackTcp)));
     let gw = InferenceGateway::new(daemon.clone(), egress, registry, bindings, identity);

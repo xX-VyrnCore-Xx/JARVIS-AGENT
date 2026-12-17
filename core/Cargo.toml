@@ -9,6 +9,7 @@ members = [
     "crates/jarvis-worker",
     "crates/jarvis-testkit",
     "crates/jarvis-eval",
+    "crates/jarvis-embed",
 ]
 
 [workspace.package]

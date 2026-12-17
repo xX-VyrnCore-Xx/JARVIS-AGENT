@@ -44,6 +44,34 @@ fn dataset_cmd(args: &[String]) -> ExitCode {
                 Err(e) => fail(&format!("import refused: {e}")),
             }
         }
+        Some("semantic") => {
+            let (Some(name), Some(dir)) = (flag(args, "--name"), flag(args, "--model-dir")) else {
+                return fail("semantic needs --name --model-dir <e5 weights dir>");
+            };
+            let rows = match jarvis_eval::registry::load_dataset(
+                &reg,
+                &name,
+                flag(args, "--version").as_deref(),
+            ) {
+                Ok((rows, _)) => rows,
+                Err(e) => return fail(&format!("cannot load the dataset: {e}")),
+            };
+            let embedder = match jarvis_embed::Embedder::load(&PathBuf::from(dir)) {
+                Ok(m) => m,
+                Err(e) => return fail(&format!("cannot load the embedding model: {e}")),
+            };
+            match jarvis_eval::semantic::report(&rows, &embedder) {
+                Ok(v) => {
+                    let text = serde_json::to_string_pretty(&v).unwrap_or_default();
+                    if let Some(Err(e)) = flag(args, "--out").map(|p| std::fs::write(p, &text)) {
+                        return fail(&format!("cannot write the report: {e}"));
+                    }
+                    println!("{text}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(&format!("embedding failed: {e}")),
+            }
+        }
         Some("verify") => {
             let Some(name) = flag(args, "--name") else {
                 return fail("verify needs --name");

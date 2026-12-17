@@ -1,0 +1,78 @@
+{
+  "calibration": {
+    "mean_cosine_other_domain": 0.865,
+    "mean_cosine_same_domain_other_scenario": 0.878,
+    "mean_cosine_same_scenario": 0.917
+  },
+  "dimensions": 384,
+  "model": "intfloat/multilingual-e5-small",
+  "note": "measurement only: no split, label or threshold was changed because of it",
+  "test_vs_train": {
+    "at_least_0_90": 74,
+    "at_least_0_95": 1,
+    "closest_pairs": [
+      {
+        "cosine": 0.951,
+        "example": "JRV-0178",
+        "train": "JRV-0188"
+      },
+      {
+        "cosine": 0.948,
+        "example": "JRV-0082",
+        "train": "JRV-0480"
+      },
+      {
+        "cosine": 0.948,
+        "example": "JRV-0454",
+        "train": "JRV-0468"
+      },
+      {
+        "cosine": 0.947,
+        "example": "JRV-0401",
+        "train": "JRV-0211"
+      },
+      {
+        "cosine": 0.946,
+        "example": "JRV-0403",
+        "train": "JRV-0211"
+      }
+    ],
+    "examples": 75,
+    "max_nearest_train_similarity": 0.951,
+    "mean_nearest_train_similarity": 0.927
+  },
+  "validation_vs_train": {
+    "at_least_0_90": 75,
+    "at_least_0_95": 2,
+    "closest_pairs": [
+      {
+        "cosine": 0.963,
+        "example": "JRV-0232",
+        "train": "JRV-0207"
+      },
+      {
+        "cosine": 0.95,
+        "example": "JRV-0328",
+        "train": "JRV-0028"
+      },
+      {
+        "cosine": 0.95,
+        "example": "JRV-0442",
+        "train": "JRV-0106"
+      },
+      {
+        "cosine": 0.95,
+        "example": "JRV-0472",
+        "train": "JRV-0077"
+      },
+      {
+        "cosine": 0.95,
+        "example": "JRV-0088",
+        "train": "JRV-0026"
+      }
+    ],
+    "examples": 75,
+    "max_nearest_train_similarity": 0.963,
+    "mean_nearest_train_similarity": 0.926
+  }
+}

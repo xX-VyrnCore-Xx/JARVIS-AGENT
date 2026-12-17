@@ -472,6 +472,7 @@ final class DashboardViewModel {
     private(set) var evaluation: EvaluationInfo?
 
     func loadEvaluation() async {
+        guard let connection else { return }
         if let e = try? await connection.evaluation() { evaluation = e }
     }
 

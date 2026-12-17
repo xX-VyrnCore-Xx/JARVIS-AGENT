@@ -69,6 +69,8 @@ swift:
     cd apps/macos && swift format lint --strict -r --configuration .swift-format JarvisClientKit/Sources JarvisClientKit/Tests JarvisApp/Sources JarvisContracts/Tests
     cd apps/macos/JarvisContracts && swift test
     cd apps/macos/JarvisClientKit && swift test
+    # The app target itself: a compile error here used to surface only in the release DMG build, after the merge.
+    cd apps/macos/JarvisApp && swift build
     scripts/gen_swift_contracts.sh --check
 
 arch:

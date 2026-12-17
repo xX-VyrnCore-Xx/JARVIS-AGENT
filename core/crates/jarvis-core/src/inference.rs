@@ -555,6 +555,38 @@ pub fn parse_structured(
     Ok(v)
 }
 
+/// Turns a measured benchmark (`scripts/bench_models.py`, validation split) into registry profiles.
+/// Only a model that answered every request is registered, and only with the figures that were measured:
+/// quality is the field accuracy x 100, latency the median in ms. Nothing is estimated or defaulted upward.
+///
+/// # Errors
+/// The text is not a benchmark report.
+pub fn nim_profiles_from_benchmark(text: &str) -> Result<Vec<ModelProfile>, String> {
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("benchmark: {e}"))?;
+    let models = v["models"].as_object().ok_or("benchmark: no `models`")?;
+    let mut out = Vec::new();
+    for (id, m) in models {
+        let (Some(q), Some(ms)) = (m["quality"].as_f64(), m["latency_ms_median"].as_u64()) else {
+            continue;
+        };
+        if m["failures"].as_u64() != Some(0) || m["invocable"].as_bool() != Some(true) {
+            continue;
+        }
+        out.push(ModelProfile {
+            provider: Provider::Nim,
+            model_id: id.clone(),
+            context_tokens: 32_000,
+            supports_schema: false,
+            max_class: DataClass::Internal,
+            quality: (q.clamp(0.0, 1.0) * 100.0).round() as u8,
+            latency_ms: u32::try_from(ms).unwrap_or(u32::MAX),
+            verified_free: true, // owner-asserted through the NIM flags, as for the single-model binding
+            available: true,
+        });
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -592,5 +624,20 @@ mod tests {
             ),
             Err(StructError::NotAnObject)
         );
+    }
+
+    #[test]
+    fn only_fully_answering_measured_models_are_registered() {
+        let report = r#"{"models":{
+            "a":{"quality":0.5,"latency_ms_median":800,"failures":0,"invocable":true},
+            "b":{"quality":0.9,"latency_ms_median":300,"failures":2,"invocable":true},
+            "c":{"quality":null,"latency_ms_median":null,"failures":15,"invocable":false}}}"#;
+        let p = nim_profiles_from_benchmark(report).unwrap();
+        assert_eq!(p.len(), 1);
+        assert_eq!(
+            (p[0].model_id.as_str(), p[0].quality, p[0].latency_ms),
+            ("a", 50, 800)
+        );
+        assert!(nim_profiles_from_benchmark("{}").is_err());
     }
 }

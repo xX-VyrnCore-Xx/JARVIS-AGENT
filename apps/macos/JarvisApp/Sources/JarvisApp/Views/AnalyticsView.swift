@@ -35,8 +35,6 @@ struct AnalyticsView: View {
         .task { await model.loadEvaluation() }
     }
 
-    private static func pct(_ v: Double?) -> String { v.map { String(format: "%.0f%%", $0 * 100) } ?? "—" }
-
     @ViewBuilder private var evaluationSection: some View {
         Text("Valutazione dataset").font(DS.Typeface.title)
         if let e = model.evaluation, e.available {
@@ -50,13 +48,44 @@ struct AnalyticsView: View {
                 if d.status == "NO_ENGINE" {
                     KeyValueRow(key: d.domain, value: "nessun motore")
                 } else {
-                    KeyValueRow(key: d.domain, value: "\(Self.pct(d.baseline)) · \(Self.pct(d.rules)) · \(Self.pct(d.trained)) (\(Self.pct(d.trainedCeiling))) · \(Self.pct(d.testRules))")
+                    DomainBars(domain: d)
                 }
                 ForEach(d.errors.prefix(3), id: \.self) { Text($0).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary) }
             }
             Text(e.fineTuning).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
         } else {
             Text(model.evaluation?.reason ?? "Il Core non ha riportato valutazioni.").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+        }
+    }
+}
+
+/// One thin bar per figure the Core reported (baseline, rules, test). A missing figure draws no bar and reads "—": it is never drawn as 0 %.
+private struct DomainBars: View {
+    let domain: EvaluationDomainRow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(domain.domain).font(DS.Typeface.body).foregroundStyle(DS.Palette.textSecondary)
+            bar("base", domain.baseline, DS.Palette.neutral)
+            bar("regole (validazione)", domain.rules, DS.Palette.cyan)
+            bar("test", domain.testRules, DS.Palette.gold)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func bar(_ label: String, _ value: Double?, _ colour: Color) -> some View {
+        HStack(spacing: DS.Space.s) {
+            Text(label).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary).frame(width: 130, alignment: .leading)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 3).fill(DS.Palette.elevated)
+                    if let v = value {
+                        RoundedRectangle(cornerRadius: 3).fill(colour).frame(width: CGFloat(max(0, min(1, v))) * g.size.width)
+                    }
+                }
+            }
+            .frame(height: 6)
+            Text(value.map { String(format: "%.0f%%", $0 * 100) } ?? "—").font(DS.Typeface.metric).foregroundStyle(DS.Palette.textPrimary).frame(width: 44, alignment: .trailing)
         }
     }
 }
