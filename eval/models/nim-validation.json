@@ -1,0 +1,176 @@
+{
+  "split": "validation",
+  "examples": 30,
+  "models": {
+    "nvidia/nemotron-3.5-bolt-e4b": {
+      "quality": 0.1842,
+      "invocable": true,
+      "fields": 76,
+      "failures": 0,
+      "failure_codes": {},
+      "latency_ms_median": 684,
+      "per_domain": {
+        "agent_routing": 0.0,
+        "autonomous_behavior": 0.25,
+        "conversational_memory": 0.0,
+        "entity_extraction": 0.0,
+        "error_recovery": 0.0,
+        "intent_recognition": 0.25,
+        "model_routing": 0.167,
+        "multi_agent_coordination": 0.25,
+        "personality_identity": 0.0,
+        "personalization": 0.5,
+        "reasoning": 0.0,
+        "security_authorization": 0.5,
+        "task_planning": 0.0,
+        "tool_calling": 0.5,
+        "voice_interaction": 0.0
+      }
+    },
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning": {
+      "max_tokens": 2500,
+      "quality": 0.1711,
+      "invocable": true,
+      "fields": 76,
+      "failures": 0,
+      "failure_codes": {},
+      "latency_ms_median": 7787,
+      "per_domain": {
+        "agent_routing": 0.0,
+        "autonomous_behavior": 0.0,
+        "conversational_memory": 0.0,
+        "entity_extraction": 0.0,
+        "error_recovery": 0.0,
+        "intent_recognition": 0.0,
+        "model_routing": 0.333,
+        "multi_agent_coordination": 0.375,
+        "personality_identity": 0.0,
+        "personalization": 0.5,
+        "reasoning": 0.0,
+        "security_authorization": 0.25,
+        "task_planning": 0.0,
+        "tool_calling": 0.667,
+        "voice_interaction": 0.0
+      }
+    },
+    "nvidia/nemotron-3.5-lightning-30b-a3b": {
+      "max_tokens": 2500,
+      "quality": 0.1184,
+      "invocable": true,
+      "fields": 76,
+      "failures": 0,
+      "failure_codes": {},
+      "latency_ms_median": 24624,
+      "per_domain": {
+        "agent_routing": 0.0,
+        "autonomous_behavior": 0.0,
+        "conversational_memory": 0.0,
+        "entity_extraction": 0.0,
+        "error_recovery": 0.0,
+        "intent_recognition": 0.0,
+        "model_routing": 0.333,
+        "multi_agent_coordination": 0.125,
+        "personality_identity": 0.0,
+        "personalization": 0.167,
+        "reasoning": 0.0,
+        "security_authorization": 0.25,
+        "task_planning": 0.0,
+        "tool_calling": 0.667,
+        "voice_interaction": 0.0
+      }
+    },
+    "qwen/qwen4-35b-a3b": {
+      "quality": 0.2632,
+      "invocable": true,
+      "fields": 76,
+      "failures": 0,
+      "failure_codes": {},
+      "latency_ms_median": 1653,
+      "per_domain": {
+        "agent_routing": 0.0,
+        "autonomous_behavior": 0.125,
+        "conversational_memory": 0.0,
+        "entity_extraction": 0.75,
+        "error_recovery": 0.0,
+        "intent_recognition": 0.0,
+        "model_routing": 0.333,
+        "multi_agent_coordination": 0.5,
+        "personality_identity": 0.0,
+        "personalization": 0.667,
+        "reasoning": 0.0,
+        "security_authorization": 0.5,
+        "task_planning": 0.0,
+        "tool_calling": 0.667,
+        "voice_interaction": 0.0
+      }
+    },
+    "thinkingmachines/inkling-2-mini": {
+      "quality": 0.1053,
+      "invocable": true,
+      "fields": 76,
+      "failures": 0,
+      "failure_codes": {},
+      "latency_ms_median": 2786,
+      "per_domain": {
+        "agent_routing": 0.0,
+        "autonomous_behavior": 0.0,
+        "conversational_memory": 0.5,
+        "entity_extraction": 0.0,
+        "error_recovery": 0.0,
+        "intent_recognition": 0.0,
+        "model_routing": 0.0,
+        "multi_agent_coordination": 0.0,
+        "personality_identity": 0.0,
+        "personalization": 0.333,
+        "reasoning": 0.0,
+        "security_authorization": 0.25,
+        "task_planning": 0.0,
+        "tool_calling": 0.667,
+        "voice_interaction": 0.0
+      }
+    },
+    "poolside/laguna-xs-2.1": {
+      "quality": 0.1974,
+      "invocable": true,
+      "fields": 76,
+      "failures": 0,
+      "failure_codes": {},
+      "latency_ms_median": 7718,
+      "per_domain": {
+        "agent_routing": 0.0,
+        "autonomous_behavior": 0.125,
+        "conversational_memory": 0.0,
+        "entity_extraction": 0.0,
+        "error_recovery": 0.0,
+        "intent_recognition": 0.0,
+        "model_routing": 0.333,
+        "multi_agent_coordination": 0.25,
+        "personality_identity": 0.0,
+        "personalization": 0.667,
+        "reasoning": 0.0,
+        "security_authorization": 0.5,
+        "task_planning": 0.0,
+        "tool_calling": 0.667,
+        "voice_interaction": 0.0
+      }
+    },
+    "moonshotai/kimi-k3.1-pro": {
+      "quality": 0.3,
+      "invocable": true,
+      "fields": 10,
+      "failures": 25,
+      "failure_codes": {
+        "503": 25
+      },
+      "latency_ms_median": 26821,
+      "per_domain": {
+        "error_recovery": 0.0,
+        "model_routing": 0.333,
+        "reasoning": 0.0,
+        "tool_calling": 0.667
+      }
+    }
+  },
+  "note": "Reasoning models (lightning, nano-omni) re-measured with max_tokens 2500 because 400 tokens ended inside their reasoning (empty answers); all others at 400. Quality is a relative ranking on 30 validation examples, not an absolute capability score.",
+  "dataset": "jarvis-mixed@1.0.0 validation; few-shot from train; test never used"
+}

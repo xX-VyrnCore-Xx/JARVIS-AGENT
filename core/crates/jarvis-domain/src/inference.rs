@@ -257,11 +257,27 @@ pub fn route(registry: &Registry, r: &RouteRequest) -> Route {
             (Provider::Claude, _) => 2,
         }
     };
+    // Simple tasks: quality only counts in coarse bands (10 points), so among models of comparable quality the
+    // faster one wins; complex tasks: exact quality first. Latency 0 means "unmeasured" and sorts last.
+    let band = |m: &ModelProfile| -> u8 {
+        match r.complexity {
+            Complexity::Simple => m.quality / 10,
+            Complexity::Complex => m.quality,
+        }
+    };
+    let latency = |m: &ModelProfile| {
+        if m.latency_ms == 0 {
+            u32::MAX
+        } else {
+            m.latency_ms
+        }
+    };
     eligible.sort_by(|a, b| {
         rank(a)
             .cmp(&rank(b))
+            .then(band(b).cmp(&band(a)))
+            .then(latency(a).cmp(&latency(b)))
             .then(b.quality.cmp(&a.quality))
-            .then(a.latency_ms.cmp(&b.latency_ms))
             .then(a.model_id.cmp(&b.model_id))
     });
     let eligible = eligible
@@ -672,5 +688,48 @@ mod tests {
         assert_eq!(effective_cap(100, None), 39);
         assert_eq!(effective_cap(35, Some(20)), 20);
         assert_eq!(effective_cap(0, Some(40)), 0);
+    }
+
+    #[test]
+    fn nim_model_is_chosen_per_task_from_measured_quality_and_latency() {
+        let mut fast = m(Provider::Nim, "fast", DataClass::Internal, 72, true);
+        fast.latency_ms = 500;
+        let mut strong = m(Provider::Nim, "strong", DataClass::Internal, 79, true);
+        strong.latency_ms = 9000;
+        let mut unmeasured = m(Provider::Nim, "unmeasured", DataClass::Internal, 75, true);
+        unmeasured.latency_ms = 0;
+        let mut weak = m(Provider::Nim, "weak", DataClass::Internal, 30, true);
+        weak.latency_ms = 100;
+        let r = Registry {
+            version: 1,
+            models: vec![strong, weak, unmeasured, fast],
+        };
+        let req = |complexity| RouteRequest {
+            context_class: DataClass::Public,
+            input_tokens: 10,
+            needs_schema: false,
+            complexity,
+            egress_open: true,
+            nim_quota_available: true,
+            policy: CostPolicy::free_only(),
+        };
+        let order = |c| {
+            route(&r, &req(c))
+                .eligible
+                .iter()
+                .map(|(m, _)| m.model_id.clone())
+                .collect::<Vec<_>>()
+        };
+        // Complex: exact measured quality decides, however slow.
+        assert_eq!(
+            order(Complexity::Complex),
+            ["strong", "unmeasured", "fast", "weak"]
+        );
+        // Simple: inside the same 10-point band the faster model wins; an unmeasured latency sorts last in its band;
+        // a clearly weaker model never jumps ahead just because it is quick.
+        assert_eq!(
+            order(Complexity::Simple),
+            ["fast", "strong", "unmeasured", "weak"]
+        );
     }
 }
