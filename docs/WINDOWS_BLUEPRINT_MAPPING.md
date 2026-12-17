@@ -1,0 +1,38 @@
+# Windows master blueprint → JARVIS specifications
+
+Input: the owner's document "J.A.R.V.I.S. Windows — Documento Unico Master" (17 pages, parts 01–04, 40 design answers).
+Decision (owner, 2026-12-17): the document is a **product specification to follow**; the architecture stays **native (Swift / C#) + Rust Core + PostgreSQL**.
+Windows stays **Windows 11 only** (ADR-030). Where the document and the baseline disagree, see conflict **C-014** in `CONFLICTS.md`.
+
+Status words: DONE = exists and has evidence, PARTIAL, SPEC = only in the specifications, NEW = not specified yet (needs requirements before code).
+
+| Blueprint item | JARVIS target | Milestone | Status |
+|---|---|---|---|
+| HUD holographic look, animated core, 4 visual states (1.2, 2.5) | `DESKTOP_DASHBOARDS` REQ-DASH-101/102, `DASHBOARD_VISUAL_SPEC` | M03/M07 | PARTIAL (D3D12 / Metal core with states) |
+| 3-zone layout: top bar, telemetry column (clock, weather, next events), chat + input dock (2.4, 2.6) | `DASHBOARD_VISUAL_SPEC` | M03 | NEW for Windows (clock/weather/events not built) |
+| Palette and typography tokens (2.2, 2.3) | `DESIGN_SYSTEM` | M03 | NEW: tokens to compare with the existing design system before adopting |
+| Global hotkey Alt+Space, Esc hides to tray (1.2, 4.1) | `EXPERIENCE_ARCHITECTURE` | M03 | NEW (tray + hide-to-tray done) |
+| System tray, autostart, `.exe` installer (1.2, 3.1) | `DEPLOYMENT_SPEC` | M03 | PARTIAL (Inno Setup wizard, tray, hide-to-tray, autostart task; not tested on a real desktop) |
+| Wake-word, local Whisper STT, conditional TTS with barge-in (4.1) | `CONVERSATION_INTELLIGENCE`, M07 | M03/M07 | PARTIAL (wake-word + local Whisper + SAPI; barge-in is M07) |
+| Hybrid router local (Ollama) / cloud (3.4) | `MODEL_ROUTER`, `INFERENCE_GATEWAY`, `ZERO_COST_POLICY` | M02 | SPEC (cloud limited to the free tier and budgeted Claude) |
+| Chat history, long-term memory, RAG on folders (3.3, 4.5) | `MEMORY_ENGINE`, `RETRIEVAL_ENGINE`, `KNOWLEDGE_ENGINE` | M05 | SPEC (conversations done; memory and RAG not built) |
+| Windows tools: audio/display, apps/windows, power/network, files, documents, clipboard, screen/OCR, browser, terminal/Git (4.2–4.4, 4.7) | `TOOLS_ENGINE` REQ-TOOL-001…005, `EXECUTION_ENGINE` | M04 | NEW as concrete tools (typed schemas, risk level, approval) |
+| Confirmation modal for critical actions, risk levels, audit log (1.1, 4.6, 4.7) | `EXECUTION_SECURITY`, `IDENTITY_ACCESS` | M04 | SPEC (UI and audit viewer not built) |
+| Private-folder blacklist, privacy filter for screen capture (4.4, 4.6) | `CRYPTOGRAPHY_PRIVACY`, `EXECUTION_SECURITY` | M04 | NEW |
+| Credentials in Windows Credential Manager / DPAPI (3.5) | `CRYPTOGRAPHY_PRIVACY` | M01/M03 | PARTIAL (device identity under DPAPI; provider keys live in the Core) |
+| Plugins folder and MCP clients (3.5, 4.6) | REQ-TOOL-004, M11 extensions | M04/M11 | SPEC |
+| Routines (Good morning, Study, Gaming, Close all), triggers, schedules (4.5) | `AUTONOMY_ENGINE`, `GOAL_ENGINE` | M09 | SPEC |
+| Study, focus mode, time tracking, email/calendar, phone messaging (4.5) | M06 connectors, `AGENT_CATALOG` | M06 | SPEC for Google; Telegram / focus mode / time tracking NEW |
+| Settings panel: API keys, local models, routines editor, memory manager, mic test (2.6, 4.6) | `EXPERIENCE_ARCHITECTURE` | M03+ | PARTIAL (macOS has settings; Windows has no settings page) |
+| Idle RAM < 150 MB, models loaded on demand (1.1, 4.6) | `RUNTIME_SPEC` | M03 | NEW: no measurement yet (WinUI + D3D12 + Whisper will need a measured budget) |
+| Sidecar heartbeat 3 s and restart with backoff (1.4) | n/a (no Python sidecar) | — | Replaced by the Core link state machine (reconnect with backoff, done) |
+| Phases 1–6 and generation order (1.2, 1.3) | `ROADMAP` M03–M09 | — | Mapped above; no separate roadmap is created |
+
+## Proposed order for Windows (owner priorities: tools with confirmation, Alt+Space, 3-zone HUD, memory and routines)
+
+1. HUD layout and Alt+Space / Esc (M03), tokens first checked against `DESIGN_SYSTEM`.
+2. Confirmation modal + action log, before any tool (M04 gate).
+3. First low-risk typed tools: volume, window layout, file search (M04), each with schema, risk level and negative tests.
+4. Memory and routines (M05, M09) once tools run end to end.
+
+Each step is a small PR that cites its requirement IDs; the matrix above is updated with the evidence.
