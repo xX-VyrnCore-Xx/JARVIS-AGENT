@@ -43,5 +43,5 @@ Files tools already run in the Core workspace. Tools that act on the Windows PC 
 
 Build order, each a separate PR:
 1. Contract (written): additive `DeviceToolService` (Claim, Report) and `ProposeRequest.device_id` in `core.proto`; allow-list, argument validation and postcondition as pure Rust in `jarvis-domain::device_tool` (7 unit tests, run). Core dispatch built (step 1b, PR with `device_tool_svc.rs`): owner proposes/dispatches on the Core host, device only claims/reports; integration tests pass on Linux. The committed Swift bindings must be regenerated on macOS (`scripts/gen_swift_contracts.sh`, then commit): until then `macos-gate` fails on contract drift.
-2. Windows adapters (Core Audio volume, Win32 window placement) with their own validation and tests, then the claim loop in the app.
+2. Windows adapters (Core Audio volume, Win32 window placement) with their own validation and tests, then the claim loop in the app. Written; compiled and tested only by `windows-gate`; never run on a real Windows 11.
 3. Evidence: contract round trip, negative tests (wrong device, replay, changed arguments), a real run on a Windows 11 desktop.

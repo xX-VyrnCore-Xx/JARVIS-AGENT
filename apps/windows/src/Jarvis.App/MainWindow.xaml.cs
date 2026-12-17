@@ -18,6 +18,7 @@ public sealed partial class MainWindow : Window
     private readonly ChatSession? _chat;
     private readonly DashboardSession? _dashboard;
     private readonly ToolSession? _tools;
+    private readonly DeviceWorker? _deviceWorker;
     private readonly OwnerLock _lock;
     private readonly string _lockMarker;
     private bool _updatingLock;
@@ -85,6 +86,9 @@ public sealed partial class MainWindow : Window
             Dashboard.Attach(_dashboard, null);
             _tools = new ToolSession(new CoreToolBackend(_channel, config.PrincipalId), _link);
             Tools.Attach(_tools, null);
+            _deviceWorker = new DeviceWorker(new DeviceTaskLoop(
+                new CoreDeviceTaskBackend(_channel, _identity.FingerprintHex),
+                new DeviceTaskExecutor([new VolumeGetAdapter(), new VolumeSetAdapter(), new VolumeMuteAdapter(), new WindowLayoutAdapter()])));
             _ = StartChatAsync();
             _sync.Tick += async (_, _) =>
             {
@@ -119,6 +123,7 @@ public sealed partial class MainWindow : Window
             _tray?.Dispose();
             _tick.Stop();
             _sync.Stop();
+            _deviceWorker?.Dispose();
             _channel?.Dispose();
             _identity?.Dispose();
             Chat.Shutdown();
