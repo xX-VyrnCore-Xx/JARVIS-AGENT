@@ -64,6 +64,12 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
+      - name: Select the newest installed Xcode (Swift packages need tools 6.2+; macos-15 defaults to Xcode 16.4)
+        run: |
+          ls -d /Applications/Xcode_*.app
+          x="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$x"
+          swift --version
       - run: brew install postgresql@17 just protobuf uv
       - run: command -v cargo-cyclonedx || cargo install cargo-cyclonedx --locked
       - run: scripts/build_release_dmg.sh "${{ needs.version.outputs.version }}"
