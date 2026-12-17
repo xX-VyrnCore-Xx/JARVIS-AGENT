@@ -40,6 +40,7 @@
                 <TextBlock x:Name="PageTitle" Style="{StaticResource TitleTextBlockStyle}" Visibility="Collapsed" />
                 <local:DashboardView x:Name="Dashboard" />
                 <local:ChatView x:Name="Chat" Visibility="Collapsed" />
+                <local:ToolsView x:Name="Tools" Visibility="Collapsed" />
             </Grid>
         </NavigationView>
         <Grid x:Name="LockOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">

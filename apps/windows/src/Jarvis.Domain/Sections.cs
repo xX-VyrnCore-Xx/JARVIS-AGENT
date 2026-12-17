@@ -14,7 +14,7 @@ public static class Capabilities
 {
     public static Availability Of(Section s) => s switch
     {
-        Section.Overview or Section.Conversations => new(true),
+        Section.Overview or Section.Conversations or Section.Tools => new(true),
         _ => new(false, "Not implemented in the Windows client yet."),
     };
 }
