@@ -3,6 +3,8 @@ use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
+use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use zeroize::Zeroizing;
 
 /// Crypto errors. Authentication failures carry no detail on purpose.
@@ -67,10 +69,7 @@ impl Keyring {
         self.keys.get(&id)
     }
 
-    /// Writes the keyring atomically with mode 0600 (`active` line, then `id hex` lines).
-    /// Bootstrap secrets belong in the OS secret store (Keychain/DPAPI); this file store is the
-    /// portable fallback (no OS secret store integration exists yet).
-    pub fn save(&self, path: &Path) -> Result<(), CryptoError> {
+    fn encode(&self) -> Zeroizing<String> {
         let mut text = Zeroizing::new(format!("active {}\n", self.active));
         for (id, k) in &self.keys {
             text.push_str(&format!("{id} "));
@@ -79,24 +78,10 @@ impl Keyring {
             }
             text.push('\n');
         }
-        let tmp = path.with_extension("tmp");
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&tmp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-        std::fs::rename(&tmp, path)?;
-        Ok(())
+        text
     }
 
-    /// Loads a keyring, refusing files accessible to group or others.
-    pub fn load(path: &Path) -> Result<Self, CryptoError> {
-        if std::fs::metadata(path)?.permissions().mode() & 0o077 != 0 {
-            return Err(CryptoError::Permissions);
-        }
-        let text = Zeroizing::new(std::fs::read_to_string(path)?);
+    fn decode(text: &str) -> Result<Self, CryptoError> {
         let mut lines = text.lines();
         let active: u32 = lines
             .next()
@@ -124,6 +109,98 @@ impl Keyring {
         }
         Ok(Self { active, keys })
     }
+
+    /// Writes the keyring atomically with mode 0600 (`active` line, then `id hex` lines), in clear.
+    /// Prefer [`Keyring::save_wrapped`] with a key-encryption key from the OS secret store; this is the portable fallback.
+    pub fn save(&self, path: &Path) -> Result<(), CryptoError> {
+        write_private(path, self.encode().as_bytes())
+    }
+
+    /// Loads a plaintext keyring, refusing files accessible to group or others.
+    pub fn load(path: &Path) -> Result<Self, CryptoError> {
+        if std::fs::metadata(path)?.permissions().mode() & 0o077 != 0 {
+            return Err(CryptoError::Permissions);
+        }
+        let text = Zeroizing::new(std::fs::read_to_string(path)?);
+        Self::decode(&text)
+    }
+
+    /// True when `path` holds a keyring wrapped under a key-encryption key (see [`Keyring::save_wrapped`]).
+    pub fn is_wrapped(path: &Path) -> Result<bool, CryptoError> {
+        let mut head = [0u8; WRAP_MAGIC.len()];
+        let mut f = std::fs::File::open(path)?;
+        Ok(std::io::Read::read_exact(&mut f, &mut head).is_ok() && head == *WRAP_MAGIC)
+    }
+
+    /// Like [`Keyring::save`], but the file holds only ciphertext: the keyring sealed with XChaCha20-Poly1305 under `kek`
+    /// (kept in the OS secret store, never next to the data), so a copy of the file alone reveals no data key.
+    pub fn save_wrapped(&self, path: &Path, kek: &[u8; 32]) -> Result<(), CryptoError> {
+        let plain = self.encode();
+        let mut nonce = [0u8; 24];
+        getrandom::fill(&mut nonce).map_err(|_| CryptoError::Rng)?;
+        let cipher = XChaCha20Poly1305::new_from_slice(kek)
+            .map_err(|_| CryptoError::Format("kek length"))?;
+        let ct = cipher
+            .encrypt(
+                &XNonce::try_from(&nonce[..]).map_err(|_| CryptoError::Format("nonce"))?,
+                Payload {
+                    msg: plain.as_bytes(),
+                    aad: WRAP_AAD,
+                },
+            )
+            .map_err(|_| CryptoError::Authentication)?;
+        let mut out = Vec::with_capacity(WRAP_MAGIC.len() + nonce.len() + ct.len());
+        out.extend_from_slice(WRAP_MAGIC);
+        out.extend_from_slice(&nonce);
+        out.extend_from_slice(&ct);
+        write_private(path, &out)
+    }
+
+    /// Loads a keyring written by [`Keyring::save_wrapped`]. A wrong `kek` or a modified file is [`CryptoError::Authentication`].
+    pub fn load_wrapped(path: &Path, kek: &[u8; 32]) -> Result<Self, CryptoError> {
+        if std::fs::metadata(path)?.permissions().mode() & 0o077 != 0 {
+            return Err(CryptoError::Permissions);
+        }
+        let raw = std::fs::read(path)?;
+        let body = raw
+            .strip_prefix(WRAP_MAGIC)
+            .ok_or(CryptoError::Format("not a wrapped keyring"))?;
+        if body.len() < 24 + 16 {
+            return Err(CryptoError::Format("wrapped keyring truncated"));
+        }
+        let (nonce, ct) = body.split_at(24);
+        let cipher = XChaCha20Poly1305::new_from_slice(kek)
+            .map_err(|_| CryptoError::Format("kek length"))?;
+        let plain = Zeroizing::new(
+            cipher
+                .decrypt(
+                    &XNonce::try_from(nonce).map_err(|_| CryptoError::Format("nonce"))?,
+                    Payload {
+                        msg: ct,
+                        aad: WRAP_AAD,
+                    },
+                )
+                .map_err(|_| CryptoError::Authentication)?,
+        );
+        Self::decode(std::str::from_utf8(&plain).map_err(|_| CryptoError::Format("utf8"))?)
+    }
+}
+
+const WRAP_MAGIC: &[u8] = b"JKR1";
+const WRAP_AAD: &[u8] = b"jarvis-keyring-v1";
+
+/// Atomic write (temp file, fsync, rename) with mode 0600.
+fn write_private(path: &Path, bytes: &[u8]) -> Result<(), CryptoError> {
+    let tmp = path.with_extension("tmp");
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&tmp)?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -167,5 +244,50 @@ mod tests {
         assert!(!ring.retire(1));
         ring.rotate().unwrap();
         assert!(ring.retire(1));
+    }
+
+    #[test]
+    fn wrapped_keyring_hides_keys_and_rejects_wrong_kek_and_tampering() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keys");
+        let ring = Keyring::generate(1).unwrap();
+        let kek = [7u8; 32];
+        ring.save_wrapped(&path, &kek).unwrap();
+        assert!(Keyring::is_wrapped(&path).unwrap());
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        // The file alone reveals nothing: no key bytes in clear, and the plaintext loader refuses it.
+        let raw = std::fs::read(&path).unwrap();
+        assert!(
+            !raw.windows(32)
+                .any(|w| w == ring.key(1).unwrap().as_slice())
+        );
+        assert!(Keyring::load(&path).is_err());
+        let back = Keyring::load_wrapped(&path, &kek).unwrap();
+        assert_eq!(
+            back.key(1).unwrap().as_slice(),
+            ring.key(1).unwrap().as_slice()
+        );
+        // Wrong KEK and a flipped ciphertext bit are the same opaque failure.
+        assert!(matches!(
+            Keyring::load_wrapped(&path, &[8u8; 32]),
+            Err(CryptoError::Authentication)
+        ));
+        let mut bad = raw.clone();
+        let last = bad.len() - 1;
+        bad[last] ^= 1;
+        std::fs::write(&path, &bad).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(matches!(
+            Keyring::load_wrapped(&path, &kek),
+            Err(CryptoError::Authentication)
+        ));
+        // A plaintext keyring is not "wrapped" and wrapped loading refuses it.
+        let plain = dir.path().join("plain");
+        ring.save(&plain).unwrap();
+        assert!(!Keyring::is_wrapped(&plain).unwrap());
+        assert!(Keyring::load_wrapped(&plain, &kek).is_err());
     }
 }
