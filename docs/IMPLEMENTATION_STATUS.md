@@ -286,7 +286,7 @@ Not done: passkey/MFA and OS-backed owner approval beyond the local uid, certifi
 | Shared cross-language fixtures consumed by Rust (validation), Python (round-trip), .NET (round-trip), Swift (decode + vocabulary) | REQ-TEC-002 (partial) | pytest 22, dotnet 21, swift 1 test/2 cases |
 | Toolchain probe + matrix; never installs or elevates | REQ-REPO-002, REQ-TEC-003 (partial) | `docs/evidence/toolchain-matrix.json` |
 | Lockfiles: `Cargo.lock`, `services/uv.lock`, NuGet `packages.lock.json`; CI uses `--locked/--frozen` | REQ-TEC-001 | `just ci` |
-| Quality gates: rustfmt, clippy `-D warnings` (+ unwrap/expect/panic denied), ruff, buf, architecture-boundary, requirement-register and evidence-status consistency, gitleaks with planted canary | REQ-DEV-002, REQ-TEST-001, REQ-REPO-003 | `docs/evidence/m00-just-ci.log` |
+| Quality gates: rustfmt, clippy `-D warnings` (+ unwrap/expect/panic denied), ruff, buf, architecture-boundary, requirement-register and evidence-status consistency, gitleaks with planted canary | REQ-DEV-002, REQ-TEST-001, REQ-REPO-003 | the M00 gate output (log file removed 2026-12-17, it carried local paths; see docs/evidence/M00-evidence.md) |
 | Threat register + residual limits; intake doc; PR template; example config | REQ-THR-001/002, REQ-SECPOL-001, REQ-REPO-003 | `docs/security/*` |
 
 ## M00 requirement status (37 requirements as originally targeted)

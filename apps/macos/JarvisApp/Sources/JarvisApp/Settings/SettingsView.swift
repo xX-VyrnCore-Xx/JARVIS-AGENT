@@ -570,7 +570,7 @@ private struct RemotePane: View {
     }
 }
 
-/// Updates straight from the private GitHub repository. The only thing the owner provides is a read-only token.
+/// Updates straight from the GitHub repository (public: a manual check needs no token; the automatic check needs an optional one).
 private struct UpdateCard: View {
     @State private var updates = UpdateModel.shared
     @State private var token = ""
@@ -579,7 +579,7 @@ private struct UpdateCard: View {
         Card(
             title: "Aggiornamenti",
             footer:
-                "L'app scarica la release da GitHub, controlla dimensione, SHA-256, firma e identità, sostituisce se stessa e si riapre. I tuoi dati non si toccano. Il token (sola lettura sui contenuti del repository) resta nel Portachiavi."
+                "L'app scarica la release da GitHub, controlla dimensione, SHA-256, firma e identità, sostituisce se stessa e si riapre. I tuoi dati non si toccano. Il controllo manuale non richiede nulla; il controllo automatico ogni sei ore parte solo se salvi un token di sola lettura (facoltativo, resta nel Portachiavi)."
         ) {
             Line(label: "Versione installata", value: UpdateModel.current)
             switch updates.phase {
@@ -595,13 +595,12 @@ private struct UpdateCard: View {
                 }
             case .failed(let m): Text(m).font(DS.Typeface.caption).foregroundStyle(DS.Palette.warning).fixedSize(horizontal: false, vertical: true)
             }
-            if updates.hasToken {
-                HStack {
-                    Button("Controlla ora") { Task { await updates.check() } }
-                    Button("Rimuovi il token") { updates.removeToken() }
-                }
-            } else {
-                SecureField("Token GitHub (sola lettura)", text: $token).textFieldStyle(.roundedBorder)
+            HStack {
+                Button("Controlla ora") { Task { await updates.check() } }
+                if updates.hasToken { Button("Rimuovi il token") { updates.removeToken() } }
+            }
+            if !updates.hasToken {
+                SecureField("Token GitHub (facoltativo, per il controllo automatico)", text: $token).textFieldStyle(.roundedBorder)
                 Button("Salva nel Portachiavi") {
                     updates.saveToken(token); token = ""
                 }.disabled(token.count < 20)
