@@ -396,19 +396,31 @@ actor CoreConnection {
         var req = Jarvis_V1_EvaluationLatestRequest(); req.principalID = ownerPrincipal
         var options = CallOptions.defaults; options.timeout = .seconds(5)
         let r = try await Jarvis_V1_EvaluationService.Client(wrapping: client).latest(req, options: options)
+        var rows: [EvaluationDomainRow] = []
+        for d in r.domains {
+            let baseline: Double? = d.hasBaseline ? d.baseline : nil
+            let rules: Double? = d.hasRules ? d.rules : nil
+            let trained: Double? = d.hasTrained ? d.trained : nil
+            let ceiling: Double? = d.hasTrainedCeiling ? d.trainedCeiling : nil
+            let testRules: Double? = d.hasTestRules ? d.testRules : nil
+            var errors: [String] = []
+            for e in d.errors {
+                errors.append("\(e.exampleID) · \(e.field): atteso \(e.expected), ottenuto \(e.got)")
+            }
+            rows.append(EvaluationDomainRow(
+                domain: d.domain, status: d.status, baseline: baseline, rules: rules,
+                trained: trained, trainedCeiling: ceiling, testRules: testRules, errors: errors))
+        }
+        var regressions: [String] = []
+        for g in r.regressions {
+            let before = String(format: "%.2f", g.before)
+            let after = String(format: "%.2f", g.after)
+            regressions.append("\(g.domain) · \(g.predictor): \(before) → \(after)")
+        }
         return EvaluationInfo(
             available: r.available, reason: r.reason, datasetName: r.datasetName, datasetVersion: r.datasetVersion,
             contentHash: r.contentHash, evaluationsRecorded: Int(r.evaluationsRecorded), resultsSHA256: r.resultsSha256,
-            fineTuning: r.fineTuning,
-            domains: r.domains.map { d in
-                EvaluationDomainRow(
-                    domain: d.domain, status: d.status,
-                    baseline: d.hasBaseline ? d.baseline : nil, rules: d.hasRules ? d.rules : nil,
-                    trained: d.hasTrained ? d.trained : nil, trainedCeiling: d.hasTrainedCeiling ? d.trainedCeiling : nil,
-                    testRules: d.hasTestRules ? d.testRules : nil,
-                    errors: d.errors.map { "\($0.exampleID) · \($0.field): atteso \($0.expected), ottenuto \($0.got)" })
-            },
-            regressions: r.regressions.map { "\($0.domain) · \($0.predictor): \(String(format: "%.2f", $0.before)) → \(String(format: "%.2f", $0.after))" })
+            fineTuning: r.fineTuning, domains: rows, regressions: regressions)
     }
 
     func runs() async throws -> [RunRow] {

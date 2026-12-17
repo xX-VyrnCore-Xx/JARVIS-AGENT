@@ -35,8 +35,6 @@ struct AnalyticsView: View {
         .task { await model.loadEvaluation() }
     }
 
-    private static func pct(_ v: Double?) -> String { v.map { String(format: "%.0f%%", $0 * 100) } ?? "—" }
-
     @ViewBuilder private var evaluationSection: some View {
         Text("Valutazione dataset").font(DS.Typeface.title)
         if let e = model.evaluation, e.available {
@@ -82,7 +80,7 @@ private struct DomainBars: View {
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 3).fill(DS.Palette.elevated)
                     if let v = value {
-                        RoundedRectangle(cornerRadius: 3).fill(colour).frame(width: max(0, min(1, v)) * g.size.width)
+                        RoundedRectangle(cornerRadius: 3).fill(colour).frame(width: CGFloat(max(0, min(1, v))) * g.size.width)
                     }
                 }
             }
