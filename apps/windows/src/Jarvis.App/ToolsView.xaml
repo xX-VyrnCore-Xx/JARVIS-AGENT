@@ -5,7 +5,7 @@
         <StackPanel Spacing="10" MaxWidth="760" HorizontalAlignment="Left">
             <TextBlock Text="Strumenti" Style="{StaticResource TitleTextBlockStyle}" />
             <TextBlock TextWrapping="Wrap" Opacity="0.8"
-                       Text="Lavorano solo dentro la cartella di lavoro di JARVIS, non seguono collegamenti simbolici e nascondono i segreti nell'output. Ogni modifica chiede la tua conferma sul cambiamento esatto." />
+                       Text="Lavorano solo dentro la cartella di lavoro di JARVIS, non seguono collegamenti simbolici e nascondono i segreti nell'output. Ogni modifica chiede la tua conferma sul cambiamento esatto sul computer che ospita il Core." />
             <TextBlock x:Name="Note" TextWrapping="Wrap" />
             <ComboBox x:Name="ToolPicker" Header="Strumento" MinWidth="280" SelectionChanged="OnToolChanged" AutomationProperties.Name="Strumento" />
             <TextBlock x:Name="Hint" Opacity="0.8" TextWrapping="Wrap" />

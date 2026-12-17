@@ -11,6 +11,7 @@ pub mod cognition;
 mod connector_svc;
 mod conversation;
 mod daemon;
+mod device_tool_svc;
 pub mod egress;
 pub mod gate;
 mod goal_exec;

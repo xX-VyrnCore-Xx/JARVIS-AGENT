@@ -22,8 +22,12 @@ public sealed partial class ToolsView : UserControl
     public void Attach(ToolSession? session, string? unavailableReason)
     {
         _session = session;
-        RunButton.IsEnabled = session is not null;
-        Note.Text = session is null ? unavailableReason ?? "Strumenti non disponibili." : string.Empty;
+        // ADR-029: a paired device is read-only. The Core refuses Propose/Approve/Execute/Cancel on the remote listener,
+        // so this page only shows the run log; changes are requested on the Core host.
+        RunButton.IsEnabled = false;
+        Note.Text = session is null
+            ? unavailableReason ?? "Strumenti non disponibili."
+            : "Da questo PC puoi consultare il registro delle esecuzioni. Le modifiche si richiedono sul computer che ospita il Core: qui il Core le rifiuta per progetto.";
     }
 
     public async Task RefreshAsync()

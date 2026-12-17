@@ -84,6 +84,7 @@ pub struct Daemon {
     pub(crate) google_api_port: std::sync::OnceLock<u16>,
     pub(crate) oauth_pending: std::sync::Mutex<jarvis_domain::oauth::Pendings>,
     pub(crate) tool_caps: Arc<crate::tool_cap::ToolCaps>,
+    pub(crate) device_tasks: crate::device_tool_svc::DeviceTasks,
     pub(crate) proposals:
         std::sync::Mutex<std::collections::HashMap<uuid::Uuid, crate::tools::Proposal>>,
     model_in_flight: std::sync::atomic::AtomicU32,
@@ -212,6 +213,7 @@ impl Daemon {
             oauth_pending: std::sync::Mutex::default(),
             tool_caps: Arc::default(),
             proposals: std::sync::Mutex::default(),
+            device_tasks: crate::device_tool_svc::DeviceTasks::default(),
             model_in_flight: std::sync::atomic::AtomicU32::new(0),
             model_requests: std::sync::Mutex::default(),
         })
@@ -432,6 +434,11 @@ impl Daemon {
             .add_service(ToolServiceServer::new(crate::tools::ReadOnlyTools(
                 svc.clone(),
             )))
+            .add_service(
+                jarvis_contracts::v1::device_tool_service_server::DeviceToolServiceServer::new(
+                    crate::device_tool_svc::DeviceTools(svc.clone()),
+                ),
+            )
             .add_service(AgentServiceServer::new(crate::agent_svc::ReadOnlyAgents(
                 svc.clone(),
             )))
