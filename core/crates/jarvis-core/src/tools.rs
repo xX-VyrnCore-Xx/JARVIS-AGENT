@@ -214,6 +214,12 @@ impl ToolService for Svc {
         &self,
         req: Request<ProposeRequest>,
     ) -> Result<Response<ProposeResponse>, Status> {
+        // Device targets belong to ADR-035 and are not served yet: refuse instead of running a Core tool by mistake.
+        if !req.get_ref().device_id.is_empty() {
+            return Err(Status::unimplemented(
+                "device tools are not available in this Core yet",
+            ));
+        }
         let tool_name = req.get_ref().tool.clone();
         let m = tool::manifest(&tool_name).ok_or_else(|| bad(&ToolError::UnknownTool))?;
         let principal = self

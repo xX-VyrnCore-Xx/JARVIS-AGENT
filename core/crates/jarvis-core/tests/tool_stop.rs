@@ -74,6 +74,7 @@ fn read_req(path: &str) -> ProposeRequest {
             name: "path".into(),
             value: path.into(),
         }],
+        device_id: String::new(),
     }
 }
 

@@ -1,0 +1,46 @@
+name: regen-swift-contracts
+
+# Regenerates the committed Swift contract bindings when a pull request from a claude/* branch changes contracts/proto,
+# and commits them to that branch (the macOS gate fails on stale bindings). It can also be started by hand for a branch.
+# Pushes made with the workflow token do not start new runs: push any commit afterwards to get a fresh CI run.
+on:
+  pull_request:
+    paths: ["contracts/proto/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: regen-swift-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  regen:
+    # Same-repository branches under claude/ only: a fork never gets a write token and nothing else is rewritten.
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'claude/')) }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - name: Select the newest installed Xcode (swift packages need tools 6.2+)
+        run: |
+          x="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$x"
+          swift --version
+      - run: brew install protobuf
+      - name: Regenerate
+        run: scripts/gen_swift_contracts.sh
+      - name: Commit the regenerated bindings
+        run: |
+          if git diff --quiet -- apps/macos/JarvisApp/Sources/JarvisCoreAPI/Generated && [ -z "$(git ls-files --others --exclude-standard apps/macos/JarvisApp/Sources/JarvisCoreAPI/Generated)" ]; then
+            echo "Swift bindings already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/macos/JarvisApp/Sources/JarvisCoreAPI/Generated
+          git commit -m "chore: regenerate Swift contract bindings"
+          git push

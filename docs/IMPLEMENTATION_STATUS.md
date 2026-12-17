@@ -533,3 +533,10 @@ Not done: weather and next events (need M06 connectors, no placeholder values), 
 
 `Jarvis.Domain/Tools.cs` (`ToolSession`, `IToolBackend`, `ToolCatalog`), `Jarvis.App/CoreToolBackend.cs` (real `ToolService`: Propose → Approve → Execute, nonce kept inside the backend, never shown or logged), `ToolsView` and a `ContentDialog` that shows risk, exact target, the Core's diff and the digest; **Annulla is the default button** so Enter/Esc never approve. Reads run at once; the only write tool (`fs.write`) always needs the confirmation; declining cancels the run on the Core. The recent-runs list is the Core's own `ListRuns`.
 `ToolSessionTests` (7 tests, test double marked) are written but not run on this Linux host: only `windows-gate` runs them. Not built: other tool families of the blueprint (audio, windows, power, ...), a risk-coloured modal, an audit-log viewer, "Mostra comando completo". Never opened on a real desktop.
+
+## Device tools: contract written (ADR-035, REQ-TOOL-006..008), Core dispatch not built
+
+* `contracts/proto/jarvis/v1/core.proto`: additive `DeviceToolService` (`Claim`, `Report`), `DeviceTask`, `DeviceTaskStatus`, and `ProposeRequest.device_id`. Rust bindings compile; `cargo check/clippy --workspace --all-targets -D warnings` and `cargo fmt --check` pass on Linux. Not run here: `buf lint`, `buf breaking`, PostgreSQL integration tests, Swift.
+* `jarvis-domain::device_tool`: the allow-list (`device.volume.get/set/mute`, `device.window.layout`), strict argument validation (plain digits 0–100, fixed words), risk assessment (a model label can only raise it) and the postcondition check; 7 unit tests pass.
+* The Core refuses any `ProposeRequest` with a `device_id` (`UNIMPLEMENTED`) until the dispatch exists, so nothing runs by mistake. `device.*` tool names are unknown to the Core manifest and are refused as well.
+* Open: Core-side run state and token minting for device targets, mutual-TLS device binding of `device_id`, service registration, audit records, the Windows claim loop and adapters, integration and negative tests, regenerated Swift bindings (macOS).

@@ -415,6 +415,8 @@ message ProposeRequest {
   string principal_id = 1;
   string tool = 2;
   repeated ToolArg args = 3;
+  // Target device for `device.*` tools (ADR-035); empty for Core tools. Must be a paired, not revoked device.
+  string device_id = 4;
 }
 
 message ProposeResponse {
@@ -482,6 +484,63 @@ message ListRunsRequest {
 
 message ListRunsResponse {
   repeated RunInfo runs = 1;
+}
+
+// DeviceToolService: tools that act on a paired device (ADR-035, REQ-TOOL-006..008). The Core proposes, approves
+// (ToolService) and audits; the device only claims a task, runs a LOCAL allow-listed adapter and reports.
+// Served on the remote mutually authenticated listener; the caller is the device principal, and `device_id`
+// must equal the device bound to that certificate or the call is refused. A task is claimable only by the device
+// it names, once, within its short lifetime; a report needs the task's capability token.
+service DeviceToolService {
+  // Long-polls up to `wait_seconds` (0..=30) for a task for this device whose adapter is in `adapters`.
+  rpc Claim(ClaimDeviceTaskRequest) returns (ClaimDeviceTaskResponse);
+  // Reports the result with the value read back from the device; the Core verifies the postcondition.
+  rpc Report(ReportDeviceTaskRequest) returns (ReportDeviceTaskResponse);
+}
+
+message ClaimDeviceTaskRequest {
+  string device_id = 1;
+  uint32 wait_seconds = 2;
+  // Adapters this client build implements; the Core never dispatches anything else.
+  repeated string adapters = 3;
+}
+
+message ClaimDeviceTaskResponse {
+  bool has_task = 1;
+  DeviceTask task = 2;
+}
+
+message DeviceTask {
+  string run_id = 1;
+  string adapter = 2;            // for example device.volume.set
+  repeated ToolArg args = 3;     // the device re-validates every argument itself
+  string params_digest = 4;      // hex; what the approval and the token bind to
+  string capability_token = 5;   // secret, single use, never logged; bound to run, adapter, device and arguments
+  google.protobuf.Timestamp expires_at = 6;
+  uint32 timeout_ms = 7;
+}
+
+enum DeviceTaskStatus {
+  DEVICE_TASK_STATUS_UNSPECIFIED = 0;
+  DEVICE_TASK_STATUS_SUCCEEDED = 1;
+  DEVICE_TASK_STATUS_FAILED = 2;
+  // The device refused: unknown adapter, argument out of range, nothing was changed.
+  DEVICE_TASK_STATUS_REFUSED = 3;
+}
+
+message ReportDeviceTaskRequest {
+  string device_id = 1;
+  string run_id = 2;
+  string capability_token = 3;
+  DeviceTaskStatus status = 4;
+  string previous_value = 5;     // value before the change, so the owner can undo it
+  string observed_value = 6;     // read back after the change; compared with the request by the Core
+  string detail = 7;             // clipped and redacted by the Core
+}
+
+message ReportDeviceTaskResponse {
+  string run_state = 1;          // SUCCEEDED | FAILED | REFUSED
+  bool postcondition_ok = 2;
 }
 
 // ---- Memory (M05) ----
