@@ -21,6 +21,7 @@ public sealed partial class MainWindow : Window
     private readonly string _lockMarker;
     private bool _updatingLock;
     private TrayIcon? _tray;
+    private GlobalHotKey? _hotKey;
     private bool _quitting;
 
     public MainWindow()
@@ -45,6 +46,9 @@ public sealed partial class MainWindow : Window
         Nav.SelectedItem = Nav.MenuItems[0];
         _tick.Tick += (_, _) =>
         {
+            var now = DateTime.Now;
+            ClockText.Text = now.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+            DateText.Text = now.ToString("dddd d MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("it-IT"));
             _lock.Tick();
             RenderLock();
             _link.Tick(DateTimeOffset.UtcNow);
@@ -97,10 +101,17 @@ public sealed partial class MainWindow : Window
                 AppWindow.Hide();
             }
         };
+        _hotKey = new GlobalHotKey(WinRT.Interop.WindowNative.GetWindowHandle(this), GlobalHotKey.Alt, GlobalHotKey.Space, FocusFromShortcut);
+        if (!_hotKey.Registered)
+        {
+            ShortcutNote.Text = "Alt+Spazio non disponibile: già usata da un'altra app";
+        }
+
         _tray = new TrayIcon(WinRT.Interop.WindowNative.GetWindowHandle(this), "JARVIS", ShowFromTray, QuitFromTray);
 
         Closed += (_, _) =>
         {
+            _hotKey?.Dispose();
             _tray?.Dispose();
             _tick.Stop();
             _sync.Stop();
@@ -121,6 +132,17 @@ public sealed partial class MainWindow : Window
         }
 
         Activate();
+    }
+
+    /// <summary>Alt+Space: window to the front, conversation open, cursor in the message box.</summary>
+    private void FocusFromShortcut()
+    {
+        ShowFromTray();
+        if (!_lock.IsLocked)
+        {
+            Nav.SelectedItem = Nav.MenuItems[0];
+            Chat.FocusInput();
+        }
     }
 
     /// <summary>Really quits: removes the tray icon, releases the Core channel and ends the process.</summary>
@@ -186,7 +208,16 @@ public sealed partial class MainWindow : Window
 
     private void OnActivity(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) => _lock.Touch();
 
-    private void OnActivityKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e) => _lock.Touch();
+    private void OnActivityKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        _lock.Touch();
+        if (e.Key == Windows.System.VirtualKey.Escape)
+        {
+            // Esc sends the window back to the background; services (listening, Core link) keep running.
+            AppWindow.Hide();
+            e.Handled = true;
+        }
+    }
 
     private async Task StartChatAsync()
     {

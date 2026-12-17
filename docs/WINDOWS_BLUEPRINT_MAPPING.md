@@ -9,9 +9,9 @@ Status words: DONE = exists and has evidence, PARTIAL, SPEC = only in the specif
 | Blueprint item | JARVIS target | Milestone | Status |
 |---|---|---|---|
 | HUD holographic look, animated core, 4 visual states (1.2, 2.5) | `DESKTOP_DASHBOARDS` REQ-DASH-101/102, `DASHBOARD_VISUAL_SPEC` | M03/M07 | PARTIAL (D3D12 / Metal core with states) |
-| 3-zone layout: top bar, telemetry column (clock, weather, next events), chat + input dock (2.4, 2.6) | `DASHBOARD_VISUAL_SPEC` | M03 | NEW for Windows (clock/weather/events not built) |
-| Palette and typography tokens (2.2, 2.3) | `DESIGN_SYSTEM` | M03 | NEW: tokens to compare with the existing design system before adopting |
-| Global hotkey Alt+Space, Esc hides to tray (1.2, 4.1) | `EXPERIENCE_ARCHITECTURE` | M03 | NEW (tray + hide-to-tray done) |
+| 3-zone layout: top bar, telemetry column (clock, weather, next events), chat + input dock (2.4, 2.6) | `DASHBOARD_VISUAL_SPEC` | M03 | PARTIAL (80 DIP header with identity + real local clock; 280/flex/300 grid with real Core tiles; narrow window hides the side columns. Weather and events need the M06 connectors and are NOT shown, no placeholder data) |
+| Palette and typography tokens (2.2, 2.3) | `DESIGN_SYSTEM` | M03 | The baseline Windows palette (`DASHBOARD_VISUAL_SPEC`: #080F1A / #122235 / #294258 / #40C7F4) is used, not the blueprint's (#050B14, #00E5FF, …): see C-015 |
+| Global hotkey Alt+Space, Esc hides to tray (1.2, 4.1) | `EXPERIENCE_ARCHITECTURE` | M03 | PARTIAL (Alt+Space registered with a visible note if taken; Esc hides; tray + hide-to-tray; not run on a real desktop) |
 | System tray, autostart, `.exe` installer (1.2, 3.1) | `DEPLOYMENT_SPEC` | M03 | PARTIAL (Inno Setup wizard, tray, hide-to-tray, autostart task; not tested on a real desktop) |
 | Wake-word, local Whisper STT, conditional TTS with barge-in (4.1) | `CONVERSATION_INTELLIGENCE`, M07 | M03/M07 | PARTIAL (wake-word + local Whisper + SAPI; barge-in is M07) |
 | Hybrid router local (Ollama) / cloud (3.4) | `MODEL_ROUTER`, `INFERENCE_GATEWAY`, `ZERO_COST_POLICY` | M02 | SPEC (cloud limited to the free tier and budgeted Claude) |

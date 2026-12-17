@@ -3,19 +3,37 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:Jarvis.App"
         Title="JARVIS">
-    <Grid PointerMoved="OnActivity" KeyDown="OnActivityKey">
+    <Grid PointerMoved="OnActivity" KeyDown="OnActivityKey" Background="{StaticResource HudVoidBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <StackPanel Grid.Row="0">
-            <InfoBar x:Name="LinkBar" IsOpen="True" IsClosable="False" Title="Connessione" />
-            <StackPanel Orientation="Horizontal" Spacing="12" Margin="12,0,0,0">
-                <ToggleSwitch x:Name="LockToggle" OnContent="Blocco con Windows Hello attivo" OffContent="Blocco con Windows Hello spento"
-                              Toggled="OnLockToggled" AutomationProperties.Name="Blocco con Windows Hello" />
-                <TextBlock x:Name="LockNotice" VerticalAlignment="Center" TextWrapping="Wrap" />
+        <Grid Grid.Row="0" MinHeight="80" Padding="24,0" ColumnSpacing="16" Background="{StaticResource HudSurfaceBrush}"
+              BorderBrush="{StaticResource HudEdgeBrush}" BorderThickness="0,0,0,1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                <TextBlock Text="JARVIS" FontSize="24" FontWeight="SemiBold" CharacterSpacing="120" Foreground="{StaticResource HudAccentBrush}" />
+                <TextBlock x:Name="ShortcutNote" Text="PERSONAL INTELLIGENCE" FontSize="11" CharacterSpacing="80" Opacity="0.7" />
             </StackPanel>
-        </StackPanel>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0"
+                        AutomationProperties.AccessibilityView="Raw">
+                <TextBlock x:Name="ClockText" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center"
+                           IsTextScaleFactorEnabled="True" />
+                <TextBlock x:Name="DateText" FontSize="12" HorizontalAlignment="Center" Opacity="0.7" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="4">
+                <InfoBar x:Name="LinkBar" IsOpen="True" IsClosable="False" Title="Connessione" MaxWidth="460" />
+                <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+                    <ToggleSwitch x:Name="LockToggle" OnContent="Blocco con Windows Hello attivo" OffContent="Blocco con Windows Hello spento"
+                                  Toggled="OnLockToggled" AutomationProperties.Name="Blocco con Windows Hello" />
+                    <TextBlock x:Name="LockNotice" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="260" />
+                </StackPanel>
+            </StackPanel>
+        </Grid>
         <NavigationView x:Name="Nav" Grid.Row="1" IsBackButtonVisible="Collapsed" IsSettingsVisible="False"
                         PaneDisplayMode="Left" SelectionChanged="OnSelectionChanged">
             <Grid Margin="24">

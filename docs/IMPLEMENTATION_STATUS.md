@@ -523,3 +523,8 @@ What was added (code only, built by CI, never installed or run by hand on a real
 
 Not verified: the wizard UI, the tray icon and its menu, hide-to-tray, autostart, the clean `--quit` path and force-kill on a real desktop session,
 upgrade over an older install, ARM64 (the installer is x64 only). The CI install test does not launch the app.
+
+## Windows HUD layout and global shortcut (compiled by CI only)
+
+`Jarvis.App`: dark HUD tokens (`App.xaml`), 80 DIP header (identity, local clock and date, link bar, lock), Overview as a 280 / flexible / 300 grid with the real Core tiles split left and right of the Direct3D 12 Core (below 1000 DIP the side columns are hidden and the tiles go under the Core), **Alt+Space** (`GlobalHotKey.cs`: window to the front, conversation open, cursor in the message box) and **Esc** (window to the background, services keep running).
+Not done: weather and next events (need M06 connectors, no placeholder values), intermediate 1000–1180 DIP layout, drawers, transcript/transport strip under the Core, event strip, Mica, the Chat page restyle. Never looked at on a real screen: visual quality, the narrow state and the shortcut are unverified.
