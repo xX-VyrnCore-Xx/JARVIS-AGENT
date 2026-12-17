@@ -19,7 +19,7 @@ jobs:
   regen:
     # Same-repository branches under claude/ only: a fork never gets a write token and nothing else is rewritten.
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'claude/')) }}
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

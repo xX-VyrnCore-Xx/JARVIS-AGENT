@@ -81,13 +81,13 @@ jobs:
 
   macos-dmg:
     needs: version
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ env.RELEASE_SHA }}" }
-      - name: Select the newest installed Xcode (Swift packages need tools 6.2+; macos-15 defaults to Xcode 16.4)
+      - name: Select the newest installed Xcode (Swift packages need tools 6.2+; the runner image default may be older)
         run: |
           ls -d /Applications/Xcode_*.app
           x="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"

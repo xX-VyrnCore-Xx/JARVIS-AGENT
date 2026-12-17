@@ -13,14 +13,14 @@ concurrency:
   cancel-in-progress: true
 jobs:
   macos-gate:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: actions/setup-dotnet@v4
         with: { global-json-file: global.json }
-      - name: Select the newest installed Xcode (Swift packages need tools 6.2+; macos-15 defaults to Xcode 16.4)
+      - name: Select the newest installed Xcode (Swift packages need tools 6.2+; the runner image default may be older)
         run: |
           ls -d /Applications/Xcode_*.app
           x="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
