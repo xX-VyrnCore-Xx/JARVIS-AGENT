@@ -1,0 +1,8 @@
+# cargo-audit policy. Run with `--deny warnings` (scripts/audit.sh), so every exception is listed here with its reason.
+[advisories]
+ignore = [
+    # `paste` 1.0.15 is "unmaintained" (not a vulnerability). It is a compile-time proc-macro pulled in only by
+    # candle -> gemm (jarvis-embed, ADR-037); it ships no runtime code and has no fixed release. Re-evaluate when
+    # candle/gemm drop it. Recorded in docs/evidence and ADR-037.
+    "RUSTSEC-2024-0436",
+]
