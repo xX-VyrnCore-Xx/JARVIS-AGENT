@@ -24,6 +24,11 @@ public sealed class SystemReader(GrpcChannel channel, string principalId)
     public async Task<OverviewResponse> RawOverviewAsync(CancellationToken ct = default) =>
         await new SystemService.SystemServiceClient(channel).OverviewAsync(new OverviewRequest(), deadline: Deadline(), cancellationToken: ct).ConfigureAwait(false);
 
+    /// <summary>The latest recorded benchmark summary (policy <c>system.read</c>). Read-only.</summary>
+    public async Task<EvaluationLatestResponse> LatestEvaluationAsync(CancellationToken ct = default) =>
+        await new EvaluationService.EvaluationServiceClient(channel)
+            .LatestAsync(new EvaluationLatestRequest { PrincipalId = principalId }, deadline: Deadline(), cancellationToken: ct).ConfigureAwait(false);
+
     public async Task<IReadOnlyList<ConnectorState>> ConnectorsAsync(CancellationToken ct = default)
     {
         var r = await new ConnectorService.ConnectorServiceClient(channel)
