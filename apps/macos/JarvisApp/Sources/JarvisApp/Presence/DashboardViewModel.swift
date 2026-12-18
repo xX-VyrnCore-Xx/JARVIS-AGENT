@@ -638,8 +638,9 @@ final class DashboardViewModel {
         Task { try? await connection.markDelivered(conversation: t.conversation, seq: t.seq, chars: heard) }
     }
 
-    private func speak(_ turn: ChatTurn, conversation: String) async {
-        guard speakReplies, turn.status == "final", turn.runID.isEmpty || !turn.content.isEmpty else { return }
+    /// `spoken`: the question was said aloud, so the answer is said aloud too (voice in, voice out), even with the «Voce» toggle off.
+    private func speak(_ turn: ChatTurn, conversation: String, spoken: Bool = false) async {
+        guard speakReplies || spoken, turn.status == "final", turn.runID.isEmpty || !turn.content.isEmpty else { return }
         speech.onChange = { [weak self] in self?.refreshPresence() }
         do {
             speakingTurn = (conversation, turn.seq)
@@ -648,10 +649,12 @@ final class DashboardViewModel {
         } catch {
             speakingTurn = nil
             speechNote = "Voce non disponibile: \(error)"
+            // Never fail silently: the owner asked by voice and must see why nothing was said.
+            voiceStatus = speechNote
         }
     }
 
-    func sendChat(_ text: String) async {
+    func sendChat(_ text: String, spoken: Bool = false) async {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !chatBusy, let connection else { return }
         stopSpeaking()
@@ -672,7 +675,7 @@ final class DashboardViewModel {
                 do {
                     let r = try await connection.ask(conversation: id, clientTurnID: clientTurn, text: text)
                     chatTurns.append(r.user); chatTurns.append(r.reply)
-                    await speak(r.reply, conversation: id)
+                    await speak(r.reply, conversation: id, spoken: spoken)
                     return
                 } catch {
                     attempts += 1
@@ -814,13 +817,13 @@ final class DashboardViewModel {
         do {
             let engine = try WhisperEngine.locate()
             let text = try await engine.transcribe(samples, language: "it")
-            if !wakeWordOn { voiceStatus = nil; await sendChat(text); return }
+            if !wakeWordOn { voiceStatus = nil; await sendChat(text, spoken: true); return }
             // Always-listening: only a sentence that starts a request with the name is used; anything else is dropped.
             if awaitingCommand {
                 awaitingCommand = false; voiceStatus = nil
-                await sendChat(WakeWord.match(text)?.command.isEmpty == false ? WakeWord.match(text)!.command : text)
+                await sendChat(WakeWord.match(text)?.command.isEmpty == false ? WakeWord.match(text)!.command : text, spoken: true)
             } else if let m = WakeWord.match(text) {
-                if m.command.isEmpty { awaitingCommand = true; voiceStatus = "Dimmi…" } else { voiceStatus = nil; await sendChat(m.command) }
+                if m.command.isEmpty { awaitingCommand = true; voiceStatus = "Dimmi…" } else { voiceStatus = nil; await sendChat(m.command, spoken: true) }
             }
         } catch {
             if !wakeWordOn { voiceStatus = "\(error)" }
