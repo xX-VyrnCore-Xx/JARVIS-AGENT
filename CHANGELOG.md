@@ -17,6 +17,7 @@ Record versioned changes to specifications and future software.
 - Added: `calendar.event.create` and `gmail.draft.create` (ADR-040), approval-bound, never send; chat may propose both. New optional Google scope `gmail.compose`.
 - Added: read-only network connectors (ADR-044, conflict C-017 resolved): new tool class `NetworkRead`, `weather.now` (Open-Meteo, free, no key) through the egress policy; enable with `--weather-accept-notice`. Not in automations or goals.
 - Added: weather and Wikipedia lookups from plain words in chat and Telegram, answered by the Core itself (deterministic rule, policy gate, audited).
+- Fixed: the release job attaches a DMG built later for the same commit to a release that was published without one (it extends SHA256SUMS and never replaces published files).
 - Added: `news.headlines` (ANSA RSS, five titles) and "ultime notizie" in chat.
 - Added: `wiki.search` (Wikipedia, read-only, same rules as `weather.now`).
 - Added: what the proactive engine announced survives a Core restart (`core.proactive_mark`, migration 0032).
