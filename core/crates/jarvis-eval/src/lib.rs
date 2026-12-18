@@ -8,6 +8,7 @@
 
 pub mod bench;
 pub mod feedback;
+pub mod memory_eval;
 pub mod registry;
 pub mod semantic;
 

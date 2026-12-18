@@ -1,0 +1,283 @@
+{
+ "description": "Small Italian memory-retrieval set, authored by the assistant (not independent, not a benchmark of record). 24 memories, 30 queries: lexical (shares words), paraphrase (no content word in common), none (nothing relevant). Used to compare lexical BM25 with hybrid BM25+embedding ranking.",
+ "memories": [
+  {
+   "id": "m01",
+   "content": "Preferisco il caffè senza zucchero e lo bevo ogni mattina alle sette."
+  },
+  {
+   "id": "m02",
+   "content": "Mia sorella Giulia vive a Torino e lavora come ingegnere del software."
+  },
+  {
+   "id": "m03",
+   "content": "La password del wifi di casa è cambiata il mese scorso; il router è nello studio."
+  },
+  {
+   "id": "m04",
+   "content": "Ogni lunedì alle nove ho la riunione di team con il reparto prodotto."
+  },
+  {
+   "id": "m05",
+   "content": "Sono allergico alle arachidi e devo evitare qualsiasi cibo che le contenga."
+  },
+  {
+   "id": "m06",
+   "content": "La mia auto è una Fiat Panda grigia, l'ultima revisione è stata a marzo."
+  },
+  {
+   "id": "m07",
+   "content": "Il compleanno di mio padre è il 14 settembre, di solito gli regalo un libro."
+  },
+  {
+   "id": "m08",
+   "content": "Per il progetto Atlante la scadenza della prima consegna è il 30 novembre."
+  },
+  {
+   "id": "m09",
+   "content": "Vado in palestra il martedì e il giovedì sera, dopo le diciotto."
+  },
+  {
+   "id": "m10",
+   "content": "Il dentista, dottor Rossi, ha lo studio in via Garibaldi e riceve su appuntamento."
+  },
+  {
+   "id": "m11",
+   "content": "Il mio gatto si chiama Briciola e mangia solo croccantini al pesce."
+  },
+  {
+   "id": "m12",
+   "content": "Uso il portatile con macOS per lavorare e un PC Windows per i giochi."
+  },
+  {
+   "id": "m13",
+   "content": "Quando viaggio preferisco il treno all'aereo e il posto vicino al finestrino."
+  },
+  {
+   "id": "m14",
+   "content": "Il mio abbonamento mensile al cinema scade il giorno cinque di ogni mese."
+  },
+  {
+   "id": "m15",
+   "content": "Parlo italiano e inglese, sto studiando spagnolo la sera con un'app."
+  },
+  {
+   "id": "m16",
+   "content": "L'indirizzo di casa è via Mazzini 12, terzo piano, interno sei."
+  },
+  {
+   "id": "m17",
+   "content": "Non mi piace essere chiamato prima delle otto del mattino, tranne per urgenze."
+  },
+  {
+   "id": "m18",
+   "content": "Il budget mensile per la spesa alimentare è di quattrocento euro."
+  },
+  {
+   "id": "m19",
+   "content": "Il mio medico di base è la dottoressa Bianchi, ambulatorio aperto il mercoledì."
+  },
+  {
+   "id": "m20",
+   "content": "Ho un abbonamento annuale a un servizio di musica in streaming che si rinnova a giugno."
+  },
+  {
+   "id": "m21",
+   "content": "Mio zio Paolo mi ha prestato una bicicletta da corsa che devo restituire in primavera."
+  },
+  {
+   "id": "m22",
+   "content": "Preferisco ricevere i promemoria per messaggio e non per email."
+  },
+  {
+   "id": "m23",
+   "content": "Il codice del progetto Atlante è nel repository interno, ramo principale protetto."
+  },
+  {
+   "id": "m24",
+   "content": "Alla sera cucino spesso la pasta; il mio piatto preferito è la carbonara."
+  }
+ ],
+ "queries": [
+  {
+   "id": "q01",
+   "kind": "lexical",
+   "text": "a che ora bevo il caffè",
+   "relevant": "m01"
+  },
+  {
+   "id": "q02",
+   "kind": "lexical",
+   "text": "dove vive mia sorella Giulia",
+   "relevant": "m02"
+  },
+  {
+   "id": "q03",
+   "kind": "lexical",
+   "text": "quando è la riunione di team",
+   "relevant": "m04"
+  },
+  {
+   "id": "q04",
+   "kind": "lexical",
+   "text": "a quali cibi sono allergico",
+   "relevant": "m05"
+  },
+  {
+   "id": "q05",
+   "kind": "lexical",
+   "text": "di che colore è la mia auto",
+   "relevant": "m06"
+  },
+  {
+   "id": "q06",
+   "kind": "lexical",
+   "text": "quando è il compleanno di mio padre",
+   "relevant": "m07"
+  },
+  {
+   "id": "q07",
+   "kind": "lexical",
+   "text": "scadenza consegna progetto Atlante",
+   "relevant": "m08"
+  },
+  {
+   "id": "q08",
+   "kind": "lexical",
+   "text": "come si chiama il mio gatto",
+   "relevant": "m11"
+  },
+  {
+   "id": "q09",
+   "kind": "lexical",
+   "text": "che giorno scade l'abbonamento al cinema",
+   "relevant": "m14"
+  },
+  {
+   "id": "q10",
+   "kind": "lexical",
+   "text": "qual è il mio indirizzo di casa",
+   "relevant": "m16"
+  },
+  {
+   "id": "q11",
+   "kind": "lexical",
+   "text": "quanto spendo di spesa alimentare al mese",
+   "relevant": "m18"
+  },
+  {
+   "id": "q12",
+   "kind": "lexical",
+   "text": "quando apre l'ambulatorio della dottoressa Bianchi",
+   "relevant": "m19"
+  },
+  {
+   "id": "q13",
+   "kind": "paraphrase",
+   "text": "cosa mi fa stare male se lo mangio",
+   "relevant": "m05"
+  },
+  {
+   "id": "q14",
+   "kind": "paraphrase",
+   "text": "in quale città abita la mia parente ingegnere",
+   "relevant": "m02"
+  },
+  {
+   "id": "q15",
+   "kind": "paraphrase",
+   "text": "quando devo allenarmi",
+   "relevant": "m09"
+  },
+  {
+   "id": "q16",
+   "kind": "paraphrase",
+   "text": "che mezzo preferisco per spostarmi lontano",
+   "relevant": "m13"
+  },
+  {
+   "id": "q17",
+   "kind": "paraphrase",
+   "text": "con che frequenza rinnovo il servizio di streaming musicale",
+   "relevant": "m20"
+  },
+  {
+   "id": "q18",
+   "kind": "paraphrase",
+   "text": "quali lingue conosco",
+   "relevant": "m15"
+  },
+  {
+   "id": "q19",
+   "kind": "paraphrase",
+   "text": "a che ora posso telefonarti senza disturbare",
+   "relevant": "m17"
+  },
+  {
+   "id": "q20",
+   "kind": "paraphrase",
+   "text": "cosa devo ridare a un parente in primavera",
+   "relevant": "m21"
+  },
+  {
+   "id": "q21",
+   "kind": "paraphrase",
+   "text": "come preferisco essere avvisato degli impegni",
+   "relevant": "m22"
+  },
+  {
+   "id": "q22",
+   "kind": "paraphrase",
+   "text": "cosa mangio volentieri a cena",
+   "relevant": "m24"
+  },
+  {
+   "id": "q23",
+   "kind": "paraphrase",
+   "text": "quale computer uso per lo svago",
+   "relevant": "m12"
+  },
+  {
+   "id": "q24",
+   "kind": "paraphrase",
+   "text": "dove si trova la chiave d'accesso della rete internet domestica",
+   "relevant": "m03"
+  },
+  {
+   "id": "q25",
+   "kind": "none",
+   "text": "qual è la capitale dell'Australia",
+   "relevant": null
+  },
+  {
+   "id": "q26",
+   "kind": "none",
+   "text": "come si prepara una torta di mele",
+   "relevant": null
+  },
+  {
+   "id": "q27",
+   "kind": "none",
+   "text": "chi ha vinto il campionato mondiale di calcio nel 2006",
+   "relevant": null
+  },
+  {
+   "id": "q28",
+   "kind": "none",
+   "text": "quanto pesa un elefante africano",
+   "relevant": null
+  },
+  {
+   "id": "q29",
+   "kind": "none",
+   "text": "traduci in francese la parola cavallo",
+   "relevant": null
+  },
+  {
+   "id": "q30",
+   "kind": "none",
+   "text": "qual è la formula chimica dell'acqua ossigenata",
+   "relevant": null
+  }
+ ]
+}

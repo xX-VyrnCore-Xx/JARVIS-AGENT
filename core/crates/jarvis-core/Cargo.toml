@@ -15,6 +15,7 @@ path = "src/main.rs"
 jarvis-contracts = { path = "../jarvis-contracts" }
 jarvis-crypto = { path = "../jarvis-crypto" }
 jarvis-domain = { path = "../jarvis-domain" }
+jarvis-embed = { path = "../jarvis-embed" }
 jarvis-store = { path = "../jarvis-store" }
 prost-types.workspace = true
 thiserror.workspace = true

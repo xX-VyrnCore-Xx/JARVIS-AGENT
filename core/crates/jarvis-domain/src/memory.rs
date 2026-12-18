@@ -234,6 +234,32 @@ pub fn tokens(s: &str) -> Vec<String> {
         .collect()
 }
 
+/// Italian and English function words that carry no topic: a query word like "è" or "the" must not retrieve a memory.
+const STOPWORDS: &[&str] = &[
+    "il", "lo", "la", "le", "li", "gli", "un", "uno", "una", "di", "da", "in", "su", "per", "con",
+    "tra", "fra", "del", "dei", "della", "delle", "dello", "degli", "al", "ai", "alla", "alle",
+    "allo", "agli", "dal", "dai", "dalla", "dalle", "nel", "nei", "nella", "nelle", "sul", "sui",
+    "sulla", "sulle", "che", "chi", "cui", "come", "dove", "quando", "quale", "quali", "quanto",
+    "quanti", "quanta", "quante", "cosa", "perché", "perche", "mi", "ti", "si", "ci", "vi", "ne",
+    "ho", "hai", "ha", "sono", "sei", "è", "e", "ed", "o", "ma", "se", "non", "mio", "mia", "miei",
+    "mie", "tuo", "tua", "suo", "sua", "devo", "deve", "devi", "posso", "può", "puoi", "voglio",
+    "vuoi", "fare", "faccio", "fa", "essere", "stare", "the", "of", "to", "and", "is", "are", "in",
+    "on", "at", "for", "my", "what", "when", "where", "how", "who", "do", "does", "an", "it", "me",
+    "be", "we", "you",
+];
+
+/// Query tokens without function words (what BM25 matches on). Falls back to every token if the query is only function words.
+#[must_use]
+pub fn content_tokens(s: &str) -> Vec<String> {
+    let all = tokens(s);
+    let kept: Vec<String> = all
+        .iter()
+        .filter(|t| !STOPWORDS.contains(&t.as_str()))
+        .cloned()
+        .collect();
+    if kept.is_empty() { all } else { kept }
+}
+
 /// One document offered to the ranker.
 #[derive(Debug, Clone)]
 pub struct Doc {
@@ -270,7 +296,7 @@ pub struct Scored {
 /// Candidates are expected to be filtered by policy BEFORE this call (REQ-RET-002).
 #[must_use]
 pub fn rank(query: &str, docs: &[Doc], excerpt_chars: usize) -> Vec<Scored> {
-    let q = tokens(query);
+    let q = content_tokens(query);
     if q.is_empty() || docs.is_empty() {
         return Vec::new();
     }
@@ -321,6 +347,92 @@ pub fn rank(query: &str, docs: &[Doc], excerpt_chars: usize) -> Vec<Scored> {
             excerpt: excerpt(&d.content, &q, excerpt_chars),
         });
     }
+    out.sort_by(|a, b| b.total.total_cmp(&a.total).then_with(|| a.id.cmp(&b.id)));
+    out
+}
+
+/// Which documents the embedding may add to (or promote in) the ranking. e5 cosines are compressed (see ADR-037), so an
+/// absolute threshold alone is unreliable: a document must clear `floor` AND sit within `margin` of the best cosine.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SemanticGate {
+    /// Minimum cosine to be considered at all.
+    pub floor: f32,
+    /// Maximum distance below the best cosine of this query.
+    pub margin: f32,
+}
+
+/// Reciprocal-rank fusion constant.
+const RRF_K: f64 = 60.0;
+
+/// BM25 fused with an embedding ranking (`cosines[i]` belongs to `docs[i]`; `NaN` or a missing value means "no embedding").
+/// A document enters from either list; `Scored::lexical` stays the BM25 part (0 for a semantic-only hit), so the lexical
+/// evidence is never hidden. Policy filtering is still the caller's job and happens BEFORE this call (REQ-RET-002).
+#[must_use]
+pub fn rank_hybrid(
+    query: &str,
+    docs: &[Doc],
+    cosines: &[f32],
+    gate: SemanticGate,
+    excerpt_chars: usize,
+) -> Vec<Scored> {
+    let lex = rank(query, docs, excerpt_chars);
+    let best = cosines
+        .iter()
+        .copied()
+        .filter(|c| c.is_finite())
+        .fold(f32::MIN, f32::max);
+    let mut sem: Vec<(usize, f32)> = cosines
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(i, c)| {
+            *i < docs.len() && c.is_finite() && *c >= gate.floor && *c >= best - gate.margin
+        })
+        .collect();
+    sem.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    let mut fused: HashMap<&str, (f64, Option<Scored>)> = HashMap::new();
+    for (r, s) in lex.into_iter().enumerate() {
+        #[allow(clippy::cast_precision_loss)]
+        let part = 1.0 / (RRF_K + r as f64 + 1.0);
+        let id = docs.iter().find(|d| d.id == s.id).map(|d| d.id.as_str());
+        if let Some(id) = id {
+            fused.insert(id, (part, Some(s)));
+        }
+    }
+    for (r, (i, _)) in sem.iter().enumerate() {
+        #[allow(clippy::cast_precision_loss)]
+        let part = 1.0 / (RRF_K + r as f64 + 1.0);
+        let d = &docs[*i];
+        fused.entry(d.id.as_str()).or_insert((0.0, None)).0 += part;
+    }
+    let q = content_tokens(query);
+    let mut out: Vec<Scored> = docs
+        .iter()
+        .filter_map(|d| {
+            let (rrf, lexical_hit) = fused.get(d.id.as_str())?.clone();
+            let recency = 0.5_f64.powf(d.age_days.max(0.0) / 90.0);
+            let provenance = if d.confirmed {
+                1.0
+            } else {
+                f64::from(d.confidence.unwrap_or(0.5))
+            };
+            let total = rrf * (1.0 + 0.1 * recency + 0.2 * provenance);
+            Some(match lexical_hit {
+                Some(mut s) => {
+                    s.total = total;
+                    s
+                }
+                None => Scored {
+                    id: d.id.clone(),
+                    lexical: 0.0,
+                    recency,
+                    provenance,
+                    total,
+                    excerpt: excerpt(&d.content, &q, excerpt_chars),
+                },
+            })
+        })
+        .collect();
     out.sort_by(|a, b| b.total.total_cmp(&a.total).then_with(|| a.id.cmp(&b.id)));
     out
 }
@@ -558,5 +670,41 @@ mod tests {
         let r = rank("aurora", &[doc("x", &text, 0.0, true)], 20);
         assert!(r[0].excerpt.contains("aurora") && r[0].excerpt.chars().count() <= 22);
         assert_eq!(normalize("  A   b\nC "), "a b c");
+    }
+
+    #[test]
+    fn hybrid_adds_paraphrases_but_only_within_the_gate() {
+        let docs = [
+            doc("lex", "il caffè del mattino", 0.0, true),
+            doc("para", "sono allergico alle arachidi", 0.0, true),
+            doc("far", "la password del wifi", 0.0, true),
+        ];
+        let gate = SemanticGate {
+            floor: 0.80,
+            margin: 0.03,
+        };
+        // "para" shares no word with the query but is the semantic best; "far" is below the floor/margin.
+        let h = rank_hybrid("caffè", &docs, &[0.85, 0.90, 0.79], gate, 40);
+        let ids: Vec<&str> = h.iter().map(|s| s.id.as_str()).collect();
+        assert!(ids.contains(&"lex") && ids.contains(&"para") && !ids.contains(&"far"));
+        let para = h.iter().find(|s| s.id == "para").unwrap();
+        assert!(
+            para.lexical == 0.0 && para.total > 0.0,
+            "semantic-only hit keeps lexical = 0"
+        );
+        // Nothing clears the floor and nothing matches lexically: no result, never a forced answer.
+        assert!(rank_hybrid("zzz", &docs, &[0.70, 0.71, 0.72], gate, 40).is_empty());
+        // Missing embeddings degrade to pure BM25.
+        let nan = [f32::NAN; 3];
+        assert_eq!(
+            rank_hybrid("caffè", &docs, &nan, gate, 40)
+                .iter()
+                .map(|s| s.id.clone())
+                .collect::<Vec<_>>(),
+            rank("caffè", &docs, 40)
+                .iter()
+                .map(|s| s.id.clone())
+                .collect::<Vec<_>>()
+        );
     }
 }

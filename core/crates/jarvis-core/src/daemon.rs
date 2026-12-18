@@ -86,6 +86,8 @@ pub struct Daemon {
     pub(crate) tool_caps: Arc<crate::tool_cap::ToolCaps>,
     /// Directory holding `latest.json` from `jarvis-eval bench --record`.
     pub(crate) eval_dir: std::sync::OnceLock<std::path::PathBuf>,
+    /// Local embedding model for memory search; absent means lexical search only.
+    pub(crate) memory_embed: std::sync::OnceLock<Arc<crate::memory_embed::MemoryEmbedder>>,
     pub(crate) device_tasks: crate::device_tool_svc::DeviceTasks,
     pub(crate) proposals:
         std::sync::Mutex<std::collections::HashMap<uuid::Uuid, crate::tools::Proposal>>,
@@ -144,6 +146,17 @@ impl Daemon {
             }
         }
         Ok(added)
+    }
+
+    /// Loads the local embedding model (hash-pinned files in `dir`) for hybrid memory search.
+    ///
+    /// # Errors
+    /// The model files are missing, differ from the pinned hashes, or were already set.
+    pub fn set_memory_embedder(&self, dir: &Path) -> Result<(), String> {
+        let m = crate::memory_embed::MemoryEmbedder::load(dir)?;
+        self.memory_embed
+            .set(Arc::new(m))
+            .map_err(|_| "the embedding model is already set".to_owned())
     }
 
     /// Where the latest benchmark summary lives. Set once at startup.
@@ -221,6 +234,7 @@ impl Daemon {
             tool_caps: Arc::default(),
             proposals: std::sync::Mutex::default(),
             eval_dir: std::sync::OnceLock::new(),
+            memory_embed: std::sync::OnceLock::new(),
             device_tasks: crate::device_tool_svc::DeviceTasks::default(),
             model_in_flight: std::sync::atomic::AtomicU32::new(0),
             model_requests: std::sync::Mutex::default(),
