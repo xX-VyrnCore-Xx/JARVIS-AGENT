@@ -174,11 +174,46 @@ fn bench_cmd(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// `jarvis-eval memory --data <json> --model-dir <e5 dir> [--floor f --margin m] [--out file]`.
+fn memory_cmd(args: &[String]) -> ExitCode {
+    let (Some(data), Some(dir)) = (flag(args, "--data"), flag(args, "--model-dir")) else {
+        return fail("memory needs --data <memory_retrieval.json> --model-dir <e5 dir>");
+    };
+    let parse = |n: &str, d: f32| flag(args, n).and_then(|v| v.parse().ok()).unwrap_or(d);
+    let gate = jarvis_domain::memory::SemanticGate {
+        floor: parse("--floor", 0.82),
+        margin: parse("--margin", 0.03),
+    };
+    let data: Value = match std::fs::read_to_string(&data)
+        .map_err(|e| e.to_string())
+        .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+    {
+        Ok(v) => v,
+        Err(e) => return fail(&format!("cannot read the data: {e}")),
+    };
+    let embedder = match jarvis_embed::Embedder::load(&PathBuf::from(dir)) {
+        Ok(m) => m,
+        Err(e) => return fail(&format!("cannot load the embedding model: {e}")),
+    };
+    match jarvis_eval::memory_eval::report(&data, &embedder, gate) {
+        Ok(v) => {
+            let text = serde_json::to_string_pretty(&v).unwrap_or_default();
+            if let Some(Err(e)) = flag(args, "--out").map(|p| std::fs::write(p, &text)) {
+                return fail(&format!("cannot write the report: {e}"));
+            }
+            println!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(&format!("evaluation failed: {e}")),
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("dataset") => dataset_cmd(&args[1..]),
         Some("bench") => bench_cmd(&args[1..]),
+        Some("memory") => memory_cmd(&args[1..]),
         Some("run") if args.len() >= 2 => {
             let root = PathBuf::from(&args[1]);
             let out = flag(&args, "--out").map(PathBuf::from);

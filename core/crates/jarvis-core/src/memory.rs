@@ -21,7 +21,14 @@ use uuid::Uuid;
 
 use crate::service::Svc;
 
-const SEMANTIC: &str = "unavailable: no embedding model configured; results are lexical";
+const SEMANTIC_OFF: &str = "unavailable: no embedding model configured; results are lexical";
+const SEMANTIC_ON: &str = "local multilingual-e5-small fused with BM25 (reciprocal rank)";
+/// Embedding gate chosen on a small authored set (eval/history/memory.json): a candidate needs cosine >= floor and
+/// within `margin` of the best one. Not a general constant: see ADR-039.
+const GATE: memory::SemanticGate = memory::SemanticGate {
+    floor: 0.82,
+    margin: 0.03,
+};
 const CANDIDATE_CAP: i64 = 2000;
 
 fn unavailable(e: &impl std::fmt::Display) -> Status {
@@ -103,7 +110,29 @@ impl crate::Daemon {
                 confidence: m.confidence,
             })
             .collect();
-        let mut ranked = memory::fit_budget(memory::rank(query, &docs, 240), budget);
+        let scored = match self.memory_embed.get().cloned() {
+            None => memory::rank(query, &docs, 240),
+            Some(model) => {
+                let items: Vec<(String, i64, String)> = rows
+                    .iter()
+                    .map(|m| (m.memory_id.to_string(), m.updated_at, m.content.clone()))
+                    .collect();
+                let q = query.to_owned();
+                match tokio::task::spawn_blocking(move || model.cosines(&q, &items)).await {
+                    Ok(Ok(cos)) => memory::rank_hybrid(query, &docs, &cos, GATE, 240),
+                    // The embedding is an addition: if it fails the search still answers, lexically.
+                    Ok(Err(e)) => {
+                        tracing::warn!(error = %e, "memory embedding failed; lexical search only");
+                        memory::rank(query, &docs, 240)
+                    }
+                    Err(e) => {
+                        tracing::warn!(error = %e, "memory embedding task failed; lexical search only");
+                        memory::rank(query, &docs, 240)
+                    }
+                }
+            }
+        };
+        let mut ranked = memory::fit_budget(scored, budget);
         ranked.truncate(limit);
         let hits = ranked
             .into_iter()
@@ -248,7 +277,12 @@ impl MemoryService for Svc {
             no_result: hits.is_empty(),
             hits,
             candidates: u32::try_from(candidates).unwrap_or(u32::MAX),
-            semantic_index: SEMANTIC.into(),
+            semantic_index: if self.0.memory_embed.get().is_some() {
+                SEMANTIC_ON
+            } else {
+                SEMANTIC_OFF
+            }
+            .into(),
         }))
     }
 

@@ -25,6 +25,7 @@ struct Args {
     owner_principal: Option<String>,
     workspace: Option<PathBuf>,
     eval_dir: Option<PathBuf>,
+    embed_model_dir: Option<PathBuf>,
     oauth_token_endpoint: Option<String>,
     google_api_port: Option<u16>,
     nim: Option<Nim>,
@@ -53,6 +54,7 @@ fn parse() -> Result<Args, String> {
     let (mut remote_addr, mut identity_dir) = (None, None);
     let mut workspace = None;
     let mut eval_dir = None;
+    let mut embed_model_dir = None;
     let mut oauth_token_endpoint = None;
     let mut google_api_port = None;
     let (mut owner_principal, mut nim_key, mut nim_model, mut nim_accept) =
@@ -77,6 +79,7 @@ fn parse() -> Result<Args, String> {
             }
             "--workspace-root" => workspace = Some(PathBuf::from(val()?)),
             "--eval-dir" => eval_dir = Some(PathBuf::from(val()?)),
+            "--embed-model-dir" => embed_model_dir = Some(PathBuf::from(val()?)),
             // Test seam: a loopback http endpoint standing in for Google's token endpoint.
             "--oauth-token-endpoint" => oauth_token_endpoint = Some(val()?),
             "--google-api-test-port" => {
@@ -115,6 +118,7 @@ fn parse() -> Result<Args, String> {
         owner_principal,
         workspace,
         eval_dir,
+        embed_model_dir,
         oauth_token_endpoint,
         google_api_port,
         nim: match (nim_key, nim_model) {
@@ -570,6 +574,10 @@ async fn main() -> std::process::ExitCode {
         if let Some(dir) = &args.eval_dir {
             daemon.set_eval_dir(dir);
             tracing::info!(dir = %dir.display(), "benchmark summary directory set");
+        }
+        if let Some(dir) = &args.embed_model_dir {
+            daemon.set_memory_embedder(dir)?;
+            tracing::info!(dir = %dir.display(), "local embedding model loaded for memory search");
         }
         if let Some(nim) = &args.nim {
             configure_nim(&daemon, nim, args.owner_principal.as_deref()).await?;

@@ -1272,6 +1272,7 @@ dependencies = [
  "jarvis-contracts",
  "jarvis-crypto",
  "jarvis-domain",
+ "jarvis-embed",
  "jarvis-store",
  "jarvis-testkit",
  "jarvis-worker",
