@@ -1,0 +1,7 @@
+; Copy to export_presets.cfg and fill in on the machine that builds the APK. The keystore and its password are never
+; committed. Needs Godot 4.4 export templates, the Android build template and the Godot OpenXR Vendors plugin (Meta).
+[preset.0]
+name="Quest 3"
+platform="Android"
+runnable=true
+export_path="build/JARVIS-quest.apk"
