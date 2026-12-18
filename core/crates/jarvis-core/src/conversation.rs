@@ -133,6 +133,13 @@ pub(crate) fn local_time_text(unix: i64) -> String {
         .unwrap_or_else(|| format!("unix time {unix} (UTC)"))
 }
 
+/// Told to the model only when the owner has connected Google Calendar with the write permission (ADR-040).
+const PROPOSAL_NOTE: &str = "If the owner asks you to add an event to their calendar and you know the title, the start and the end \
+    (ask for what is missing, and for the end assume one hour when they gave only a start), finish your reply with exactly one line: \
+    [[JARVIS-PROPOSAL calendar.event.create {\"summary\":\"...\",\"start\":\"2026-12-20T20:00:00+01:00\",\"end\":\"2026-12-20T21:00:00+01:00\"}]] \
+    Dates are RFC 3339 with the UTC offset shown in the current local time; add \"description\" only if the owner gave one. \
+    This only proposes: the owner approves it afterwards, you cannot create the event yourself, and you must not say it was created.";
+
 /// What the assistant is told about itself and the present moment, on every request: identity, local time, and the state of
 /// the Core and its network. Only facts the Core really holds; it never claims more.
 fn situation_text(now_local: &str, phase: &str, online: bool) -> String {
@@ -631,14 +638,127 @@ impl Daemon {
         }
     }
 
-    /// The answer to one user turn. Never panics, never fabricates: every branch is a real result
-    /// or an explicit statement of why there is none.
+    /// The answer to one user turn plus the run of a proposal the model asked for, if any (ADR-040). The marker never reaches
+    /// the owner; only a proposal that passes policy and validation does, and it waits for the owner's approval.
+    #[allow(clippy::type_complexity)]
     async fn answer(
         self: &Arc<Self>,
         principal: &str,
         conv: Uuid,
         class: &str,
         user: &StoredTurn,
+        restricted: bool,
+    ) -> Result<
+        (
+            String,
+            &'static str,
+            &'static str,
+            Option<(String, String)>,
+            Option<Uuid>,
+        ),
+        GrpcStatus,
+    > {
+        let (text, status, path, who) = self
+            .answer_inner(principal, conv, class, user, restricted)
+            .await?;
+        if path != "model" || status != "final" {
+            return Ok((text, status, path, who, None));
+        }
+        let (text, run) = self
+            .proposal_from_reply(principal, italian(&user.content), &text, !restricted)
+            .await;
+        Ok((text, status, path, who, run))
+    }
+
+    #[doc(hidden)]
+    pub async fn proposal_from_reply(
+        self: &Arc<Self>,
+        principal: &str,
+        it: bool,
+        reply: &str,
+        allowed: bool,
+    ) -> (String, Option<Uuid>) {
+        use jarvis_domain::{proposal, tool};
+        let (mut text, found) = proposal::extract(reply);
+        let note = |why: String| {
+            say(
+                it,
+                format!("Non ho potuto preparare la proposta: {why}."),
+                format!("I could not prepare the proposal: {why}."),
+            )
+        };
+        let join = |text: &mut String, more: String| {
+            if !text.is_empty() {
+                text.push_str("\n\n");
+            }
+            text.push_str(&more);
+        };
+        let Some(p) = found else {
+            if text.is_empty() && reply.contains(proposal::MARKER) {
+                text = note(say(
+                    it,
+                    "la richiesta non era completa".into(),
+                    "the request was incomplete".into(),
+                ));
+            }
+            return (text, None);
+        };
+        if !allowed {
+            return (text, None);
+        }
+        // Only tools that act outside the Core can be proposed this way, and each goes through policy and validation.
+        let Some(m) =
+            tool::manifest(&p.tool).filter(|m| m.side_effect == tool::SideEffect::External)
+        else {
+            join(
+                &mut text,
+                note(say(
+                    it,
+                    "strumento non consentito".into(),
+                    "tool not allowed".into(),
+                )),
+            );
+            return (text, None);
+        };
+        if let Err(e) = crate::stream::authorize(self, principal, &format!("tool.{}", m.name)).await
+        {
+            join(&mut text, note(e.message().to_owned()));
+            return (text, None);
+        }
+        match self.propose_tool(principal, m, p.args).await {
+            Ok(r) => {
+                join(
+                    &mut text,
+                    say(
+                        it,
+                        format!(
+                            "Proposta (rischio {}):\n{}Non ho creato nulla: serve la tua approvazione.",
+                            r.risk, r.diff
+                        ),
+                        format!(
+                            "Proposal (risk {}):\n{}Nothing was created: your approval is required.",
+                            r.risk, r.diff
+                        ),
+                    ),
+                );
+                (text, Uuid::parse_str(&r.run_id).ok())
+            }
+            Err(e) => {
+                join(&mut text, note(e.message().to_owned()));
+                (text, None)
+            }
+        }
+    }
+
+    /// The answer to one user turn. Never panics, never fabricates: every branch is a real result
+    /// or an explicit statement of why there is none.
+    async fn answer_inner(
+        self: &Arc<Self>,
+        principal: &str,
+        conv: Uuid,
+        class: &str,
+        user: &StoredTurn,
+        restricted: bool,
     ) -> Result<(String, &'static str, &'static str, Option<(String, String)>), GrpcStatus> {
         let hist: Vec<StoredTurn> = self
             .store
@@ -733,6 +853,12 @@ impl Daemon {
                     role: "system",
                     content: self.situation(),
                 }];
+                if !restricted && self.calendar_write_enabled(principal).await {
+                    messages.push(Message {
+                        role: "system",
+                        content: PROPOSAL_NOTE.to_owned(),
+                    });
+                }
                 if !known.is_empty() {
                     messages.push(Message {
                         role: "system",
@@ -874,8 +1000,10 @@ impl Daemon {
                 {
                     Some((text, status, path, run)) => (text, status, path, None, run),
                     None => {
-                        let a = self.answer(principal, conv, &class, &user).await?;
-                        (a.0, a.1, a.2, a.3, None)
+                        let a = self
+                            .answer(principal, conv, &class, &user, restricted)
+                            .await?;
+                        (a.0, a.1, a.2, a.3, a.4)
                     }
                 }
             };

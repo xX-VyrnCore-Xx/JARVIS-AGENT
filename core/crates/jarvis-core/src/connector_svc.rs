@@ -588,6 +588,17 @@ impl Daemon {
         }
     }
 
+    /// Whether the owner connected Google Calendar with the permission to write events.
+    pub(crate) async fn calendar_write_enabled(&self, principal: &str) -> bool {
+        matches!(
+            self.store.connector_account(PROVIDER, principal).await,
+            Ok(Some(a)) if a.state.dispatchable()
+                && a.granted_scopes
+                    .split_whitespace()
+                    .any(|s| s == "https://www.googleapis.com/auth/calendar.events")
+        )
+    }
+
     pub(crate) async fn read_google(
         &self,
         principal: &str,

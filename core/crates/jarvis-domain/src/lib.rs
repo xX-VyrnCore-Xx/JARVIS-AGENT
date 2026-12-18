@@ -26,6 +26,7 @@ pub mod plan;
 mod policy;
 mod ports;
 pub mod profile;
+pub mod proposal;
 pub mod queue;
 pub mod reason;
 pub mod reference;
