@@ -158,7 +158,7 @@ private struct RunCard: View {
                     .buttonStyle(.borderedProminent).tint(DS.Palette.cyan)
                 Button("Rifiuta") { Task { await model.decide(run: runID, approve: false) } }
                     .buttonStyle(.bordered)
-                Text("Nulla è stato modificato finché non approvi.").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+                Text("Non è stato fatto nulla finché non approvi.").font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
             } else if let state {
                 StatusDot(tone: tone(state))
                 Text(label(state)).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
