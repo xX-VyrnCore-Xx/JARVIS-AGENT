@@ -77,6 +77,7 @@ public sealed partial class MainWindow : Window
             _link.Tick(DateTimeOffset.UtcNow);
             RefreshLink();
         };
+        VersionText.Text = AppVersion();
         _tick.Start();
         RefreshLink();
 
@@ -259,6 +260,7 @@ public sealed partial class MainWindow : Window
     private void RefreshLink()
     {
         LinkText.Text = _shell.LinkText;
+        StatusText.Text = _shell.LinkText;
         LinkDot.Fill = new SolidColorBrush(_shell.Link switch
         {
             LinkKind.Online => Windows.UI.Color.FromArgb(255, 0x3D, 0xD6, 0x8C),
@@ -266,9 +268,18 @@ public sealed partial class MainWindow : Window
             LinkKind.Stale => Windows.UI.Color.FromArgb(255, 0xF5, 0xB0, 0x3A),
             _ => Windows.UI.Color.FromArgb(255, 0x40, 0xC7, 0xF4),
         });
+        StatusDot.Fill = LinkDot.Fill;
     }
 
     private readonly Dictionary<Section, ToggleButton> _pills = [];
+
+    /// <summary>The release number when the build carries one ("v0.8.34"), nothing otherwise: no invented version.</summary>
+    private static string AppVersion()
+    {
+        var v = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(MainWindow).Assembly)?.InformationalVersion;
+        var clean = v?.Split('+')[0];
+        return string.IsNullOrWhiteSpace(clean) || clean.StartsWith("1.0.0", StringComparison.Ordinal) ? "" : "v" + clean;
+    }
 
     private static Symbol IconOf(Section s) => s switch
     {
