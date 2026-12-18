@@ -6,7 +6,7 @@
 use std::sync::{Arc, Mutex};
 
 use jarvis_core::Daemon;
-use jarvis_core::proactive::{Config, State, security_snapshot, security_tick, tick};
+use jarvis_core::proactive::{Config, State, learn_tick, security_snapshot, security_tick, tick};
 use jarvis_core::telegram;
 use jarvis_domain::Clock;
 use jarvis_domain::proactive::Upcoming;
@@ -115,6 +115,7 @@ async fn the_brief_and_the_reminders_go_out_once_and_never_while_autonomy_is_sus
         brief_at_min: Some(8 * 60),
         remind_lead_secs: Some(15 * 60),
         security: false,
+        learn: false,
         tick_secs: 60,
     };
     let events = vec![ev("Dentista", T + 600), ev("Cena", T + 11 * 3_600)];
@@ -202,6 +203,7 @@ async fn a_new_paired_device_is_reported_once_and_the_first_reading_is_only_a_ba
         brief_at_min: None,
         remind_lead_secs: None,
         security: true,
+        learn: false,
         tick_secs: 60,
     };
     let mut st = State::default();
@@ -245,4 +247,91 @@ async fn a_new_paired_device_is_reported_once_and_the_first_reading_is_only_a_ba
     // A store that cannot be read concludes nothing.
     security_tick(&d, &cfg, &tg, &mut st, T + 2_800, TZ, async || None).await;
     assert_eq!(count(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tool_that_keeps_failing_becomes_one_stored_proposal_and_one_notice() {
+    let cl = Cluster::start();
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    let d = Daemon::new(store.clone(), Arc::new(Real), None);
+    d.start().await.unwrap();
+    let t = OffsetDateTime::from_unix_timestamp(T).unwrap();
+    store
+        .register_principal("owner", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let port = bot_api(seen.clone()).await;
+    let tg = telegram::Config {
+        token: "TEST-TOKEN".into(),
+        allowed: vec![11],
+        principal: "owner".into(),
+        test_port: Some(port),
+        poll_secs: 1,
+    };
+    let cfg = Config {
+        brief_at_min: None,
+        remind_lead_secs: None,
+        security: false,
+        learn: true,
+        tick_secs: 60,
+    };
+    // Three failures of one tool, one of another, and a success: only the first is a pattern.
+    for (tool, end) in [
+        ("calendar.event.create", "FAILED"),
+        ("calendar.event.create", "FAILED"),
+        ("calendar.event.create", "FAILED"),
+        ("file.write", "FAILED"),
+        ("file.write", "SUCCEEDED"),
+    ] {
+        let run = store
+            .create_tool_run(
+                &jarvis_store::NewRun {
+                    principal: "owner",
+                    tool,
+                    target: "-",
+                    params_digest: [7; 32],
+                    risk: "high",
+                    expect_sha256: None,
+                    state: "READY",
+                },
+                t,
+            )
+            .await
+            .unwrap();
+        store
+            .transition_tool_run(run, "READY", "RUNNING", None, None, t)
+            .await
+            .unwrap();
+        store
+            .transition_tool_run(run, "RUNNING", end, None, Some("http 500"), t)
+            .await
+            .unwrap();
+    }
+    let mut st = State::default();
+    learn_tick(&d, &cfg, &tg, &mut st, T, TZ).await;
+    let texts: Vec<String> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|b| {
+            serde_json::from_str::<serde_json::Value>(b).unwrap()["text"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(texts.len(), 1, "{texts:?}");
+    assert!(texts[0].contains("calendar.event.create") && texts[0].contains("3 volte"));
+    assert!(texts[0].contains("non ho cambiato nulla"));
+
+    // Looked at again later the same day: the same tool is not announced twice.
+    learn_tick(&d, &cfg, &tg, &mut st, T + 4_000, TZ).await;
+    assert_eq!(seen.lock().unwrap().len(), 1);
+
+    // The kill switch holds it back.
+    store.suspend_autonomy("owner", t).await.unwrap();
+    let mut st2 = State::default();
+    learn_tick(&d, &cfg, &tg, &mut st2, T, TZ).await;
+    assert_eq!(seen.lock().unwrap().len(), 1);
 }

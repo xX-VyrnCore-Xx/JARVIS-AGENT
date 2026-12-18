@@ -189,6 +189,23 @@ impl Store {
             .collect())
     }
 
+    /// `(tool, short reason)` of runs that ended FAILED or UNKNOWN_EFFECT since `since`, newest first (at most 200).
+    pub async fn failed_tool_runs_since(
+        &self,
+        since: OffsetDateTime,
+    ) -> Result<Vec<(String, String)>, StoreError> {
+        let c = self.pool().get().await?;
+        Ok(c.query(
+            "select tool, coalesce(detail, '') from core.tool_run
+             where state in ('FAILED', 'UNKNOWN_EFFECT') and updated_at >= $1 order by updated_at desc limit 200",
+            &[&since],
+        )
+        .await?
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect())
+    }
+
     /// Runs that were mid-flight when the previous Core stopped.
     pub async fn interrupted_tool_runs(&self) -> Result<Vec<RunRow>, StoreError> {
         let c = self.pool().get().await?;

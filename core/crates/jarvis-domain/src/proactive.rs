@@ -159,6 +159,60 @@ pub fn security_may_notify(in_quiet_hours: bool, notice: &str) -> bool {
     !in_quiet_hours || notice.starts_with("ALLARME")
 }
 
+/// A tool that keeps failing: what the owner is told, and what is stored as a proposal for them to review.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Suggestion {
+    /// Tool name.
+    pub tool: String,
+    /// Failures in the window.
+    pub count: usize,
+    /// The reason of the most recent failure (already short; the store redacts it).
+    pub detail: String,
+}
+
+/// Tools with at least `min` failures. `failures` is `(tool, reason)`, newest first. Most failures first, then by name.
+#[must_use]
+pub fn recurring_failures(failures: &[(String, String)], min: usize) -> Vec<Suggestion> {
+    let mut out: Vec<Suggestion> = Vec::new();
+    for (tool, detail) in failures {
+        if let Some(s) = out.iter_mut().find(|s| &s.tool == tool) {
+            s.count += 1;
+        } else {
+            out.push(Suggestion {
+                tool: tool.clone(),
+                count: 1,
+                detail: detail.clone(),
+            });
+        }
+    }
+    out.retain(|s| s.count >= min);
+    out.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.tool.cmp(&b.tool)));
+    out
+}
+
+/// The proposal text stored for the owner's review. It only describes; it changes nothing.
+#[must_use]
+pub fn suggestion_proposal(s: &Suggestion) -> String {
+    let why = if s.detail.is_empty() {
+        "motivo non registrato"
+    } else {
+        s.detail.as_str()
+    };
+    format!(
+        "Lo strumento {} è fallito {} volte nelle ultime 24 ore (ultimo motivo: {why}). Verificare la causa e coprire la correzione con un test di regressione prima di approvare.",
+        s.tool, s.count
+    )
+}
+
+/// The notice sent to the owner.
+#[must_use]
+pub fn compose_suggestion(s: &Suggestion) -> String {
+    format!(
+        "Suggerimento: lo strumento {} è fallito {} volte nelle ultime 24 ore. L'ho salvato come proposta di miglioramento da rivedere; non ho cambiato nulla.",
+        s.tool, s.count
+    )
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -288,5 +342,26 @@ mod tests {
             true,
             "ALLARME: la catena di audit non è integra (x)."
         ));
+    }
+
+    #[test]
+    fn a_tool_is_suggested_only_when_it_keeps_failing() {
+        let f = |t: &str, d: &str| (t.to_owned(), d.to_owned());
+        let rows = vec![
+            f("calendar.event.create", "http 500"),
+            f("file.write", "disk full"),
+            f("calendar.event.create", "http 500"),
+            f("calendar.event.create", "timeout"),
+            f("file.write", "disk full"),
+        ];
+        let s = recurring_failures(&rows, 3);
+        assert_eq!(s.len(), 1);
+        assert_eq!(s[0].tool, "calendar.event.create");
+        assert_eq!(s[0].count, 3);
+        assert_eq!(s[0].detail, "http 500", "the newest reason");
+        assert_eq!(recurring_failures(&rows, 2).len(), 2);
+        assert!(recurring_failures(&[], 1).is_empty());
+        assert!(compose_suggestion(&s[0]).contains("non ho cambiato nulla"));
+        assert!(suggestion_proposal(&s[0]).contains("test di regressione"));
     }
 }
