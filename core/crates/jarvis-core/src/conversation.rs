@@ -769,6 +769,7 @@ impl Daemon {
         let (action, label) = match &lookup {
             Lookup::Weather(_) => ("tool.weather.now", "meteo"),
             Lookup::Wiki(_) => ("tool.wiki.search", "Wikipedia"),
+            Lookup::News => ("tool.news.headlines", "le notizie"),
         };
         let allowed = match self.store.authorize(principal, action).await {
             Ok(decision) => {
@@ -791,6 +792,7 @@ impl Daemon {
         let result = match &lookup {
             Lookup::Weather(p) => self.weather_now(p).await,
             Lookup::Wiki(q) => self.wiki_now(q).await,
+            Lookup::News => self.news_now().await,
         };
         let text = match result {
             Ok(t) => t,

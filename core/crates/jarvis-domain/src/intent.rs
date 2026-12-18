@@ -29,6 +29,8 @@ pub enum Lookup {
     Weather(String),
     /// A Wikipedia search.
     Wiki(String),
+    /// Front-page headlines.
+    News,
 }
 
 fn clean_phrase(s: &str) -> String {
@@ -88,6 +90,21 @@ pub fn lookup_request(text: &str) -> Option<Lookup> {
         };
         return (crate::wiki::valid_query(&q) && q.split_whitespace().count() <= 8)
             .then_some(Lookup::Wiki(q));
+    }
+    let first = l.trim_matches(|c: char| !c.is_alphanumeric());
+    if matches!(
+        first,
+        "notizie"
+            | "ultime notizie"
+            | "le notizie"
+            | "dammi le notizie"
+            | "che notizie ci sono"
+            | "titoli di oggi"
+            | "news"
+            | "latest news"
+            | "headlines"
+    ) {
+        return Some(Lookup::News);
     }
     let weather = ["che tempo fa", "meteo", "previsioni", "weather"];
     let (m, _) = weather
@@ -542,6 +559,8 @@ mod tests {
             w("cerca Alan Turing su wikipedia"),
             Some(Lookup::Wiki("Alan Turing".into()))
         );
+        assert_eq!(w("Ultime notizie?"), Some(Lookup::News));
+        assert_eq!(w("notizie sul mio progetto di fisica"), None);
         assert_eq!(w("meteo"), None);
         assert_eq!(w("ciao come stai"), None);
         assert_eq!(w("meteo a <script>"), None);

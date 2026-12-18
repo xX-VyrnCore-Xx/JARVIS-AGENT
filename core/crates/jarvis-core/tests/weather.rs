@@ -48,10 +48,10 @@ async fn server(geo: &'static str) -> (u16, Arc<Mutex<Vec<String>>>) {
                 }
                 let text = String::from_utf8_lossy(&buf).into_owned();
                 let line = text.lines().next().unwrap_or_default().to_owned();
-                let body = if line.contains("/v1/search") {
-                    geo
-                } else {
+                let body = if line.contains("/v1/forecast") {
                     FORECAST
+                } else {
+                    geo
                 };
                 s3.lock().unwrap().push(line);
                 let reply = format!(
@@ -214,4 +214,35 @@ async fn wikipedia_search_needs_an_enabled_connector_and_refuses_bad_phrases() {
     let lines = seen.lock().unwrap().clone();
     assert_eq!(lines.len(), 1);
     assert!(lines[0].contains("srsearch=Turing"), "{}", lines[0]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn news_headlines_come_only_from_an_enabled_connector() {
+    const RSS: &str = "<rss><channel><title>Feed</title><item><title><![CDATA[Uno]]></title></item><item><title>Due &amp; tre</title></item></channel></rss>";
+    let (_cl, store, d) = boot().await;
+    let (port, seen) = server(RSS).await;
+    assert_eq!(
+        d.news_with("127.0.0.1", port, false).await,
+        Err("egress_denied")
+    );
+    assert!(seen.lock().unwrap().is_empty());
+    let now = OffsetDateTime::now_utc();
+    let id = store
+        .register_connector(
+            "127.0.0.1",
+            port,
+            &[jarvis_core::news::PURPOSE],
+            DataClass::Internal,
+            jarvis_core::news::NOTICE,
+            now,
+        )
+        .await
+        .unwrap();
+    store
+        .enable_connector(id, notice_digest(jarvis_core::news::NOTICE), "owner", now)
+        .await
+        .unwrap();
+    let text = d.news_with("127.0.0.1", port, false).await.unwrap();
+    assert_eq!(text, "- Uno\n- Due & tre\nFonte: ANSA.");
+    assert_eq!(seen.lock().unwrap().len(), 1);
 }

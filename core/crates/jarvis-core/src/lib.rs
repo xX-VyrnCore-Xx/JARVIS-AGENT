@@ -21,6 +21,7 @@ pub mod inference;
 pub mod kek;
 mod memory;
 mod memory_embed;
+pub mod news;
 pub mod proactive;
 pub mod remote;
 mod security_svc;
