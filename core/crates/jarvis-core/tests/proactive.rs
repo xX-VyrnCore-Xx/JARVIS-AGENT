@@ -1,0 +1,178 @@
+//! The proactive engine (ADR-042) against a stand-in Telegram Bot API and real PostgreSQL: the morning brief and event
+//! reminders go out once, only to the allow-listed ids, and never while the owner's kill switch is on. The calendar is given
+//! as data: what is under test is the decision and the delivery, not Google.
+#![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::sync::{Arc, Mutex};
+
+use jarvis_core::Daemon;
+use jarvis_core::proactive::{Config, State, tick};
+use jarvis_core::telegram;
+use jarvis_domain::Clock;
+use jarvis_domain::proactive::Upcoming;
+use jarvis_store::{PrincipalKind, Store};
+use jarvis_testkit::Cluster;
+use time::OffsetDateTime;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+struct Real;
+impl Clock for Real {
+    fn now(&self) -> OffsetDateTime {
+        OffsetDateTime::now_utc()
+    }
+}
+
+/// A Bot API that records every `sendMessage` body.
+async fn bot_api(seen: Arc<Mutex<Vec<String>>>) -> u16 {
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut s, _)) = l.accept().await else {
+                return;
+            };
+            let seen = seen.clone();
+            tokio::spawn(async move {
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 4096];
+                loop {
+                    let n = s.read(&mut chunk).await.unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                    let Some(p) = buf.windows(4).position(|w| w == b"\r\n\r\n") else {
+                        continue;
+                    };
+                    let head = String::from_utf8_lossy(&buf[..p]).to_lowercase();
+                    let len: usize = head
+                        .lines()
+                        .find_map(|l| {
+                            l.strip_prefix("content-length:")
+                                .map(|v| v.trim().parse().unwrap_or(0))
+                        })
+                        .unwrap_or(0);
+                    if buf.len() >= p + 4 + len {
+                        let text = String::from_utf8_lossy(&buf).into_owned();
+                        let body = text[p + 4..].to_owned();
+                        if text.contains("/sendMessage") {
+                            seen.lock().unwrap().push(body);
+                        }
+                        let ok = r#"{"ok":true,"result":{}}"#;
+                        let _ = s
+                            .write_all(
+                                format!(
+                                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{ok}",
+                                    ok.len()
+                                )
+                                .as_bytes(),
+                            )
+                            .await;
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    port
+}
+
+fn ev(title: &str, start: i64) -> Upcoming {
+    Upcoming {
+        id: format!("{start}|{title}"),
+        title: title.into(),
+        start: Some(start),
+        when: String::new(),
+    }
+}
+
+// 2026-12-18 07:30 UTC = 08:30 at UTC+1.
+const T: i64 = 1_797_579_000;
+const TZ: i64 = 60;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_brief_and_the_reminders_go_out_once_and_never_while_autonomy_is_suspended() {
+    let cl = Cluster::start();
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    let d = Daemon::new(store.clone(), Arc::new(Real), None);
+    d.start().await.unwrap();
+    let t = OffsetDateTime::now_utc();
+    store
+        .register_principal("owner", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let port = bot_api(seen.clone()).await;
+    let tg = telegram::Config {
+        token: "TEST-TOKEN".into(),
+        allowed: vec![11, 22],
+        principal: "owner".into(),
+        test_port: Some(port),
+        poll_secs: 1,
+    };
+    let cfg = Config {
+        brief_at_min: Some(8 * 60),
+        remind_lead_secs: Some(15 * 60),
+        tick_secs: 60,
+    };
+    let events = vec![ev("Dentista", T + 600), ev("Cena", T + 11 * 3_600)];
+    let mut st = State::default();
+    let texts = || -> Vec<String> {
+        seen.lock()
+            .unwrap()
+            .iter()
+            .map(|b| {
+                serde_json::from_str::<serde_json::Value>(b).unwrap()["text"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect()
+    };
+    let ids = || -> Vec<i64> {
+        seen.lock()
+            .unwrap()
+            .iter()
+            .map(|b| {
+                serde_json::from_str::<serde_json::Value>(b).unwrap()["chat_id"]
+                    .as_i64()
+                    .unwrap()
+            })
+            .collect()
+    };
+
+    // A calendar that cannot be read sends nothing and spends nothing: the next try still can.
+    tick(&d, &cfg, &tg, &mut st, T, TZ, async || None).await;
+    assert!(texts().is_empty());
+
+    // Brief plus the reminder for the event in ten minutes, each to both allowed ids.
+    let e = events.clone();
+    tick(&d, &cfg, &tg, &mut st, T, TZ, async || Some(e)).await;
+    let all = texts();
+    assert_eq!(all.len(), 4, "{all:?}");
+    assert!(
+        all[0].starts_with("Buongiorno. Oggi in calendario:") && all[0].contains("19:30"),
+        "{}",
+        all[0]
+    );
+    assert!(all[0].contains("Dentista") && all[0].contains("Cena"));
+    assert_eq!(all[2], "Tra 10 min (08:40): Dentista");
+    let mut who = ids();
+    who.sort_unstable();
+    assert_eq!(who, vec![11, 11, 22, 22]);
+
+    // The same minute again, and a minute later: nothing new.
+    let e = events.clone();
+    tick(&d, &cfg, &tg, &mut st, T, TZ, async || Some(e)).await;
+    let e = events.clone();
+    tick(&d, &cfg, &tg, &mut st, T + 60, TZ, async || Some(e)).await;
+    assert_eq!(texts().len(), 4);
+
+    // The kill switch holds everything back, including a reminder that would otherwise be due.
+    store.suspend_autonomy("owner", t).await.unwrap();
+    let mut st2 = State::default();
+    let later = vec![ev("Riunione", T + 3_600 + 600)];
+    tick(&d, &cfg, &tg, &mut st2, T + 3_600, TZ, async || Some(later)).await;
+    assert_eq!(texts().len(), 4, "suspended: nothing is sent");
+}

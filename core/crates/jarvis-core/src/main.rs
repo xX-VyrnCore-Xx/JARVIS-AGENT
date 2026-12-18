@@ -32,6 +32,7 @@ struct Args {
     remote: Option<(std::net::SocketAddr, PathBuf)>,
     worker_socket: Option<PathBuf>,
     telegram: Option<Telegram>,
+    proactive: Option<jarvis_core::proactive::Config>,
 }
 
 /// Optional Telegram bot (ADR-041). The token is read from a file (never from argv).
@@ -69,6 +70,7 @@ fn parse() -> Result<Args, String> {
         (None, None, None, false);
     let mut nim_models_file = None;
     let (mut tg_token_file, mut tg_allowed, mut tg_test_port) = (None, Vec::new(), None);
+    let (mut brief_at, mut remind_min, mut proactive_tick) = (None, None, 60u64);
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -128,6 +130,32 @@ fn parse() -> Result<Args, String> {
             }
             // Test seam: a loopback http server standing in for the Telegram Bot API.
             "--telegram-test-port" => tg_test_port = Some(val()?.parse().map_err(|_| "bad port")?),
+            // Proactive notices (ADR-042): the morning brief at HH:MM local time, a reminder N minutes before each event.
+            "--proactive-brief-at" => {
+                let v = val()?;
+                let (h, m) = v
+                    .split_once(':')
+                    .ok_or("--proactive-brief-at needs HH:MM")?;
+                let (h, m) = (
+                    h.parse::<i64>().map_err(|_| "bad hour")?,
+                    m.parse::<i64>().map_err(|_| "bad minute")?,
+                );
+                if !(0..24).contains(&h) || !(0..60).contains(&m) {
+                    return Err("--proactive-brief-at needs a valid HH:MM".into());
+                }
+                brief_at = Some(h * 60 + m);
+            }
+            "--proactive-remind-min" => {
+                let m: i64 = val()?.parse().map_err(|_| "bad minutes")?;
+                if !(1..=240).contains(&m) {
+                    return Err("--proactive-remind-min must be within 1..=240".into());
+                }
+                remind_min = Some(m);
+            }
+            // Test seam: seconds between decisions.
+            "--proactive-tick-secs" => {
+                proactive_tick = val()?.parse().map_err(|_| "bad seconds")?
+            }
             "--identity-dir" => identity_dir = Some(PathBuf::from(val()?)),
             "--lease-ttl-secs" => {
                 lease_ttl_secs = val()?
@@ -164,6 +192,15 @@ fn parse() -> Result<Args, String> {
                 allowed: tg_allowed,
                 test_port: tg_test_port,
             }),
+        },
+        proactive: if brief_at.is_some() || remind_min.is_some() {
+            Some(jarvis_core::proactive::Config {
+                brief_at_min: brief_at,
+                remind_lead_secs: remind_min.map(|m| m * 60),
+                tick_secs: proactive_tick.max(1),
+            })
+        } else {
+            None
         },
         owner_principal,
         workspace,
@@ -654,6 +691,10 @@ async fn main() -> std::process::ExitCode {
                 }))
             }
         };
+        let mut proactive_task = None;
+        if args.proactive.is_some() && args.telegram.is_none() {
+            return Err("--proactive-brief-at / --proactive-remind-min need a channel: pass --telegram-token-file (the app has no notice channel yet)".into());
+        }
         let telegram = match &args.telegram {
             None => None,
             Some(t) => {
@@ -682,6 +723,18 @@ async fn main() -> std::process::ExitCode {
                     test_port: t.test_port,
                     poll_secs: if t.test_port.is_some() { 1 } else { 25 },
                 };
+                if let Some(p) = args.proactive {
+                    tracing::info!(
+                        brief = p.brief_at_min.is_some(),
+                        reminders = p.remind_lead_secs.is_some(),
+                        "proactive notices enabled (calendar read-only, quiet hours and the autonomy switch apply)"
+                    );
+                    let (d, who, tg) = (daemon.clone(), cfg.principal.clone(), cfg.clone());
+                    proactive_task = Some(tokio::spawn(async move {
+                        jarvis_core::proactive::run(d, who, p, tg, std::future::pending::<()>())
+                            .await
+                    }));
+                }
                 let d = daemon.clone();
                 Some(tokio::spawn(async move {
                     jarvis_core::telegram::run(d, cfg, std::future::pending::<()>()).await
@@ -702,6 +755,9 @@ async fn main() -> std::process::ExitCode {
         }
         if let Some(t) = telegram {
             t.abort();
+        }
+        if let Some(p) = proactive_task {
+            p.abort();
         }
         served?;
         Ok::<(), Box<dyn std::error::Error>>(())

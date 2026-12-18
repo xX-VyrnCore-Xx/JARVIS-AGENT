@@ -44,6 +44,9 @@ struct SetupState: Codable, Sendable, Equatable {
     /// Telegram bot: the token lives only in a 0600 file under `secrets`; this holds the numeric ids allowed to talk to it.
     var telegramEnabled = false
     var telegramIDs = ""
+    /// Proactive notices (sent to Telegram): morning brief at "HH:MM" local time, reminder N minutes before an event. 0 = off.
+    var briefAt = ""
+    var remindMinutes = 0
 
     init() {}
 
@@ -61,9 +64,11 @@ struct SetupState: Codable, Sendable, Equatable {
         remotePort = try c.decodeIfPresent(Int.self, forKey: .remotePort) ?? 7443
         telegramEnabled = try c.decodeIfPresent(Bool.self, forKey: .telegramEnabled) ?? false
         telegramIDs = try c.decodeIfPresent(String.self, forKey: .telegramIDs) ?? ""
+        briefAt = try c.decodeIfPresent(String.self, forKey: .briefAt) ?? ""
+        remindMinutes = try c.decodeIfPresent(Int.self, forKey: .remindMinutes) ?? 0
     }
 
-    private enum Keys: String, CodingKey { case completed, version, nimEnabled, nimModel, database, remoteEnabled, remoteAddress, remotePort, telegramEnabled, telegramIDs }
+    private enum Keys: String, CodingKey { case completed, version, nimEnabled, nimModel, database, remoteEnabled, remoteAddress, remotePort, telegramEnabled, telegramIDs, briefAt, remindMinutes }
 }
 
 enum RuntimeError: Error, LocalizedError {
@@ -190,6 +195,8 @@ struct LocalRuntime: Sendable {
         }
         if state.telegramEnabled, FileManager.default.fileExists(atPath: paths.telegramToken.path), !state.telegramIDs.isEmpty {
             args += ["--telegram-token-file", paths.telegramToken.path, "--telegram-allow-ids", state.telegramIDs]
+            if !state.briefAt.isEmpty { args += ["--proactive-brief-at", state.briefAt] }
+            if state.remindMinutes > 0 { args += ["--proactive-remind-min", "\(state.remindMinutes)"] }
         }
         let core = Process()
         core.executableURL = coreBin; core.arguments = args

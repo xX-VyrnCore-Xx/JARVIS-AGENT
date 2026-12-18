@@ -310,6 +310,15 @@ private struct ModelPane: View {
             Line(label: "Token salvato", value: setup.hasTelegramToken ? "sì" : "no", tone: setup.hasTelegramToken ? .ok : .unavailable)
             SecureField(setup.hasTelegramToken ? "Nuovo token (lascia vuoto per tenere quello attuale)" : "Token del bot Telegram", text: $setup.telegramToken).textFieldStyle(.roundedBorder)
             TextField("Il tuo ID Telegram numerico (più ID separati da virgola)", text: $setup.telegramIDs).textFieldStyle(.roundedBorder)
+            Toggle("Riepilogo del mattino su Telegram (agenda di oggi)", isOn: $setup.briefOn)
+            if setup.briefOn { TextField("Ora, formato HH:MM", text: $setup.briefAt).textFieldStyle(.roundedBorder).frame(maxWidth: 160) }
+            Toggle("Avviso prima di ogni evento del calendario", isOn: $setup.remindOn)
+            if setup.remindOn { Stepper("Minuti prima: \(setup.remindMinutes)", value: $setup.remindMinutes, in: 1...240).frame(maxWidth: 240) }
+            Text(
+                "Gli avvisi usano il calendario di Google (sola lettura), rispettano le ore di silenzio e l'interruttore di arresto, "
+                    + "e arrivano solo agli ID autorizzati. Servono il bot collegato e Google Calendar collegato."
+            )
+                .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
             HStack {
                 Button {
                     Task {

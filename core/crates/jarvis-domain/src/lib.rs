@@ -25,6 +25,7 @@ pub mod parse;
 pub mod plan;
 mod policy;
 mod ports;
+pub mod proactive;
 pub mod profile;
 pub mod proposal;
 pub mod queue;
