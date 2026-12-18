@@ -84,6 +84,12 @@ const PLACE: Field = Field {
     max_len: 100,
 };
 
+const QUERY: Field = Field {
+    name: "query",
+    required: true,
+    max_len: 100,
+};
+
 const OPTIONAL_TEXT: Field = Field {
     name: "description",
     required: false,
@@ -133,6 +139,18 @@ pub const MANIFESTS: &[ToolManifest] = &[
         dry_run: false,
         verification: "none",
         max_output_bytes: 1024,
+    },
+    ToolManifest {
+        name: "wiki.search",
+        version: 1,
+        inputs: &[QUERY],
+        side_effect: SideEffect::NetworkRead,
+        risk: Risk::Low,
+        timeout_ms: 15_000,
+        idempotent: true,
+        dry_run: false,
+        verification: "none",
+        max_output_bytes: 2048,
     },
     ToolManifest {
         name: "fs.list",

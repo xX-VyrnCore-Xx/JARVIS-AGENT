@@ -676,8 +676,12 @@ impl Daemon {
             let grant = d.tool_caps.verify(token.as_deref(), &bind, at);
             let call = async {
                 grant.map_err(|_| Failure::Failed("capability_denied"))?;
-                d.weather_now(arg(&args, "place"))
-                    .await
+                let result = if m.name == "wiki.search" {
+                    d.wiki_now(arg(&args, "query")).await
+                } else {
+                    d.weather_now(arg(&args, "place")).await
+                };
+                result
                     .map(|output| Done {
                         output,
                         truncated: false,

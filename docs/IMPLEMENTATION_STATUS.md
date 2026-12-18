@@ -604,4 +604,4 @@ Owner request: publish only the signed `.exe` for Windows. `release.yml` job `wi
 - **Tests (Linux, PostgreSQL 16):** `weather` 2/2 against a real loopback HTTP server (disabled connector sends nothing, rounded coordinates, bad place, key-shaped place, unknown place), domain unit tests.
 - **App:** macOS Settings has a "Meteo" toggle that restarts the Core with `--weather-accept-notice` (Swift unverified here, CI only; Windows runs no local Core).
 - **Not done:** the chat cannot propose `weather.now` (a Low tool would run without approval from model output; needs a design decision); no live call to the real Open-Meteo was made; news, web search, GitHub read-only; threat-model entry.
-
+- **Wikipedia search (`wiki.search`):** same class and rules; host `it.wikipedia.org`, purpose `wiki`, registered and enabled together with the weather connectors (same flags and Settings toggle); returns up to three titles with snippets. Test `weather` 3/3 (not registered sends nothing, bad phrase refused, rounded query on the wire). Web search beyond Wikipedia and news feeds are not done.

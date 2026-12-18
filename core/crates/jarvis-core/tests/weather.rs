@@ -175,3 +175,43 @@ async fn an_unknown_place_is_reported_and_no_forecast_is_requested() {
     );
     assert_eq!(seen.lock().unwrap().len(), 1);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn wikipedia_search_needs_an_enabled_connector_and_refuses_bad_phrases() {
+    let (_cl, store, d) = boot().await;
+    let (port, seen) = server(GEO).await;
+    // Not registered: refused, nothing sent.
+    assert_eq!(
+        d.wiki_with("127.0.0.1", port, false, "Turing").await,
+        Err("egress_denied")
+    );
+    let now = OffsetDateTime::now_utc();
+    let id = store
+        .register_connector(
+            "127.0.0.1",
+            port,
+            &[jarvis_core::wiki::PURPOSE],
+            DataClass::Internal,
+            jarvis_core::wiki::NOTICE,
+            now,
+        )
+        .await
+        .unwrap();
+    store
+        .enable_connector(id, notice_digest(jarvis_core::wiki::NOTICE), "owner", now)
+        .await
+        .unwrap();
+    assert_eq!(
+        d.wiki_with("127.0.0.1", port, false, "a&b").await,
+        Err("invalid_query")
+    );
+    assert!(seen.lock().unwrap().is_empty());
+    // The fake answers with a geocoding body: valid HTTP but no search results.
+    assert_eq!(
+        d.wiki_with("127.0.0.1", port, false, "Turing").await,
+        Err("no_results")
+    );
+    let lines = seen.lock().unwrap().clone();
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].contains("srsearch=Turing"), "{}", lines[0]);
+}
