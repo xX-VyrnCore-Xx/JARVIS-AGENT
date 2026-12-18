@@ -757,6 +757,64 @@ impl Daemon {
         }
     }
 
+    /// A read-only lookup the owner asked for in plain words (weather, Wikipedia). Deterministic and never chosen by the
+    /// model: the policy gate decides, the egress policy audits, and a refusal is explained, not hidden (ADR-044).
+    async fn answer_lookup(
+        &self,
+        principal: &str,
+        it: bool,
+        lookup: jarvis_domain::intent::Lookup,
+    ) -> (String, &'static str, &'static str, Option<(String, String)>) {
+        use jarvis_domain::intent::Lookup;
+        let (action, label) = match &lookup {
+            Lookup::Weather(_) => ("tool.weather.now", "meteo"),
+            Lookup::Wiki(_) => ("tool.wiki.search", "Wikipedia"),
+            Lookup::News => ("tool.news.headlines", "le notizie"),
+        };
+        let allowed = match self.store.authorize(principal, action).await {
+            Ok(decision) => {
+                let _ = self
+                    .store
+                    .audit_decision(principal, action, decision, self.clock.now())
+                    .await;
+                decision.is_allowed()
+            }
+            Err(_) => false,
+        };
+        if !allowed {
+            let m = say(
+                it,
+                format!("Non ho il permesso di consultare {label}."),
+                format!("I am not allowed to look up {label}."),
+            );
+            return (m, "final", "deterministic", None);
+        }
+        let result = match &lookup {
+            Lookup::Weather(p) => self.weather_now(p).await,
+            Lookup::Wiki(q) => self.wiki_now(q).await,
+            Lookup::News => self.news_now().await,
+        };
+        let text = match result {
+            Ok(t) => t,
+            Err("egress_denied") => say(
+                it,
+                format!("La consultazione di {label} non è attiva: abilitala nelle Impostazioni."),
+                format!("Looking up {label} is not enabled: turn it on in Settings."),
+            ),
+            Err("place_not_found" | "no_results") => say(
+                it,
+                format!("Non ho trovato nulla su {label} per questa richiesta."),
+                format!("I found nothing on {label} for this request."),
+            ),
+            Err(_) => say(
+                it,
+                format!("Non riesco a consultare {label} adesso."),
+                format!("I cannot reach {label} right now."),
+            ),
+        };
+        (text, "final", "deterministic", None)
+    }
+
     /// The answer to one user turn. Never panics, never fabricates: every branch is a real result
     /// or an explicit statement of why there is none.
     async fn answer_inner(
@@ -786,6 +844,9 @@ impl Daemon {
             })
             .collect();
         let it = italian(&user.content);
+        if let Some(lookup) = jarvis_domain::intent::lookup_request(&user.content) {
+            return Ok(self.answer_lookup(principal, it, lookup).await);
+        }
         match resolve(&before, &user.content) {
             Resolution::Clarify { candidates } => {
                 let list = candidates.join(", ");

@@ -280,6 +280,23 @@ async fn configure_weather(
                 .await?;
         }
     }
+    {
+        use jarvis_core::news::{HOST, NOTICE, PURPOSE};
+        let id = match store.find_connector(HOST, 443).await? {
+            Some(c) => c.connector_id,
+            None => {
+                store
+                    .register_connector(HOST, 443, &[PURPOSE], DataClass::Internal, NOTICE, now)
+                    .await?
+            }
+        };
+        if accept {
+            let owner = owner.ok_or("--weather-accept-notice needs --owner-principal")?;
+            store
+                .enable_connector(id, jarvis_store::notice_digest(NOTICE), owner, now)
+                .await?;
+        }
+    }
     if accept {
         tracing::info!("weather connectors enabled: owner acknowledged the notice");
     } else {
@@ -692,6 +709,7 @@ async fn main() -> std::process::ExitCode {
                         "tool.fs.search",
                         "tool.weather.now",
                         "tool.wiki.search",
+                        "tool.news.headlines",
                         "tool.fs.write",
                         "tool.calendar.event.create",
                         "tool.gmail.draft.create",

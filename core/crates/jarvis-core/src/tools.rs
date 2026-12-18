@@ -678,6 +678,8 @@ impl Daemon {
                 grant.map_err(|_| Failure::Failed("capability_denied"))?;
                 let result = if m.name == "wiki.search" {
                     d.wiki_now(arg(&args, "query")).await
+                } else if m.name == "news.headlines" {
+                    d.news_now().await
                 } else {
                     d.weather_now(arg(&args, "place")).await
                 };
