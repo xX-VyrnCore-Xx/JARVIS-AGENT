@@ -3,46 +3,85 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:Jarvis.App"
         Title="JARVIS">
-    <Grid PointerMoved="OnActivity" KeyDown="OnActivityKey" Background="{StaticResource HudVoidBrush}">
+    <Grid PointerMoved="OnActivity" KeyDown="OnActivityKey">
+        <Grid.Background>
+            <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                <GradientStop Color="#030910" Offset="0" />
+                <GradientStop Color="#050F1C" Offset="0.6" />
+                <GradientStop Color="#020609" Offset="1" />
+            </LinearGradientBrush>
+        </Grid.Background>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Grid Grid.Row="0" MinHeight="80" Padding="24,0" ColumnSpacing="16" Background="{StaticResource HudSurfaceBrush}"
-              BorderBrush="{StaticResource HudEdgeBrush}" BorderThickness="0,0,0,1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
-                <TextBlock Text="JARVIS" FontSize="24" FontWeight="SemiBold" CharacterSpacing="120" Foreground="{StaticResource HudAccentBrush}" />
-                <TextBlock x:Name="ShortcutNote" Text="PERSONAL INTELLIGENCE" FontSize="11" CharacterSpacing="80" Opacity="0.7" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0"
-                        AutomationProperties.AccessibilityView="Raw">
-                <TextBlock x:Name="ClockText" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center"
-                           IsTextScaleFactorEnabled="True" />
-                <TextBlock x:Name="DateText" FontSize="12" HorizontalAlignment="Center" Opacity="0.7" />
-            </StackPanel>
-            <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="4">
-                <InfoBar x:Name="LinkBar" IsOpen="True" IsClosable="False" Title="Connessione" MaxWidth="460" />
-                <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
-                    <ToggleSwitch x:Name="LockToggle" OnContent="Blocco con Windows Hello attivo" OffContent="Blocco con Windows Hello spento"
-                                  Toggled="OnLockToggled" AutomationProperties.Name="Blocco con Windows Hello" />
-                    <TextBlock x:Name="LockNotice" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="260" />
+        <!-- Ambient cyan light from both sides, as on macOS. -->
+        <Rectangle Grid.RowSpan="2" HorizontalAlignment="Left" Width="320" IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                    <GradientStop Color="#2940C7F4" Offset="0" />
+                    <GradientStop Color="#0040C7F4" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+        <Rectangle Grid.RowSpan="2" HorizontalAlignment="Right" Width="320" IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="1,0.5" EndPoint="0,0.5">
+                    <GradientStop Color="#2940C7F4" Offset="0" />
+                    <GradientStop Color="#0040C7F4" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+        <!-- One header row, same layout as macOS: sections on the left, framed wordmark centred on the window, live facts on the right. -->
+        <Grid x:Name="Header" Grid.Row="0" Height="68" Padding="16,0" SizeChanged="OnHeaderSizeChanged">
+            <Border x:Name="Wordmark" HorizontalAlignment="Center" VerticalAlignment="Top" Padding="44,6,44,12"
+                    CornerRadius="0,0,18,18" BorderBrush="#8C40C7F4" BorderThickness="1,0,1,1"
+                    AutomationProperties.Name="JARVIS, Personal AI Assistant">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                        <GradientStop Color="#D9122235" Offset="0" />
+                        <GradientStop Color="#66080F1A" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <StackPanel Spacing="2" HorizontalAlignment="Center">
+                    <TextBlock Text="JARVIS" FontSize="30" FontWeight="Light" CharacterSpacing="140" HorizontalAlignment="Center"
+                               Foreground="White" />
+                    <TextBlock x:Name="ShortcutNote" Text="PERSONAL AI ASSISTANT" FontSize="10" CharacterSpacing="220"
+                               HorizontalAlignment="Center" Opacity="0.7" />
                 </StackPanel>
+            </Border>
+            <Rectangle HorizontalAlignment="Center" VerticalAlignment="Bottom" Width="150" Height="2" RadiusX="1" RadiusY="1"
+                       Fill="{StaticResource HudAccentBrush}" />
+            <ScrollViewer x:Name="NavScroll" HorizontalAlignment="Left" VerticalAlignment="Center" HorizontalScrollBarVisibility="Hidden"
+                          VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Enabled" Margin="0,0,0,6">
+                <StackPanel x:Name="NavBar" Orientation="Horizontal" Spacing="2" />
+            </ScrollViewer>
+            <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal" Spacing="12" Margin="0,0,0,6">
+                <TextBlock x:Name="LockNotice" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="220" FontSize="11" />
+                <!-- Core link in one framed box (the model name is shown here only when the Core reports it). -->
+                <Border Padding="10,5" CornerRadius="8" Background="#B3122235" BorderBrush="#5940C7F4" BorderThickness="1"
+                        AutomationProperties.Name="Stato del collegamento al Core">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Ellipse x:Name="LinkDot" Width="9" Height="9" VerticalAlignment="Center" />
+                        <TextBlock x:Name="LinkText" FontSize="12" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.AccessibilityView="Raw" VerticalAlignment="Center">
+                    <FontIcon Glyph="&#xE121;" FontSize="13" Opacity="0.7" />
+                    <TextBlock x:Name="DateText" FontSize="12" Opacity="0.7" VerticalAlignment="Center" />
+                    <TextBlock x:Name="ClockText" FontSize="13" FontWeight="SemiBold" IsTextScaleFactorEnabled="True" VerticalAlignment="Center" />
+                </StackPanel>
+                <ToggleSwitch x:Name="LockToggle" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
+                              Toggled="OnLockToggled" AutomationProperties.Name="Blocco con Windows Hello"
+                              ToolTipService.ToolTip="Blocco con Windows Hello" />
             </StackPanel>
         </Grid>
-        <NavigationView x:Name="Nav" Grid.Row="1" IsBackButtonVisible="Collapsed" IsSettingsVisible="False"
-                        PaneDisplayMode="Left" SelectionChanged="OnSelectionChanged">
-            <Grid Margin="24">
-                <TextBlock x:Name="PageTitle" Style="{StaticResource TitleTextBlockStyle}" Visibility="Collapsed" />
-                <local:DashboardView x:Name="Dashboard" />
-                <local:ChatView x:Name="Chat" Visibility="Collapsed" />
-                <local:ToolsView x:Name="Tools" Visibility="Collapsed" />
-            </Grid>
-        </NavigationView>
+        <Grid Grid.Row="1" Margin="24,12,24,24">
+            <TextBlock x:Name="PageTitle" Style="{StaticResource TitleTextBlockStyle}" Visibility="Collapsed" />
+            <local:DashboardView x:Name="Dashboard" />
+            <local:ChatView x:Name="Chat" Visibility="Collapsed" />
+            <local:ToolsView x:Name="Tools" Visibility="Collapsed" />
+        </Grid>
         <Grid x:Name="LockOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
                 <TextBlock Text="JARVIS è bloccato" Style="{StaticResource TitleTextBlockStyle}" />
