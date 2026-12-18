@@ -573,6 +573,7 @@ async fn main() -> std::process::ExitCode {
                         "tool.fs.tree",
                         "tool.fs.search",
                         "tool.fs.write",
+                        "tool.calendar.event.create",
                         "tool.approve",
                         "tool.cancel",
                         "tool.runs.read",

@@ -23,6 +23,8 @@ pub enum SideEffect {
     None,
     /// Changes files inside the workspace.
     WorkspaceWrite,
+    /// Changes something at an external provider the owner connected (a calendar event). Not undoable by the Core.
+    External,
 }
 
 /// One declared input field.
@@ -71,6 +73,12 @@ const EXPRESSION: Field = Field {
     name: "expression",
     required: true,
     max_len: 200,
+};
+
+const OPTIONAL_TEXT: Field = Field {
+    name: "description",
+    required: false,
+    max_len: 2000,
 };
 
 /// Whether the tool works on a workspace path (the file tools) or on nothing outside itself (`time.now`, `calc.eval`).
@@ -153,6 +161,37 @@ pub const MANIFESTS: &[ToolManifest] = &[
         dry_run: true,
         verification: "read-back sha256 equals the approved content",
         max_output_bytes: 8 * 1024,
+    },
+    // Writes to the owner's Google Calendar. The model may only fill the proposal; nothing is sent before the owner approves
+    // the exact fields shown (ADR-040). The event id is derived from the run, so a retried approval cannot create it twice.
+    ToolManifest {
+        name: "calendar.event.create",
+        version: 1,
+        inputs: &[
+            Field {
+                name: "summary",
+                required: true,
+                max_len: 200,
+            },
+            Field {
+                name: "start",
+                required: true,
+                max_len: 35,
+            },
+            Field {
+                name: "end",
+                required: true,
+                max_len: 35,
+            },
+            OPTIONAL_TEXT,
+        ],
+        side_effect: SideEffect::External,
+        risk: Risk::High,
+        timeout_ms: 20_000,
+        idempotent: true,
+        dry_run: true,
+        verification: "the provider answers with the event id derived from the run",
+        max_output_bytes: 2 * 1024,
     },
     ToolManifest {
         name: "fs.stat",
