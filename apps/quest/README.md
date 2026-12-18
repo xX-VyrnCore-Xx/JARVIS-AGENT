@@ -12,6 +12,10 @@ Status: **project skeleton, never built, never run on a headset.** Decision reco
 | `scripts/hand_input.gd` | Pinch detection from OpenXR hand tracking |
 | `export_presets.cfg.example` | Template for the Android export; the real file and any keystore are ignored by git |
 
+## The Rust link (`core/crates/jarvis-link`)
+
+Pairing with a one-time code and the read-only facts of the Core (version, uptime, database, pending approvals, goals, model), over the same pinned mTLS channel as the other clients. Tested on Linux against the real remote listener (`cargo test -p jarvis-link`). The Godot extension that will call it does not exist yet.
+
 ## What it does NOT do (yet)
 
 * It is **not connected to the Core**: the core stays «offline» and the label says «Non collegato al Core». Nothing is shown that the Core did not report.

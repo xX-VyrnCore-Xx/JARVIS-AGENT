@@ -4,6 +4,8 @@ members = [
     "crates/jarvis-contracts",
     "crates/jarvis-domain",
     "crates/jarvis-crypto",
+    "crates/jarvis-tls",
+    "crates/jarvis-link",
     "crates/jarvis-store",
     "crates/jarvis-core",
     "crates/jarvis-worker",

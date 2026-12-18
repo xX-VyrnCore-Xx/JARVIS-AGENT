@@ -1,0 +1,30 @@
+[package]
+name = "jarvis-link"
+description = "Rust client for the Core's remote listener (pairing and read-only facts), for the Quest headset extension."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+jarvis-contracts = { path = "../jarvis-contracts" }
+jarvis-tls = { path = "../jarvis-tls" }
+tonic.workspace = true
+tokio = { workspace = true, features = ["net"] }
+tokio-rustls.workspace = true
+hyper-util.workspace = true
+tower.workspace = true
+rustls.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+jarvis-core = { path = "../jarvis-core" }
+jarvis-domain = { path = "../jarvis-domain" }
+jarvis-store = { path = "../jarvis-store" }
+jarvis-testkit = { path = "../jarvis-testkit" }
+time.workspace = true
+prost-types.workspace = true
+
+[lints]
+workspace = true

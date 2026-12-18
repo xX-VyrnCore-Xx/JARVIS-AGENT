@@ -28,7 +28,8 @@ mod service;
 mod stream;
 mod system;
 pub mod telegram;
-pub mod tls;
+/// Mutually authenticated TLS with pinning; the code lives in `jarvis-tls` so clients can share it without the Core.
+pub use jarvis_tls as tls;
 pub mod tool_cap;
 mod tools;
 mod worker;
