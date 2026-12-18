@@ -60,9 +60,9 @@ windows-app:
     cd apps/windows/src/Jarvis.App && dotnet build -p:Platform=x64 --property:RestoreLockedMode=true
     cd apps/windows/src/Jarvis.App && dotnet format --verify-no-changes --no-restore
 
-windows-msix:
-    # Test-signed MSIX in the temp folder (Windows only; not part of ci).
-    powershell -NoProfile -ExecutionPolicy Bypass -File apps/windows/packaging/build-msix.ps1
+windows-setup:
+    # Signed setup wizard in the temp folder (Windows only, needs Inno Setup; not part of ci).
+    powershell -NoProfile -ExecutionPolicy Bypass -File apps/windows/packaging/build-installer.ps1
 
 swift:
     # Formatting and lint of hand-written Swift (generated bindings are excluded and checked by gen_swift_contracts --check).

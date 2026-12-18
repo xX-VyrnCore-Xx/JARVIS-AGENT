@@ -53,7 +53,7 @@ Implement native Windows WinUI 3 experience and authorized platform integration.
 **Target:** M03 · **Evidence status:** NOT_RUN
 
 
-Suggested projects: Jarvis.App, Jarvis.Transport, Jarvis.Domain, Jarvis.Design, Jarvis.Presence, Jarvis.Platform. MSIX/installer signing and OS compatibility tested before release.
+Suggested projects: Jarvis.App, Jarvis.Transport, Jarvis.Domain, Jarvis.Design, Jarvis.Presence, Jarvis.Platform. Installer signing and OS compatibility tested before release.
 
 ## Design traceability
 

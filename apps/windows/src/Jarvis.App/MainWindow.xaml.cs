@@ -2,8 +2,11 @@ using Grpc.Net.Client;
 using Jarvis.Domain;
 using Jarvis.Platform;
 using Jarvis.Transport;
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 
 namespace Jarvis.App;
 
@@ -36,21 +39,39 @@ public sealed partial class MainWindow : Window
         _ = RestoreLockAsync();
         foreach (var e in _shell.Entries)
         {
-            var item = new NavigationViewItem { Content = e.Title, Tag = e.Section, IsEnabled = e.Available };
-            if (e.UnavailableReason is { } reason)
+            var pill = new ToggleButton
             {
-                ToolTipService.SetToolTip(item, reason);
-            }
-
-            Nav.MenuItems.Add(item);
+                Tag = e.Section,
+                IsEnabled = e.Available,
+                Height = 30,
+                Padding = new Thickness(9, 0, 9, 0),
+                CornerRadius = new CornerRadius(15),
+                BorderThickness = new Thickness(1),
+                Background = new SolidColorBrush(Colors.Transparent),
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 6,
+                    Children =
+                    {
+                        new SymbolIcon(IconOf(e.Section)) { RenderTransform = new ScaleTransform { ScaleX = 0.85, ScaleY = 0.85 } },
+                        new TextBlock { Text = e.Title, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Visibility = Visibility.Collapsed },
+                    },
+                },
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pill, e.Title);
+            ToolTipService.SetToolTip(pill, e.UnavailableReason is { } reason ? $"{e.Title}: {reason}" : e.Title);
+            pill.Click += (_, _) => Select(e.Section);
+            _pills[e.Section] = pill;
+            NavBar.Children.Add(pill);
         }
 
-        Nav.SelectedItem = Nav.MenuItems[0];
+        Select(Section.Overview);
         _tick.Tick += (_, _) =>
         {
             var now = DateTime.Now;
             ClockText.Text = now.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
-            DateText.Text = now.ToString("dddd d MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("it-IT"));
+            DateText.Text = now.ToString("ddd d MMM", System.Globalization.CultureInfo.GetCultureInfo("it-IT"));
             _lock.Tick();
             RenderLock();
             _link.Tick(DateTimeOffset.UtcNow);
@@ -149,7 +170,7 @@ public sealed partial class MainWindow : Window
         ShowFromTray();
         if (!_lock.IsLocked)
         {
-            Nav.SelectedItem = Nav.MenuItems[0];
+            Select(Section.Conversations);
             Chat.FocusInput();
         }
     }
@@ -237,31 +258,74 @@ public sealed partial class MainWindow : Window
 
     private void RefreshLink()
     {
-        LinkBar.Message = _shell.LinkText;
-        LinkBar.Severity = _shell.Link switch
+        LinkText.Text = _shell.LinkText;
+        LinkDot.Fill = new SolidColorBrush(_shell.Link switch
         {
-            LinkKind.Online => InfoBarSeverity.Success,
-            LinkKind.Offline => InfoBarSeverity.Error,
-            LinkKind.Stale => InfoBarSeverity.Warning,
-            _ => InfoBarSeverity.Informational,
-        };
+            LinkKind.Online => Windows.UI.Color.FromArgb(255, 0x3D, 0xD6, 0x8C),
+            LinkKind.Offline => Windows.UI.Color.FromArgb(255, 0xFF, 0x5C, 0x5C),
+            LinkKind.Stale => Windows.UI.Color.FromArgb(255, 0xF5, 0xB0, 0x3A),
+            _ => Windows.UI.Color.FromArgb(255, 0x40, 0xC7, 0xF4),
+        });
     }
 
-    private void OnSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
-    {
-        if (args.SelectedItem is NavigationViewItem { Tag: Section s } && _shell.TrySelect(s))
-        {
-            PageTitle.Text = ItalianLabels.Of(s);
-            Chat.Visibility = s == Section.Conversations ? Visibility.Visible : Visibility.Collapsed;
-            Dashboard.Visibility = s == Section.Overview ? Visibility.Visible : Visibility.Collapsed;
-            Dashboard.CoreView.Active = s == Section.Overview;
-            Tools.Visibility = s == Section.Tools ? Visibility.Visible : Visibility.Collapsed;
-            if (s == Section.Tools)
-            {
-                _ = Tools.RefreshAsync();
-            }
+    private readonly Dictionary<Section, ToggleButton> _pills = [];
 
-            PageTitle.Visibility = s is Section.Conversations or Section.Overview or Section.Tools ? Visibility.Collapsed : Visibility.Visible;
+    private static Symbol IconOf(Section s) => s switch
+    {
+        Section.Overview => Symbol.Home,
+        Section.Conversations => Symbol.Message,
+        Section.Workspace => Symbol.Folder,
+        Section.Agents => Symbol.People,
+        Section.Tasks => Symbol.Bullets,
+        Section.Goals => Symbol.Flag,
+        Section.Automations => Symbol.Sync,
+        Section.Memory => Symbol.Library,
+        Section.Knowledge => Symbol.Globe,
+        Section.Tools => Symbol.Repair,
+        Section.Integrations => Symbol.Link,
+        Section.Intelligence => Symbol.Find,
+        Section.Devices => Symbol.CellPhone,
+        Section.Security => Symbol.Permissions,
+        Section.System => Symbol.Admin,
+        _ => Symbol.Setting,
+    };
+
+    /// <summary>The bar never runs under the wordmark: it gets the room left of the centred frame.</summary>
+    private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var side = (e.NewSize.Width - Wordmark.ActualWidth) / 2 - 40;
+        NavScroll.MaxWidth = Math.Max(120, side);
+    }
+
+    /// <summary>Highlights the chosen section like macOS: tinted capsule with its name; the others show only the icon.</summary>
+    private void Select(Section s)
+    {
+        if (!_shell.TrySelect(s))
+        {
+            return;
         }
+
+        var accent = (SolidColorBrush)Application.Current.Resources["HudAccentBrush"];
+        foreach (var (section, pill) in _pills)
+        {
+            var on = section == s;
+            pill.IsChecked = on;
+            pill.Background = new SolidColorBrush(on ? Windows.UI.Color.FromArgb(36, 0x40, 0xC7, 0xF4) : Colors.Transparent);
+            pill.BorderBrush = on ? accent : new SolidColorBrush(Colors.Transparent);
+            var row = (StackPanel)pill.Content;
+            row.Children[1].Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        PageTitle.Text = ItalianLabels.Of(s);
+        Chat.Visibility = s == Section.Conversations ? Visibility.Visible : Visibility.Collapsed;
+        Dashboard.Visibility = s == Section.Overview ? Visibility.Visible : Visibility.Collapsed;
+        Dashboard.CoreView.Active = s == Section.Overview;
+        Tools.Visibility = s == Section.Tools ? Visibility.Visible : Visibility.Collapsed;
+        if (s == Section.Tools)
+        {
+            _ = Tools.RefreshAsync();
+        }
+
+        PageTitle.Visibility = s is Section.Conversations or Section.Overview or Section.Tools ? Visibility.Collapsed : Visibility.Visible;
     }
 }
