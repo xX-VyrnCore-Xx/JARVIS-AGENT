@@ -16,6 +16,7 @@ Record versioned changes to specifications and future software.
 - Added: proactive engine (ADR-042) — morning brief, event reminders, security watch (new/revoked device, incident, audit chain), anomaly watch (burst of refused requests, backup older than 7 days or never recorded), suggestions from repeated tool failures stored as improvement proposals; opt-in flags `--proactive-brief-at`, `--proactive-remind-min`, `--proactive-security`, `--proactive-learn`, delivered on Telegram; macOS Settings switches.
 - Added: `calendar.event.create` and `gmail.draft.create` (ADR-040), approval-bound, never send; chat may propose both. New optional Google scope `gmail.compose`.
 - Added: read-only network connectors (ADR-044, conflict C-017 resolved): new tool class `NetworkRead`, `weather.now` (Open-Meteo, free, no key) through the egress policy; enable with `--weather-accept-notice`. Not in automations or goals.
+- Added: weather and Wikipedia lookups from plain words in chat and Telegram, answered by the Core itself (deterministic rule, policy gate, audited).
 - Added: `wiki.search` (Wikipedia, read-only, same rules as `weather.now`).
 - Added: what the proactive engine announced survives a Core restart (`core.proactive_mark`, migration 0032).
 - Added: Telegram bot (ADR-041) and Tailscale listening (`--remote-listen tailscale`).
