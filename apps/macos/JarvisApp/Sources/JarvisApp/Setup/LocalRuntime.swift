@@ -48,6 +48,7 @@ struct SetupState: Codable, Sendable, Equatable {
     var briefAt = ""
     var remindMinutes = 0
     var securityWatch = false
+    var learnWatch = false
 
     init() {}
 
@@ -68,11 +69,12 @@ struct SetupState: Codable, Sendable, Equatable {
         briefAt = try c.decodeIfPresent(String.self, forKey: .briefAt) ?? ""
         remindMinutes = try c.decodeIfPresent(Int.self, forKey: .remindMinutes) ?? 0
         securityWatch = try c.decodeIfPresent(Bool.self, forKey: .securityWatch) ?? false
+        learnWatch = try c.decodeIfPresent(Bool.self, forKey: .learnWatch) ?? false
     }
 
     private enum Keys: String, CodingKey {
         case completed, version, nimEnabled, nimModel, database, remoteEnabled, remoteAddress, remotePort
-        case telegramEnabled, telegramIDs, briefAt, remindMinutes, securityWatch
+        case telegramEnabled, telegramIDs, briefAt, remindMinutes, securityWatch, learnWatch
     }
 }
 
@@ -203,6 +205,7 @@ struct LocalRuntime: Sendable {
             if !state.briefAt.isEmpty { args += ["--proactive-brief-at", state.briefAt] }
             if state.remindMinutes > 0 { args += ["--proactive-remind-min", "\(state.remindMinutes)"] }
             if state.securityWatch { args += ["--proactive-security"] }
+            if state.learnWatch { args += ["--proactive-learn"] }
         }
         let core = Process()
         core.executableURL = coreBin; core.arguments = args

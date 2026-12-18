@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use jarvis_domain::autonomy::{AutonomyPolicy, in_quiet_hours};
 use jarvis_domain::proactive::{
-    SecuritySnapshot, Upcoming, brief_due, compose_brief, compose_reminder, reminders_due,
-    security_changes, security_may_notify,
+    SecuritySnapshot, Upcoming, brief_due, compose_brief, compose_reminder, compose_suggestion,
+    recurring_failures, reminders_due, security_changes, security_may_notify, suggestion_proposal,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -29,6 +29,8 @@ pub struct Config {
     pub remind_lead_secs: Option<i64>,
     /// Watch the Core's own security state and report changes.
     pub security: bool,
+    /// Turn tools that keep failing into improvement proposals for the owner to review.
+    pub learn: bool,
     /// Seconds between decisions.
     pub tick_secs: u64,
 }
@@ -42,10 +44,17 @@ pub struct State {
     fetched_at: i64,
     security_prev: Option<SecuritySnapshot>,
     security_at: Option<i64>,
+    learn_at: Option<i64>,
+    suggested: BTreeSet<String>,
 }
 
 /// How often the security state is read (the audit chain is re-walked each time).
 const SECURITY_SECS: i64 = 600;
+
+/// How often the failed runs are looked at, the window they are counted in, and how many failures make a pattern.
+const LEARN_SECS: i64 = 3600;
+const LEARN_WINDOW_SECS: i64 = 86_400;
+const LEARN_MIN: usize = 3;
 
 /// How long a calendar read is reused.
 const CACHE_SECS: i64 = 300;
@@ -197,6 +206,72 @@ pub async fn security_tick<F>(
     }
 }
 
+/// One learning decision: a tool that failed at least three times in the last day becomes a stored improvement proposal
+/// (reflection + proposal, reviewed by the owner with a regression test) and one notice. It is announced once per tool per
+/// local day, and nothing is applied by it.
+pub async fn learn_tick(
+    d: &Arc<Daemon>,
+    cfg: &Config,
+    tg: &telegram::Config,
+    st: &mut State,
+    now: i64,
+    tz_offset_min: i64,
+) {
+    if !cfg.learn || st.learn_at.is_some_and(|t| now - t < LEARN_SECS) {
+        return;
+    }
+    let Ok((suspended, policy)) = d.store.autonomy_status().await else {
+        return;
+    };
+    if suspended
+        || in_quiet_hours(
+            &AutonomyPolicy {
+                tz_offset_min,
+                ..policy
+            },
+            now,
+        )
+    {
+        return;
+    }
+    st.learn_at = Some(now);
+    let Ok(since) = OffsetDateTime::from_unix_timestamp(now - LEARN_WINDOW_SECS) else {
+        return;
+    };
+    let Ok(failed) = d.store.failed_tool_runs_since(since).await else {
+        return;
+    };
+    let day = jarvis_domain::proactive::local_day(now, tz_offset_min);
+    st.suggested.retain(|k| k.ends_with(&format!("|{day}")));
+    for s in recurring_failures(&failed, LEARN_MIN) {
+        let key = format!("{}|{day}", s.tool);
+        if st.suggested.contains(&key) {
+            continue;
+        }
+        let at = d.clock.now();
+        let Ok(reflection) = d
+            .store
+            .record_reflection(None, "failed", &suggestion_proposal(&s), at)
+            .await
+        else {
+            continue;
+        };
+        if d.store
+            .propose_improvement(reflection, &suggestion_proposal(&s), at)
+            .await
+            .is_err()
+        {
+            continue;
+        }
+        st.suggested.insert(key);
+        let text = compose_suggestion(&s);
+        for chat in &tg.allowed {
+            telegram::send(tg, *chat, &text).await;
+        }
+        d.inc("proactive.suggestions");
+    }
+}
+
 /// Upcoming events from the connector, as the engine wants them.
 pub async fn upcoming_events(d: &Arc<Daemon>, principal: &str) -> Option<Vec<Upcoming>> {
     let r = d
@@ -242,6 +317,7 @@ pub async fn run(
             security_snapshot(&d).await
         })
         .await;
+        learn_tick(&d, &cfg, &tg, &mut st, now, tz).await;
         tokio::select! {
             () = tokio::time::sleep(Duration::from_secs(cfg.tick_secs)) => {}
             () = &mut stop => return,
