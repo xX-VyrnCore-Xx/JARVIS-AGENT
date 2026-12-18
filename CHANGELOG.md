@@ -12,6 +12,13 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## Unreleased — 2026-12-18 — proactive assistant, mail drafts, README
+- Added: proactive engine (ADR-042) — morning brief, event reminders, security watch (new/revoked device, incident, audit chain), anomaly watch (burst of refused requests, backup older than 7 days or never recorded), suggestions from repeated tool failures stored as improvement proposals; opt-in flags `--proactive-brief-at`, `--proactive-remind-min`, `--proactive-security`, `--proactive-learn`, delivered on Telegram; macOS Settings switches.
+- Added: `calendar.event.create` and `gmail.draft.create` (ADR-040), approval-bound, never send; chat may propose both. New optional Google scope `gmail.compose`.
+- Added: Telegram bot (ADR-041) and Tailscale listening (`--remote-listen tailscale`).
+- Changed: Windows is released only as a signed setup `.exe` (no MSIX); two releases are kept.
+- Docs: README rewritten to say what JARVIS does and does not do; repository scanned for secrets and personal data (only synthetic test canaries and public example addresses found).
+
 ## Unreleased — 2026-12-16 — Windows client: foundations verified, app shell
 - Verified on Windows 11 (build 26300, .NET SDK 10.0.405): Transport 11, Domain 21→24, Contracts 21 tests pass (DPAPI test ran, not skipped); `dotnet format` passes.
 - Fixed: `.gitattributes` forces LF; with `core.autocrlf=true` Windows checkouts were CRLF and `dotnet format --verify-no-changes` failed (ENDOFLINE).

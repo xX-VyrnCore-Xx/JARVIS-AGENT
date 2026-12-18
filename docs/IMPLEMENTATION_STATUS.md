@@ -1,7 +1,7 @@
 # Implementation status (handover registry)
 
 Single place for another agent to resume work. Update in the same commit as any change it describes.
-Last updated: 2026-12-15 · Baseline spec: 0.3.0 · Host used: macOS 27.2.1 arm64 (Xcode 27.3).
+Last updated: 2026-12-18 · Baseline spec: 0.3.0 · Host used: macOS 27.2.1 arm64 (Xcode 27.3).
 
 ## Current milestone
 
@@ -589,3 +589,12 @@ Owner request: publish only the signed `.exe` for Windows. `release.yml` job `wi
 * Verified (Linux, PostgreSQL 16, stand-in Bot API on loopback): the allow-list, private-chat-only rule, offset acknowledgement of rejected updates, memory answer and `/stato` end to end through the real binary, the mail request not served by the connector, startup refusals (no allow-list, no token, bad id); unit tests for parsing, clipping and token redaction. Existing conversation, chat_tools, interruption and connectors suites still pass after the refactor.
 * NOT verified: any call to the real api.telegram.org (TLS, rate limits, real update shapes beyond the fields read), a real phone.
 * NOT done: voice messages, calls (a bot cannot make calls), dashboard integration, conversation persistence across restarts, starting the bot from the apps.
+
+## Calendar and mail writes, proactive assistant (ADR-040, ADR-042, 2026-12-18)
+
+* `calendar.event.create` and `gmail.draft.create`: High risk, `SideEffect::External`, owner approval bound to the exact fields; the Core manifest has no mail-send operation. Chat can propose either through a `[[JARVIS-PROPOSAL ...]]` line that the Core filters (policy, validation, no marker shown). `gmail.compose` is a new optional scope.
+* Proactive engine (`jarvis-core/src/proactive.rs`, rules in `jarvis-domain/src/proactive.rs`): brief, reminders, security watch, anomaly watch, learning from repeated tool failures; all need the Telegram channel and are opt-in; macOS Settings has the switches.
+* Verified (Linux, PostgreSQL 16, stand-in Telegram and Google on loopback): `tests/proactive.rs` 4/4, `tests/connectors.rs` 5/5, `tests/proposal.rs`, domain unit tests; clippy `-D warnings`, fmt.
+* NOT verified: any call to real Google, Telegram or Tailscale; the Swift and C# changes compile only in CI; the backup age relies on a `backup.created` audit record written by `jarvis-core backup` (earlier backups count as none).
+* NOT done: sending or replying to mail, editing or deleting events, Telegram proposals and voice messages, in-app notice channel (needs contract change and regenerated bindings), Windows device-pairing UI, new connectors, developer/cybersecurity mode, isolated browser.
+

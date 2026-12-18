@@ -1,6 +1,6 @@
 # Readme
 
-**Baseline:** 0.3.0 | **Status:** Design specification — not implemented
+**Baseline:** 0.3.0 | **Status:** Core and macOS client implemented, Windows client in progress; specifications remain the source of truth
 
 ## Purpose
 
@@ -12,9 +12,28 @@ Provide the entry point and authoritative navigation for the private JARVIS proj
 
 ## Specification
 
-JARVIS is a private, single-owner operational AI ecosystem. One authoritative Rust Core coordinates native macOS and Windows clients, Python AI services, supervised agents, persistent memory, tools and connectors. This is a greenfield project; no previous implementation is assumed.
-The repository begins as documentation only. No executable, account connection, credential, service deployment or model access is implied by these files. Follow M00 in the roadmap before attempting to run any software.
+JARVIS is a private, single-owner operational AI ecosystem. One authoritative Rust Core coordinates native macOS and Windows clients, Python AI services, supervised agents, persistent memory, tools and connectors. The specifications in this repository are normative; the code follows them, and where they disagree the conflict is recorded in [docs/CONFLICTS.md](docs/CONFLICTS.md) instead of being silently resolved.
+Nothing here connects an account, stores a credential or reaches a model by itself: every connection (Google, Telegram, NVIDIA NIM, Tailscale) is switched on by the owner from the app, and secrets live only on the owner's machine, never in this repository.
 Read the Italian introduction, architecture, requirements and roadmap before choosing a work item. Consult the domain specification and its dependencies before implementation. The requirement register is generated from the domain requirements; the domain specification owns the normative wording.
+
+## Cosa fa JARVIS
+
+JARVIS è un assistente personale privato, per un solo proprietario. Il **Core** (Rust + PostgreSQL) gira sul Mac del proprietario e decide tutto ciò che conta: permessi, approvazioni, memoria, strumenti. I modelli di linguaggio non decidono mai cosa è consentito.
+
+| Area | Cosa fa | Stato |
+|---|---|---|
+| Conversazione | Chat testuale e vocale (Whisper locale, parola di attivazione «JARVIS»), risposte parlate, memoria dei fatti che chiedi di ricordare, ricerca ibrida (testo + embedding locale) | Core e macOS implementati; Windows: chat, voce, dashboard |
+| Strumenti sul computer | Leggere, cercare e scrivere file nell'area di lavoro, regolare volume e finestre, tutto con permessi e conferma per ciò che ha effetti | Implementato |
+| Google (Gmail e Calendario) | Legge posta e prossimi eventi; **scrive solo dopo la tua approvazione** sui campi esatti: crea eventi (`calendar.event.create`) e salva **bozze** di mail (`gmail.draft.create`). Non invia mai posta | Implementato, verificato solo con un Google simulato |
+| Assistente proattivo | Su Telegram: riepilogo del mattino, avviso prima di ogni evento, controllo di sicurezza (nuovi dispositivi, incidenti, catena di audit, raffica di richieste rifiutate, backup vecchio o mancante), suggerimenti quando uno strumento fallisce spesso (salvati come proposte che approvi tu). Rispetta ore di silenzio e interruttore di arresto | Implementato, verificato con un Telegram simulato |
+| Bot Telegram | Risponde solo agli ID autorizzati, in chat private; il token si inserisce nelle Impostazioni dell'app e resta in un file `0600` sul tuo computer | Implementato |
+| Accesso remoto | Il client Windows e altri dispositivi si collegano al Core con mTLS; `--remote-listen tailscale` ascolta solo sulla tua rete Tailscale e rifiuta indirizzi pubblici | Implementato lato Core |
+| Sicurezza | Policy deny-by-default nel Core, audit con catena di hash, abbinamento dispositivi, approvazioni legate ai parametri esatti, scansione segreti in CI | Implementato |
+| Costi | `FREE_ONLY`: nessun servizio a pagamento senza tua autorizzazione esplicita; modelli locali e piano gratuito NVIDIA NIM con quota | Politica applicata |
+
+**Non fa** (ancora): chiamate telefoniche (un bot Telegram non può farle), messaggi vocali su Telegram, invio di mail, risposte alle mail, modifica o cancellazione di eventi, browser isolato, pannello di avvisi dentro le app (richiede una modifica al contratto e la rigenerazione dei binding Swift/C#).
+
+**Verifica onesta:** i test girano su Linux (Core, PostgreSQL, Telegram e Google simulati) e in CI su macOS e Windows. Non è stato provato contro Google, `api.telegram.org` o Tailscale reali, né installato su un secondo dispositivo; ogni funzione lo dichiara in [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ## Design traceability
 
@@ -33,8 +52,9 @@ just ci      # full local gate: arch, requirements, contracts, Rust, Python, .NE
 ## Clients and releases
 
 * **Core** (Rust, PostgreSQL) and the **macOS client** (SwiftUI + Metal): implemented, see [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
-* **Windows client** (`apps/windows`, C# / .NET 10 / WinUI 3 / DirectX 12): app shell, chat, dashboard, holographic core, voice (WASAPI, local Whisper, wake word «JARVIS»), Windows Hello lock, setup wizard packaging. Windows 11 required (the Core accepts TLS 1.3 only). Build and test with `dotnet`; details and the honest list of what is **not** verified (no pairing with a real Core yet, no speech model run, MSIX never installed) are in [apps/windows/README.md](apps/windows/README.md).
-* **CI**: GitHub-hosted runners only, no self-hosted runner ([ADR-034](09-engineering/DECISIONS.md)). `.github/workflows/ci.yml` runs the gates; `.github/workflows/release.yml` builds the signed Windows setup wizard and the macOS DMG after `ci` has passed on a commit of `main` (a red or cancelled `ci` releases nothing; a manual run is not gated) and publishes a release `v0.8.<run number>` with `SHA256SUMS`. The MSIX is signed with the owner's certificate from the repository secrets; it is self-signed, so Windows asks to trust the certificate first. Release workflows have only run on GitHub a few times; check the Actions tab for the current state.
+* **Windows client** (`apps/windows`, C# / .NET 10 / WinUI 3 / DirectX 12): app shell, chat, dashboard, holographic core, voice (WASAPI, local Whisper, wake word «JARVIS»), Windows Hello lock, signed setup wizard. It does not run a Core: it connects over mTLS to the Core running on the Mac. Windows 11 required (the Core accepts TLS 1.3 only). Build and test with `dotnet`; details and the honest list of what is **not** verified (no pairing with a real Core yet, no speech model run, installer never run on a clean PC) are in [apps/windows/README.md](apps/windows/README.md).
+* **CI**: GitHub-hosted runners only, no self-hosted runner ([ADR-034](09-engineering/DECISIONS.md)). `.github/workflows/ci.yml` runs the gates (`macos-gate`, `windows-gate`); `.github/workflows/release.yml` builds the signed Windows setup wizard (`.exe`) and the macOS DMG after `ci` has passed on a commit of `main` (a red or cancelled `ci` releases nothing; a manual run is not gated) and publishes a release `v0.8.<run number>` with `SHA256SUMS`, keeping only the newest two releases. The `.exe` is signed with the owner's certificate from the repository secrets when they exist, otherwise with a throw-away self-signed one, so Windows asks to trust the certificate first. The DMG is not notarized.
+* **Secrets**: none belong in this repository. `just secrets` scans for them in CI; the NVIDIA key, the Telegram token and the Google client are entered through the apps and stay on the owner's machine (files `0600`, macOS Keychain, or environment secrets in CI).
 
 ## Complete document index
 
