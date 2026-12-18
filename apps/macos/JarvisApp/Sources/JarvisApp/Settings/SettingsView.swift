@@ -319,7 +319,7 @@ private struct ModelPane: View {
                 "Gli avvisi usano il calendario di Google (sola lettura), rispettano le ore di silenzio e l'interruttore di arresto, "
                     + "e arrivano solo agli ID autorizzati. Servono il bot collegato e Google Calendar collegato."
             )
-                .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+            .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
             HStack {
                 Button {
                     Task {
