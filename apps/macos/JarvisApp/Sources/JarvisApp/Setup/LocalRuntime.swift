@@ -49,6 +49,8 @@ struct SetupState: Codable, Sendable, Equatable {
     var remindMinutes = 0
     var securityWatch = false
     var learnWatch = false
+    /// Weather lookups (Open-Meteo, ADR-044): the Core registers and enables the two destinations when this is on.
+    var weatherEnabled = false
 
     init() {}
 
@@ -70,11 +72,12 @@ struct SetupState: Codable, Sendable, Equatable {
         remindMinutes = try c.decodeIfPresent(Int.self, forKey: .remindMinutes) ?? 0
         securityWatch = try c.decodeIfPresent(Bool.self, forKey: .securityWatch) ?? false
         learnWatch = try c.decodeIfPresent(Bool.self, forKey: .learnWatch) ?? false
+        weatherEnabled = try c.decodeIfPresent(Bool.self, forKey: .weatherEnabled) ?? false
     }
 
     private enum Keys: String, CodingKey {
         case completed, version, nimEnabled, nimModel, database, remoteEnabled, remoteAddress, remotePort
-        case telegramEnabled, telegramIDs, briefAt, remindMinutes, securityWatch, learnWatch
+        case telegramEnabled, telegramIDs, briefAt, remindMinutes, securityWatch, learnWatch, weatherEnabled
     }
 }
 
@@ -207,6 +210,7 @@ struct LocalRuntime: Sendable {
             if state.securityWatch { args += ["--proactive-security"] }
             if state.learnWatch { args += ["--proactive-learn"] }
         }
+        if state.weatherEnabled { args += ["--weather-accept-notice"] }
         let core = Process()
         core.executableURL = coreBin; core.arguments = args
         core.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin", "LC_ALL": "en_US.UTF-8"]

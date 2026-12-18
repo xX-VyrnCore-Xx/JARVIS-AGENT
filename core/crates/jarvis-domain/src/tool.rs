@@ -21,6 +21,9 @@ pub enum Risk {
 pub enum SideEffect {
     /// Observes only.
     None,
+    /// Reads from a destination registered in the connector registry, through the egress gateway
+    /// (ADR-044). Changes nothing anywhere; the query text leaves the machine.
+    NetworkRead,
     /// Changes files inside the workspace.
     WorkspaceWrite,
     /// Changes something at an external provider the owner connected (a calendar event). Not undoable by the Core.
@@ -75,6 +78,18 @@ const EXPRESSION: Field = Field {
     max_len: 200,
 };
 
+const PLACE: Field = Field {
+    name: "place",
+    required: true,
+    max_len: 100,
+};
+
+const QUERY: Field = Field {
+    name: "query",
+    required: true,
+    max_len: 100,
+};
+
 const OPTIONAL_TEXT: Field = Field {
     name: "description",
     required: false,
@@ -112,6 +127,30 @@ pub const MANIFESTS: &[ToolManifest] = &[
         dry_run: false,
         verification: "none",
         max_output_bytes: 512,
+    },
+    ToolManifest {
+        name: "weather.now",
+        version: 1,
+        inputs: &[PLACE],
+        side_effect: SideEffect::NetworkRead,
+        risk: Risk::Low,
+        timeout_ms: 15_000,
+        idempotent: true,
+        dry_run: false,
+        verification: "none",
+        max_output_bytes: 1024,
+    },
+    ToolManifest {
+        name: "wiki.search",
+        version: 1,
+        inputs: &[QUERY],
+        side_effect: SideEffect::NetworkRead,
+        risk: Risk::Low,
+        timeout_ms: 15_000,
+        idempotent: true,
+        dry_run: false,
+        verification: "none",
+        max_output_bytes: 2048,
     },
     ToolManifest {
         name: "fs.list",
@@ -191,6 +230,36 @@ pub const MANIFESTS: &[ToolManifest] = &[
         idempotent: true,
         dry_run: true,
         verification: "the provider answers with the event id derived from the run",
+        max_output_bytes: 2 * 1024,
+    },
+    // Saves a draft in the owner's Gmail. It never sends: the owner reads and sends it from Gmail (ADR-040). Gmail has no
+    // client-chosen id for drafts, so a retry after an unconfirmed answer is reported as UNKNOWN_EFFECT, never repeated.
+    ToolManifest {
+        name: "gmail.draft.create",
+        version: 1,
+        inputs: &[
+            Field {
+                name: "to",
+                required: true,
+                max_len: 254,
+            },
+            Field {
+                name: "subject",
+                required: true,
+                max_len: 200,
+            },
+            Field {
+                name: "body",
+                required: true,
+                max_len: 4000,
+            },
+        ],
+        side_effect: SideEffect::External,
+        risk: Risk::High,
+        timeout_ms: 20_000,
+        idempotent: false,
+        dry_run: true,
+        verification: "the provider answers with the id of the stored draft",
         max_output_bytes: 2 * 1024,
     },
     ToolManifest {
@@ -456,6 +525,14 @@ mod tests {
 
     fn a(k: &str, v: &str) -> (String, String) {
         (k.into(), v.into())
+    }
+
+    #[test]
+    fn a_network_read_is_never_a_pure_observation() {
+        // Automations and goals accept only `SideEffect::None` + `Low`: a tool that sends a query out must not qualify.
+        let w = manifest("weather.now").unwrap();
+        assert_eq!(w.side_effect, SideEffect::NetworkRead);
+        assert_ne!(w.side_effect, SideEffect::None);
     }
 
     #[test]

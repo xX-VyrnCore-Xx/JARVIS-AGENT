@@ -247,58 +247,70 @@ impl Gateway {
         label: Option<DataClass>,
         messages: &[&str],
     ) -> Result<ApprovedMessages, EgressError> {
-        let d = &self.daemon;
-        let connector = d
-            .store
-            .find_connector(host, port)
-            .await
-            .map_err(|_| EgressError::Unavailable)?;
-        let joined = messages.join("\n");
-        let verdict = decide(
-            d.egress_allowed(),
-            connector.as_ref().map(|c| &c.policy),
-            label,
-            purpose,
-            &joined,
-        );
-        let outcome = match &verdict {
-            Verdict::Allow { .. } => "allow",
-            Verdict::Deny(r) => r.code(),
-        };
-        d.store
-            .audit(
-                &AuditEvent {
-                    actor: "core",
-                    action: "egress.decision",
-                    subject: host,
-                    outcome,
-                },
-                d.clock.now(),
-            )
-            .await
-            .map_err(|_| EgressError::Unavailable)?;
-        match verdict {
-            Verdict::Deny(r) => {
-                d.inc("egress.denied");
-                Err(EgressError::Denied(r))
-            }
-            Verdict::Allow { .. } => {
-                let mut total = 0;
-                let mut out = Vec::with_capacity(messages.len());
-                for m in messages {
-                    let (clean, n) = jarvis_domain::redact(m);
-                    if !jarvis_domain::scan_secrets(&clean).is_empty() {
-                        return Err(EgressError::Denied(DenyReason::SecretDetected));
-                    }
-                    total += n;
-                    out.push(clean);
+        approve_on(&self.daemon, host, port, purpose, label, messages).await
+    }
+}
+
+/// The decision, audit and redaction behind [`Gateway::approve_messages`], usable by any caller
+/// that holds the daemon (tool adapters that reach a registered destination themselves).
+pub(crate) async fn approve_on(
+    d: &Daemon,
+    host: &str,
+    port: u16,
+    purpose: &str,
+    label: Option<DataClass>,
+    messages: &[&str],
+) -> Result<ApprovedMessages, EgressError> {
+    let connector = d
+        .store
+        .find_connector(host, port)
+        .await
+        .map_err(|_| EgressError::Unavailable)?;
+    let joined = messages.join("\n");
+    let verdict = decide(
+        d.egress_allowed(),
+        connector.as_ref().map(|c| &c.policy),
+        label,
+        purpose,
+        &joined,
+    );
+    let outcome = match &verdict {
+        Verdict::Allow { .. } => "allow",
+        Verdict::Deny(r) => r.code(),
+    };
+    d.store
+        .audit(
+            &AuditEvent {
+                actor: "core",
+                action: "egress.decision",
+                subject: host,
+                outcome,
+            },
+            d.clock.now(),
+        )
+        .await
+        .map_err(|_| EgressError::Unavailable)?;
+    match verdict {
+        Verdict::Deny(r) => {
+            d.inc("egress.denied");
+            Err(EgressError::Denied(r))
+        }
+        Verdict::Allow { .. } => {
+            let mut total = 0;
+            let mut out = Vec::with_capacity(messages.len());
+            for m in messages {
+                let (clean, n) = jarvis_domain::redact(m);
+                if !jarvis_domain::scan_secrets(&clean).is_empty() {
+                    return Err(EgressError::Denied(DenyReason::SecretDetected));
                 }
-                d.inc("egress.sent");
-                Ok(ApprovedMessages {
-                    messages: out,
-                    redactions: total,
-                })
+                total += n;
+                out.push(clean);
             }
+            d.inc("egress.sent");
+            Ok(ApprovedMessages {
+                messages: out,
+                redactions: total,
+            })
         }
     }
 }

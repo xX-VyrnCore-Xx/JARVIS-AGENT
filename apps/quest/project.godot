@@ -1,0 +1,27 @@
+; JARVIS for Meta Quest 3 (ADR-043). Godot 4.x, OpenXR, mobile renderer. NOT built or run yet.
+config_version=5
+
+[application]
+
+config/name="JARVIS"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.4", "Mobile")
+
+[display]
+
+window/vsync/vsync_mode=0
+
+[rendering]
+
+renderer/rendering_method="mobile"
+textures/vram_compression/import_etc2_astc=true
+viewport/transparent_background=true
+environment/defaults/default_clear_color=Color(0, 0, 0, 0)
+
+[xr]
+
+openxr/enabled=true
+openxr/environment_blend_mode=2
+openxr/foveation_level=2
+openxr/hand_tracking=1
+shaders/enabled=true

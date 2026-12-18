@@ -140,6 +140,13 @@ const PROPOSAL_NOTE: &str = "If the owner asks you to add an event to their cale
     Dates are RFC 3339 with the UTC offset shown in the current local time; add \"description\" only if the owner gave one. \
     This only proposes: the owner approves it afterwards, you cannot create the event yourself, and you must not say it was created.";
 
+/// Told to the model only when the owner connected Gmail with the permission to store drafts (ADR-040).
+const MAIL_NOTE: &str = "If the owner asks you to write an email and you know the recipient's address, the subject and what to say \
+    (ask for what is missing), finish your reply with exactly one line: \
+    [[JARVIS-PROPOSAL gmail.draft.create {\"to\":\"name@example.com\",\"subject\":\"...\",\"body\":\"...\"}]] \
+    One plain address only, a one-line subject, the body in the owner's language. This only proposes a draft: nothing is sent, \
+    the owner approves it first and sends it from Gmail themselves; you must not say it was sent.";
+
 /// What the assistant is told about itself and the present moment, on every request: identity, local time, and the state of
 /// the Core and its network. Only facts the Core really holds; it never claims more.
 fn situation_text(now_local: &str, phase: &str, online: bool) -> String {
@@ -857,6 +864,12 @@ impl Daemon {
                     messages.push(Message {
                         role: "system",
                         content: PROPOSAL_NOTE.to_owned(),
+                    });
+                }
+                if !restricted && self.mail_draft_enabled(principal).await {
+                    messages.push(Message {
+                        role: "system",
+                        content: MAIL_NOTE.to_owned(),
                     });
                 }
                 if !known.is_empty() {

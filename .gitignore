@@ -36,3 +36,10 @@ jarvis-signing/
 JARVIS_PFX_*
 eval/feedback/
 models/
+
+# Godot / Quest
+apps/quest/.godot/
+apps/quest/build/
+apps/quest/export_presets.cfg
+*.keystore
+*.jks

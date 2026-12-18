@@ -131,6 +131,38 @@ impl Store {
         Ok(seq)
     }
 
+    /// `(principal, count)` of authorization decisions that denied since `since`, most denied first. Reads the audit chain;
+    /// it shows who asked for what was refused, never what the requests carried.
+    pub async fn denied_since(
+        &self,
+        since: OffsetDateTime,
+    ) -> Result<Vec<(String, i64)>, StoreError> {
+        let micros = i64::try_from(since.unix_timestamp_nanos() / 1000).unwrap_or(0);
+        let c = self.pool().get().await?;
+        Ok(c.query(
+            "select actor, count(*) from security.audit_log
+             where action = 'authz.decision' and outcome like 'deny%' and ts_micros >= $1
+             group by actor order by count(*) desc, actor limit 20",
+            &[&micros],
+        )
+        .await?
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect())
+    }
+
+    /// Unix seconds of the newest audit record with this action, if any.
+    pub async fn last_audit_at(&self, action: &str) -> Result<Option<i64>, StoreError> {
+        let c = self.pool().get().await?;
+        Ok(c.query_one(
+            "select max(ts_micros) from security.audit_log where action = $1",
+            &[&action],
+        )
+        .await?
+        .get::<_, Option<i64>>(0)
+        .map(|m| m / 1_000_000))
+    }
+
     /// Creates an anchor for the current head. Store it, with the key, outside the database.
     pub async fn audit_anchor(&self, key: &[u8]) -> Result<Anchor, StoreError> {
         let c = self.pool().get().await?;

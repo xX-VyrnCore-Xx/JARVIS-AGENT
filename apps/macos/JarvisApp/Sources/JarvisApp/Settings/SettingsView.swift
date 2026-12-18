@@ -174,6 +174,9 @@ private struct GeneralPane: View {
     @Bindable var model: DashboardViewModel
     @State private var login = SMAppService.mainApp.status == .enabled
     @State private var loginNote: String?
+    @State private var awake = AlwaysOn.keepAwake
+    @State private var restart = AlwaysOn.restartInstalled
+    @State private var alwaysNote: String?
 
     var body: some View {
         Card(title: "Aspetto", footer: "Se «Riduci movimento» è attivo in macOS, le animazioni sono ridotte comunque.") {
@@ -184,6 +187,34 @@ private struct GeneralPane: View {
             Note(text: loginNote)
             Button("Ripeti la configurazione guidata") { setup.repeatSetup() }
                 .disabled(!setup.runtime.isBundled)
+        }
+        Card(title: "Sempre acceso (24h)", footer: "Il Mac deve restare alimentato: a schermo chiuso con la batteria, da spento o senza corrente JARVIS si ferma.") {
+            Toggle("Tieni il Mac sveglio finché JARVIS è aperto", isOn: Binding(get: { awake }, set: { setAwake($0) }))
+            Toggle("Riavvia JARVIS se si chiude per un errore e aprilo all'accesso", isOn: Binding(get: { restart }, set: { setRestart($0) }))
+            Note(text: alwaysNote)
+        }
+    }
+
+    private func setAwake(_ on: Bool) {
+        AlwaysOn.setKeepAwake(on)
+        awake = AlwaysOn.keepAwake
+    }
+
+    private func setRestart(_ on: Bool) {
+        do {
+            try AlwaysOn.setRestart(on)
+            restart = AlwaysOn.restartInstalled
+            if on {
+                // The job also opens the app at login: the plain login item would start a second copy.
+                try? SMAppService.mainApp.unregister()
+                login = SMAppService.mainApp.status == .enabled
+                alwaysNote = "Attivo dal prossimo accesso. Se chiudi JARVIS dal menu resta chiuso; si riapre solo dopo un errore."
+            } else {
+                alwaysNote = nil
+            }
+        } catch {
+            restart = AlwaysOn.restartInstalled
+            alwaysNote = "Non riuscito: \(error.localizedDescription)"
         }
     }
 
@@ -264,6 +295,13 @@ private struct ModelPane: View {
     @Bindable var setup: SetupModel
     @Bindable var model: DashboardViewModel
 
+    private func applyWeather(_ on: Bool) {
+        Task {
+            await setup.setWeather(on)
+            model.reconnect()
+        }
+    }
+
     var body: some View {
         Card(title: "Stato del modello") {
             if let o = model.overview {
@@ -301,6 +339,13 @@ private struct ModelPane: View {
                 .disabled(setup.engineBusy || !setup.hasProviderKey)
             }
             Note(text: setup.settingsNote)
+        }
+        Card(
+            title: "Meteo",
+            footer: "Open-Meteo è gratuito e senza account. Escono dal Mac solo il luogo e le coordinate arrotondate (circa 1 km); ogni richiesta è nell'audit. Il Core viene riavviato."
+        ) {
+            Toggle("Consenti a JARVIS di leggere il meteo", isOn: Binding(get: { setup.state.weatherEnabled }, set: { applyWeather($0) }))
+                .disabled(setup.engineBusy || !setup.runtime.isBundled)
         }
         Card(
             title: "Telegram",

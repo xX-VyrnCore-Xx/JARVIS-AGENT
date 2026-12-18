@@ -96,7 +96,7 @@ public class PlatformTests
         using var player = new AudioPlayer(() => device);
         Assert.Equal(0, player.Level);
         Assert.False(player.Speaking);
-        var tone = new float[AudioPlayer.OutputRate * 2];
+        var tone = new float[AudioPlayer.OutputRate * 10];
         for (var i = 0; i < tone.Length; i++)
         {
             tone[i] = (float)(0.4 * Math.Sin(2 * Math.PI * 300 * i / AudioPlayer.OutputRate));

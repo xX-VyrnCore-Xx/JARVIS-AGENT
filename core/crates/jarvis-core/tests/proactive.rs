@@ -6,7 +6,9 @@
 use std::sync::{Arc, Mutex};
 
 use jarvis_core::Daemon;
-use jarvis_core::proactive::{Config, State, learn_tick, security_snapshot, security_tick, tick};
+use jarvis_core::proactive::{
+    Config, State, anomaly_tick, learn_tick, security_snapshot, security_tick, tick,
+};
 use jarvis_core::telegram;
 use jarvis_domain::Clock;
 use jarvis_domain::proactive::Upcoming;
@@ -163,6 +165,16 @@ async fn the_brief_and_the_reminders_go_out_once_and_never_while_autonomy_is_sus
     let mut who = ids();
     who.sort_unstable();
     assert_eq!(who, vec![11, 11, 22, 22]);
+
+    // A Core restart forgets nothing that was announced: a fresh state loaded from the database repeats neither the brief
+    // nor the reminder.
+    let mut after_restart = State::load(&d, T).await;
+    let e = events.clone();
+    tick(&d, &cfg, &tg, &mut after_restart, T + 30, TZ, async || {
+        Some(e)
+    })
+    .await;
+    assert_eq!(texts().len(), 4, "{:?}", texts());
 
     // The same minute again, and a minute later: nothing new.
     let e = events.clone();
@@ -334,4 +346,105 @@ async fn a_tool_that_keeps_failing_becomes_one_stored_proposal_and_one_notice() 
     let mut st2 = State::default();
     learn_tick(&d, &cfg, &tg, &mut st2, T, TZ).await;
     assert_eq!(seen.lock().unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_burst_of_refusals_and_a_missing_backup_are_reported_once() {
+    let cl = Cluster::start();
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    let d = Daemon::new(store.clone(), Arc::new(Real), None);
+    d.start().await.unwrap();
+    let t = OffsetDateTime::from_unix_timestamp(T).unwrap();
+    store
+        .register_principal("owner", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let port = bot_api(seen.clone()).await;
+    let tg = telegram::Config {
+        token: "TEST-TOKEN".into(),
+        allowed: vec![11],
+        principal: "owner".into(),
+        test_port: Some(port),
+        poll_secs: 1,
+    };
+    let cfg = Config {
+        brief_at_min: None,
+        remind_lead_secs: None,
+        security: true,
+        learn: false,
+        tick_secs: 60,
+    };
+    let at = OffsetDateTime::from_unix_timestamp(T - 60).unwrap();
+    for _ in 0..12 {
+        store
+            .audit_decision(
+                "tablet",
+                "tool.fs.write",
+                jarvis_domain::Decision::DenyDefault,
+                at,
+            )
+            .await
+            .unwrap();
+    }
+    for _ in 0..3 {
+        store
+            .audit_decision(
+                "owner",
+                "tool.fs.read",
+                jarvis_domain::Decision::DenyDefault,
+                at,
+            )
+            .await
+            .unwrap();
+    }
+    let texts = || -> Vec<String> {
+        seen.lock()
+            .unwrap()
+            .iter()
+            .map(|b| {
+                serde_json::from_str::<serde_json::Value>(b).unwrap()["text"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect()
+    };
+    let mut st = State::default();
+    anomaly_tick(&d, &cfg, &tg, &mut st, T, TZ).await;
+    let first = texts();
+    assert_eq!(first.len(), 2, "{first:?}");
+    assert!(
+        first
+            .iter()
+            .any(|x| x.contains("12 richieste rifiutate") && x.contains("tablet"))
+    );
+    assert!(first.iter().any(|x| x.contains("Nessun backup")));
+    assert!(
+        !first.iter().any(|x| x.contains("owner")),
+        "3 refusals are not a burst"
+    );
+
+    // Later in the same hour and day: nothing new, and a recorded backup silences the other notice for good.
+    anomaly_tick(&d, &cfg, &tg, &mut st, T + 700, TZ).await;
+    assert_eq!(texts().len(), 2);
+    store
+        .audit(
+            &jarvis_store::AuditEvent {
+                actor: "core",
+                action: "backup.created",
+                subject: "backup",
+                outcome: "ok",
+            },
+            OffsetDateTime::from_unix_timestamp(T + 800).unwrap(),
+        )
+        .await
+        .unwrap();
+    let mut fresh = State::default();
+    anomaly_tick(&d, &cfg, &tg, &mut fresh, T + 1_400, TZ).await;
+    assert_eq!(
+        texts().len(),
+        2,
+        "no burst in the window and a recent backup"
+    );
 }

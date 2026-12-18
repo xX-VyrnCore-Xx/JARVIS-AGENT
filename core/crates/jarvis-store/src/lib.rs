@@ -24,6 +24,7 @@ mod migrate;
 mod observe;
 mod overview;
 mod panels;
+mod proactive;
 mod profile;
 mod runs;
 mod security;

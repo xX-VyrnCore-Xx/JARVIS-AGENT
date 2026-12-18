@@ -11,8 +11,9 @@ use std::time::Duration;
 
 use jarvis_domain::autonomy::{AutonomyPolicy, in_quiet_hours};
 use jarvis_domain::proactive::{
-    SecuritySnapshot, Upcoming, brief_due, compose_brief, compose_reminder, compose_suggestion,
-    recurring_failures, reminders_due, security_changes, security_may_notify, suggestion_proposal,
+    BACKUP_MAX_AGE_SECS, DENIED_BURST, SecuritySnapshot, Upcoming, backup_notice, brief_due,
+    compose_brief, compose_reminder, compose_suggestion, denial_notices, recurring_failures,
+    reminders_due, security_changes, security_may_notify, suggestion_proposal,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -45,6 +46,8 @@ pub struct State {
     security_prev: Option<SecuritySnapshot>,
     security_at: Option<i64>,
     learn_at: Option<i64>,
+    anomaly_at: Option<i64>,
+    anomaly_sent: BTreeSet<String>,
     suggested: BTreeSet<String>,
 }
 
@@ -58,6 +61,37 @@ const LEARN_MIN: usize = 3;
 
 /// How long a calendar read is reused.
 const CACHE_SECS: i64 = 300;
+
+impl State {
+    /// The state of a previous run: what was already announced in the last days, so a restart repeats nothing.
+    pub async fn load(d: &Arc<Daemon>, now: i64) -> Self {
+        let mut st = Self::default();
+        let _ = d.store.proactive_prune(now - MARK_KEEP_SECS).await;
+        for (key, _) in d.store.proactive_marks().await.unwrap_or_default() {
+            if let Some(day) = key
+                .strip_prefix("brief|")
+                .and_then(|v| v.parse::<i64>().ok())
+            {
+                st.last_brief_day = st.last_brief_day.max(Some(day));
+            } else if let Some(id) = key.strip_prefix("remind|") {
+                st.announced.insert(id.to_owned());
+            } else if let Some(k) = key.strip_prefix("learn|") {
+                st.suggested.insert(k.to_owned());
+            } else if let Some(k) = key.strip_prefix("anom|") {
+                st.anomaly_sent.insert(k.to_owned());
+            }
+        }
+        st
+    }
+}
+
+/// How long an announcement is remembered across restarts.
+const MARK_KEEP_SECS: i64 = 3 * 86_400;
+
+/// Remembers that something was announced (best effort: the in-memory copy still prevents a repeat while the Core runs).
+async fn remember(d: &Arc<Daemon>, key: String, now: i64) {
+    let _ = d.store.proactive_mark(&key, now).await;
+}
 
 /// Offset of the machine's local time from UTC, in minutes (what `date` says; DST included).
 #[must_use]
@@ -121,13 +155,16 @@ pub async fn tick<F>(
     }
     let mut notices = Vec::new();
     if brief {
-        st.last_brief_day = Some(jarvis_domain::proactive::local_day(now, tz_offset_min));
+        let day = jarvis_domain::proactive::local_day(now, tz_offset_min);
+        st.last_brief_day = Some(day);
+        remember(d, format!("brief|{day}"), now).await;
         notices.push(compose_brief(&st.cache, now, tz_offset_min));
     }
     if let Some(lead) = cfg.remind_lead_secs {
         for e in reminders_due(&st.cache, now, lead, &st.announced) {
             notices.push(compose_reminder(e, now, tz_offset_min));
             st.announced.insert(e.id.clone());
+            remember(d, format!("remind|{}", e.id), now).await;
         }
     }
     for text in notices {
@@ -263,12 +300,70 @@ pub async fn learn_tick(
         {
             continue;
         }
+        remember(d, format!("learn|{key}"), now).await;
         st.suggested.insert(key);
         let text = compose_suggestion(&s);
         for chat in &tg.allowed {
             telegram::send(tg, *chat, &text).await;
         }
         d.inc("proactive.suggestions");
+    }
+}
+
+/// One anomaly decision (runs with the security watch): a burst of refused requests from one principal, and a backup that is
+/// old or missing. Each is announced at most once per hour (refusals) or per local day (backup). Quiet hours hold both.
+pub async fn anomaly_tick(
+    d: &Arc<Daemon>,
+    cfg: &Config,
+    tg: &telegram::Config,
+    st: &mut State,
+    now: i64,
+    tz_offset_min: i64,
+) {
+    if !cfg.security || st.anomaly_at.is_some_and(|t| now - t < SECURITY_SECS) {
+        return;
+    }
+    let Ok((_, policy)) = d.store.autonomy_status().await else {
+        return;
+    };
+    if in_quiet_hours(
+        &AutonomyPolicy {
+            tz_offset_min,
+            ..policy
+        },
+        now,
+    ) {
+        return;
+    }
+    st.anomaly_at = Some(now);
+    let (hour, day) = (
+        now / 3600,
+        jarvis_domain::proactive::local_day(now, tz_offset_min),
+    );
+    st.anomaly_sent
+        .retain(|k| k.ends_with(&format!("|{hour}")) || k.ends_with(&format!("|d{day}")));
+    let mut notices = Vec::new();
+    if let Ok(since) = OffsetDateTime::from_unix_timestamp(now - SECURITY_SECS)
+        && let Ok(denied) = d.store.denied_since(since).await
+    {
+        for (who, text) in denial_notices(&denied, DENIED_BURST, SECURITY_SECS / 60) {
+            notices.push((format!("denied|{who}|{hour}"), text));
+        }
+    }
+    if let Ok(last) = d.store.last_audit_at("backup.created").await
+        && let Some(text) = backup_notice(last, now, BACKUP_MAX_AGE_SECS)
+    {
+        notices.push((format!("backup|d{day}"), text));
+    }
+    for (key, text) in notices {
+        if !st.anomaly_sent.insert(key.clone()) {
+            continue;
+        }
+        remember(d, format!("anom|{key}"), now).await;
+        for chat in &tg.allowed {
+            telegram::send(tg, *chat, &text).await;
+        }
+        d.inc("proactive.anomaly_notices");
     }
 }
 
@@ -305,7 +400,7 @@ pub async fn run(
     stop: impl std::future::Future<Output = ()>,
 ) {
     tokio::pin!(stop);
-    let mut st = State::default();
+    let mut st = State::load(&d, d.clock.now().unix_timestamp()).await;
     loop {
         let now = d.clock.now().unix_timestamp();
         let tz = local_offset_min(now);
@@ -318,6 +413,7 @@ pub async fn run(
         })
         .await;
         learn_tick(&d, &cfg, &tg, &mut st, now, tz).await;
+        anomaly_tick(&d, &cfg, &tg, &mut st, now, tz).await;
         tokio::select! {
             () = tokio::time::sleep(Duration::from_secs(cfg.tick_secs)) => {}
             () = &mut stop => return,

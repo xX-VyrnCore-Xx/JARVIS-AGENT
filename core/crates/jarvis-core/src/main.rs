@@ -29,6 +29,8 @@ struct Args {
     oauth_token_endpoint: Option<String>,
     google_api_port: Option<u16>,
     nim: Option<Nim>,
+    /// `Some(accepted)`: the weather connectors are registered, and enabled when the owner acknowledged the notice.
+    weather: Option<bool>,
     remote: Option<(std::net::SocketAddr, PathBuf)>,
     worker_socket: Option<PathBuf>,
     telegram: Option<Telegram>,
@@ -72,6 +74,7 @@ fn parse() -> Result<Args, String> {
     let (mut tg_token_file, mut tg_allowed, mut tg_test_port) = (None, Vec::new(), None);
     let (mut brief_at, mut remind_min, mut proactive_tick) = (None, None, 60u64);
     let (mut proactive_security, mut proactive_learn) = (false, false);
+    let mut weather = None;
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -155,6 +158,8 @@ fn parse() -> Result<Args, String> {
             }
             "--proactive-security" => proactive_security = true,
             "--proactive-learn" => proactive_learn = true,
+            "--weather" => weather = weather.or(Some(false)),
+            "--weather-accept-notice" => weather = Some(true),
             // Test seam: seconds between decisions.
             "--proactive-tick-secs" => {
                 proactive_tick = val()?.parse().map_err(|_| "bad seconds")?
@@ -212,6 +217,7 @@ fn parse() -> Result<Args, String> {
             None
         },
         owner_principal,
+        weather,
         workspace,
         eval_dir,
         embed_model_dir,
@@ -228,6 +234,60 @@ fn parse() -> Result<Args, String> {
             _ => return Err("--nim-key-file and --nim-model go together".into()),
         },
     })
+}
+
+/// Registers the two Open-Meteo destinations (ADR-044). They stay disabled until the owner
+/// acknowledges the notice with `--weather-accept-notice`; a disabled connector sends nothing.
+async fn configure_weather(
+    daemon: &Arc<Daemon>,
+    accept: bool,
+    owner: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use jarvis_core::weather::{API_HOST, GEO_HOST, NOTICE, PURPOSE};
+    use jarvis_domain::DataClass;
+    let store = daemon.store();
+    let now = time::OffsetDateTime::now_utc();
+    for host in [GEO_HOST, API_HOST] {
+        let id = match store.find_connector(host, 443).await? {
+            Some(c) => c.connector_id,
+            None => {
+                store
+                    .register_connector(host, 443, &[PURPOSE], DataClass::Internal, NOTICE, now)
+                    .await?
+            }
+        };
+        if accept {
+            let owner = owner.ok_or("--weather-accept-notice needs --owner-principal")?;
+            store
+                .enable_connector(id, jarvis_store::notice_digest(NOTICE), owner, now)
+                .await?;
+        }
+    }
+    {
+        use jarvis_core::wiki::{HOST, NOTICE, PURPOSE};
+        let id = match store.find_connector(HOST, 443).await? {
+            Some(c) => c.connector_id,
+            None => {
+                store
+                    .register_connector(HOST, 443, &[PURPOSE], DataClass::Internal, NOTICE, now)
+                    .await?
+            }
+        };
+        if accept {
+            let owner = owner.ok_or("--weather-accept-notice needs --owner-principal")?;
+            store
+                .enable_connector(id, jarvis_store::notice_digest(NOTICE), owner, now)
+                .await?;
+        }
+    }
+    if accept {
+        tracing::info!("weather connectors enabled: owner acknowledged the notice");
+    } else {
+        tracing::warn!(
+            "weather connectors registered but NOT enabled: pass --weather-accept-notice"
+        );
+    }
+    Ok(())
 }
 
 async fn configure_nim(
@@ -448,6 +508,18 @@ async fn backup_cli(argv: &[String]) -> std::process::ExitCode {
         if argv[0] == "backup" {
             let store = Store::connect(&cfg, 2)?;
             let info = create_backup(&tools, &db, &cipher, &store, &file).await?;
+            // Best effort: the proactive watch tells the owner when the last backup is old.
+            let _ = store
+                .audit(
+                    &jarvis_store::AuditEvent {
+                        actor: "core",
+                        action: "backup.created",
+                        subject: "backup",
+                        outcome: "ok",
+                    },
+                    time::OffsetDateTime::now_utc(),
+                )
+                .await;
             println!(
                 "backup written: {} plaintext bytes, {} tombstones",
                 info.plaintext_bytes, info.tombstones
@@ -618,8 +690,11 @@ async fn main() -> std::process::ExitCode {
                         "tool.fs.stat",
                         "tool.fs.tree",
                         "tool.fs.search",
+                        "tool.weather.now",
+                        "tool.wiki.search",
                         "tool.fs.write",
                         "tool.calendar.event.create",
+                        "tool.gmail.draft.create",
                         "tool.approve",
                         "tool.cancel",
                         "tool.runs.read",
@@ -678,6 +753,9 @@ async fn main() -> std::process::ExitCode {
         }
         if let Some(nim) = &args.nim {
             configure_nim(&daemon, nim, args.owner_principal.as_deref()).await?;
+        }
+        if let Some(accept) = args.weather {
+            configure_weather(&daemon, accept, args.owner_principal.as_deref()).await?;
         }
         let mut term = signal(SignalKind::terminate())?;
         let stop = async move {

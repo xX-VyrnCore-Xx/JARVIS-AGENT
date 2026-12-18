@@ -36,6 +36,7 @@ const SECRET: &str = "TEST-ONLY-CLIENT-SECRET-9f3a";
 const GMAIL: &str = "https://www.googleapis.com/auth/gmail.readonly";
 const CAL_READ: &str = "https://www.googleapis.com/auth/calendar.readonly";
 const CAL_WRITE: &str = "https://www.googleapis.com/auth/calendar.events";
+const GMAIL_COMPOSE: &str = "https://www.googleapis.com/auth/gmail.compose";
 
 fn client_json() -> String {
     format!(
@@ -556,7 +557,7 @@ async fn google_connector_lifecycle_against_a_scripted_token_endpoint() {
         s.available_operations,
         ["gmail.messages.list", "calendar.events.list"]
     );
-    assert_eq!(s.missing_scopes, [CAL_WRITE]);
+    assert_eq!(s.missing_scopes, [CAL_WRITE, GMAIL_COMPOSE]);
     assert!(
         s.scope_revision > rev1,
         "the revision moved with the scopes"
@@ -1236,6 +1237,227 @@ async fn a_calendar_event_is_created_only_after_the_owner_approves_those_exact_f
         .unwrap()
         .into_inner();
     assert_eq!(r.state, "UNKNOWN_EFFECT", "{r:?}");
+    let _ = core.kill();
+    let _ = core.wait();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mail_draft_is_stored_only_after_approval_and_is_never_sent() {
+    let cl = Cluster::start();
+    let sock = cl.dir().join("core.sock");
+    let keys = cl.dir().join("keys");
+    let ws = cl.dir().join("ws");
+    let log = cl.dir().join("core.log");
+    std::fs::create_dir_all(&ws).unwrap();
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+            .arg("init-keys")
+            .arg(&keys)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    store.migrate().await.unwrap();
+    let t = OffsetDateTime::now_utc();
+    store
+        .register_principal("owner", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    for a in [
+        "connector.import",
+        "connector.auth",
+        "connector.read",
+        "tool.gmail.draft.create",
+        "tool.approve",
+    ] {
+        store.add_rule("owner", a, Effect::Allow, t).await.unwrap();
+    }
+    let fake = Fake::default();
+    let port = fake.start().await;
+    let mut core = spawn_core_with(
+        &cl,
+        &sock,
+        &keys,
+        &ws,
+        port,
+        &log,
+        &["--google-api-test-port", &port.to_string()],
+    );
+    let ch = connect(&sock).await;
+    let mut c = ConnectorServiceClient::new(ch.clone());
+    let mut tools = ToolServiceClient::new(ch);
+    let propose = |v: &[(&str, &str)]| ProposeRequest {
+        principal_id: "owner".into(),
+        tool: "gmail.draft.create".into(),
+        args: v
+            .iter()
+            .map(|(n, x)| ToolArg {
+                name: (*n).into(),
+                value: (*x).into(),
+            })
+            .collect(),
+        device_id: String::new(),
+    };
+    let draft = [
+        ("to", "anna@example.it"),
+        ("subject", "Cena di sabato"),
+        ("body", "Ciao Anna,\nci vediamo alle 20."),
+    ];
+    let approve = |run: &str| ApproveRequest {
+        principal_id: "owner".into(),
+        run_id: run.into(),
+    };
+    let go = |run: &str, ap: &jarvis_contracts::v1::ApproveResponse| ExecuteRequest {
+        principal_id: "owner".into(),
+        run_id: run.into(),
+        approval_id: ap.approval_id.clone(),
+        nonce: ap.nonce.clone(),
+    };
+
+    c.import_client(ImportClientRequest {
+        principal_id: "owner".into(),
+        provider: "google".into(),
+        client_json: client_json(),
+    })
+    .await
+    .unwrap();
+    // Connected with the read scope only: the draft is refused by the Core before any request leaves.
+    let a = c
+        .begin_auth(BeginAuthRequest {
+            principal_id: "owner".into(),
+            provider: "google".into(),
+            operations: vec!["gmail.messages.list".into()],
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    fake.token(true, &format!("openid {GMAIL}"));
+    redirect(
+        &a.authorization_url,
+        &format!("code=C&state={}", param(&a.authorization_url, "state")),
+    )
+    .await
+    .unwrap();
+    wait_state(&mut c, "CONNECTED").await;
+    let p = tools.propose(propose(&draft)).await.unwrap().into_inner();
+    assert!(p.requires_approval && p.state == "WAITING_APPROVAL");
+    for line in [
+        "anna@example.it",
+        "Cena di sabato",
+        "ci vediamo alle 20.",
+        "non viene inviata",
+    ] {
+        assert!(p.diff.contains(line), "{}", p.diff);
+    }
+    let before = fake.seen.lock().unwrap().len();
+    let ap = tools
+        .approve(approve(&p.run_id))
+        .await
+        .unwrap()
+        .into_inner();
+    let r = tools
+        .execute(go(&p.run_id, &ap))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        (r.state.as_str(), r.detail.as_str()),
+        ("FAILED", "mail_draft_not_granted")
+    );
+    assert_eq!(fake.seen.lock().unwrap().len(), before, "nothing was sent");
+
+    // Granting the compose scope on a new sign-in.
+    let a = c
+        .begin_auth(BeginAuthRequest {
+            principal_id: "owner".into(),
+            provider: "google".into(),
+            operations: vec!["gmail.messages.list".into(), "gmail.drafts.create".into()],
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    fake.token(true, &format!("openid {GMAIL} {GMAIL_COMPOSE}"));
+    redirect(
+        &a.authorization_url,
+        &format!("code=C2&state={}", param(&a.authorization_url, "state")),
+    )
+    .await
+    .unwrap();
+    wait_state(&mut c, "CONNECTED").await;
+
+    // A header smuggled through the subject or a list of recipients never becomes a run.
+    for bad in [
+        [
+            ("to", "anna@example.it"),
+            ("subject", "x\r\nBcc: spia@example.it"),
+            ("body", "y"),
+        ],
+        [
+            ("to", "a@example.it, b@example.it"),
+            ("subject", "x"),
+            ("body", "y"),
+        ],
+        [
+            ("to", "Anna <anna@example.it>"),
+            ("subject", "x"),
+            ("body", "y"),
+        ],
+    ] {
+        assert_eq!(
+            tools.propose(propose(&bad)).await.unwrap_err().code(),
+            Code::InvalidArgument,
+            "{bad:?}"
+        );
+    }
+
+    let p = tools.propose(propose(&draft)).await.unwrap().into_inner();
+    let ap = tools
+        .approve(approve(&p.run_id))
+        .await
+        .unwrap()
+        .into_inner();
+    let before = fake.seen.lock().unwrap().len();
+    fake.queue(200, r#"{"id":"r-123","message":{"id":"m-1"}}"#);
+    let r = tools
+        .execute(go(&p.run_id, &ap))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(r.state, "SUCCEEDED", "{r:?}");
+    assert!(r.output.contains("Non è stata inviata"), "{}", r.output);
+    {
+        let seen = fake.seen.lock().unwrap();
+        assert_eq!(seen.len(), before + 1);
+        let (path, body) = &seen[seen.len() - 1];
+        assert_eq!(
+            path, "/gmail/v1/users/me/drafts",
+            "a draft is stored, never sent"
+        );
+        let v: serde_json::Value = serde_json::from_str(body).unwrap();
+        let raw = v["message"]["raw"].as_str().unwrap();
+        assert!(!raw.is_empty() && !raw.contains(['=', '+', '/']));
+    }
+    // The approval was consumed: it cannot store a second draft.
+    assert!(tools.execute(go(&p.run_id, &ap)).await.is_err());
+    assert_eq!(fake.seen.lock().unwrap().len(), before + 1);
+
+    // A provider failure is reported as unconfirmed, and nothing is repeated.
+    let p = tools.propose(propose(&draft)).await.unwrap().into_inner();
+    let ap = tools
+        .approve(approve(&p.run_id))
+        .await
+        .unwrap()
+        .into_inner();
+    let before = fake.seen.lock().unwrap().len();
+    fake.queue(503, "{}");
+    let r = tools
+        .execute(go(&p.run_id, &ap))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(r.state, "UNKNOWN_EFFECT", "{r:?}");
+    assert_eq!(fake.seen.lock().unwrap().len(), before + 1, "not retried");
     let _ = core.kill();
     let _ = core.wait();
 }

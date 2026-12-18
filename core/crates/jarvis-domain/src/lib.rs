@@ -17,6 +17,7 @@ pub mod graph;
 pub mod identity;
 pub mod inference;
 pub mod intent;
+pub mod mail;
 pub mod memory;
 pub mod nlu;
 pub mod oauth;
@@ -37,6 +38,8 @@ pub mod skill;
 pub mod style;
 pub mod tool;
 mod validate;
+pub mod weather;
+pub mod wiki;
 
 pub use capability::Scope;
 pub use clock::{Clock, SystemClock};
