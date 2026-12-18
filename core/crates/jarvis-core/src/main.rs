@@ -448,6 +448,18 @@ async fn backup_cli(argv: &[String]) -> std::process::ExitCode {
         if argv[0] == "backup" {
             let store = Store::connect(&cfg, 2)?;
             let info = create_backup(&tools, &db, &cipher, &store, &file).await?;
+            // Best effort: the proactive watch tells the owner when the last backup is old.
+            let _ = store
+                .audit(
+                    &jarvis_store::AuditEvent {
+                        actor: "core",
+                        action: "backup.created",
+                        subject: "backup",
+                        outcome: "ok",
+                    },
+                    time::OffsetDateTime::now_utc(),
+                )
+                .await;
             println!(
                 "backup written: {} plaintext bytes, {} tombstones",
                 info.plaintext_bytes, info.tombstones

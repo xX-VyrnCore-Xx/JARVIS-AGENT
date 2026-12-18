@@ -11,8 +11,9 @@ use std::time::Duration;
 
 use jarvis_domain::autonomy::{AutonomyPolicy, in_quiet_hours};
 use jarvis_domain::proactive::{
-    SecuritySnapshot, Upcoming, brief_due, compose_brief, compose_reminder, compose_suggestion,
-    recurring_failures, reminders_due, security_changes, security_may_notify, suggestion_proposal,
+    BACKUP_MAX_AGE_SECS, DENIED_BURST, SecuritySnapshot, Upcoming, backup_notice, brief_due,
+    compose_brief, compose_reminder, compose_suggestion, denial_notices, recurring_failures,
+    reminders_due, security_changes, security_may_notify, suggestion_proposal,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -45,6 +46,8 @@ pub struct State {
     security_prev: Option<SecuritySnapshot>,
     security_at: Option<i64>,
     learn_at: Option<i64>,
+    anomaly_at: Option<i64>,
+    anomaly_sent: BTreeSet<String>,
     suggested: BTreeSet<String>,
 }
 
@@ -272,6 +275,62 @@ pub async fn learn_tick(
     }
 }
 
+/// One anomaly decision (runs with the security watch): a burst of refused requests from one principal, and a backup that is
+/// old or missing. Each is announced at most once per hour (refusals) or per local day (backup). Quiet hours hold both.
+pub async fn anomaly_tick(
+    d: &Arc<Daemon>,
+    cfg: &Config,
+    tg: &telegram::Config,
+    st: &mut State,
+    now: i64,
+    tz_offset_min: i64,
+) {
+    if !cfg.security || st.anomaly_at.is_some_and(|t| now - t < SECURITY_SECS) {
+        return;
+    }
+    let Ok((_, policy)) = d.store.autonomy_status().await else {
+        return;
+    };
+    if in_quiet_hours(
+        &AutonomyPolicy {
+            tz_offset_min,
+            ..policy
+        },
+        now,
+    ) {
+        return;
+    }
+    st.anomaly_at = Some(now);
+    let (hour, day) = (
+        now / 3600,
+        jarvis_domain::proactive::local_day(now, tz_offset_min),
+    );
+    st.anomaly_sent
+        .retain(|k| k.ends_with(&format!("|{hour}")) || k.ends_with(&format!("|d{day}")));
+    let mut notices = Vec::new();
+    if let Ok(since) = OffsetDateTime::from_unix_timestamp(now - SECURITY_SECS)
+        && let Ok(denied) = d.store.denied_since(since).await
+    {
+        for (who, text) in denial_notices(&denied, DENIED_BURST, SECURITY_SECS / 60) {
+            notices.push((format!("denied|{who}|{hour}"), text));
+        }
+    }
+    if let Ok(last) = d.store.last_audit_at("backup.created").await
+        && let Some(text) = backup_notice(last, now, BACKUP_MAX_AGE_SECS)
+    {
+        notices.push((format!("backup|d{day}"), text));
+    }
+    for (key, text) in notices {
+        if !st.anomaly_sent.insert(key) {
+            continue;
+        }
+        for chat in &tg.allowed {
+            telegram::send(tg, *chat, &text).await;
+        }
+        d.inc("proactive.anomaly_notices");
+    }
+}
+
 /// Upcoming events from the connector, as the engine wants them.
 pub async fn upcoming_events(d: &Arc<Daemon>, principal: &str) -> Option<Vec<Upcoming>> {
     let r = d
@@ -318,6 +377,7 @@ pub async fn run(
         })
         .await;
         learn_tick(&d, &cfg, &tg, &mut st, now, tz).await;
+        anomaly_tick(&d, &cfg, &tg, &mut st, now, tz).await;
         tokio::select! {
             () = tokio::time::sleep(Duration::from_secs(cfg.tick_secs)) => {}
             () = &mut stop => return,

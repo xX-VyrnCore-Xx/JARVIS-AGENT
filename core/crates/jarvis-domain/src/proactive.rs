@@ -213,6 +213,49 @@ pub fn compose_suggestion(s: &Suggestion) -> String {
     )
 }
 
+/// How many refused requests from one principal in the watch window are worth a notice.
+pub const DENIED_BURST: i64 = 10;
+
+/// A backup older than this (or none recorded) is worth a notice.
+pub const BACKUP_MAX_AGE_SECS: i64 = 7 * 86_400;
+
+/// Notices for principals whose refused requests reached `min` in the window: `(principal, text)`. Counts only; what the
+/// requests asked for is not part of the notice.
+#[must_use]
+pub fn denial_notices(
+    denied: &[(String, i64)],
+    min: i64,
+    window_min: i64,
+) -> Vec<(String, String)> {
+    denied
+        .iter()
+        .filter(|(_, n)| *n >= min)
+        .map(|(who, n)| {
+            (
+                who.clone(),
+                format!(
+                    "Attenzione: {n} richieste rifiutate negli ultimi {window_min} minuti da «{who}». Potrebbe essere un'app configurata male o un tentativo non autorizzato: controlla i dispositivi abbinati."
+                ),
+            )
+        })
+        .collect()
+}
+
+/// A notice when the newest recorded backup is older than `max_age`, or when none was ever recorded.
+#[must_use]
+pub fn backup_notice(last_backup_at: Option<i64>, now: i64, max_age: i64) -> Option<String> {
+    match last_backup_at {
+        None => {
+            Some("Nessun backup registrato: crea una copia con `jarvis-core backup`.".to_owned())
+        }
+        Some(t) if now - t > max_age => Some(format!(
+            "L'ultimo backup risale a {} giorni fa: creane uno nuovo con `jarvis-core backup`.",
+            (now - t) / 86_400
+        )),
+        Some(_) => None,
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -363,5 +406,27 @@ mod tests {
         assert!(recurring_failures(&[], 1).is_empty());
         assert!(compose_suggestion(&s[0]).contains("non ho cambiato nulla"));
         assert!(suggestion_proposal(&s[0]).contains("test di regressione"));
+    }
+
+    #[test]
+    fn only_a_burst_of_refusals_and_only_an_old_backup_are_worth_a_notice() {
+        let d = vec![("tablet".to_owned(), 12), ("mac".to_owned(), 3)];
+        let n = denial_notices(&d, DENIED_BURST, 10);
+        assert_eq!(n.len(), 1);
+        assert_eq!(n[0].0, "tablet");
+        assert!(n[0].1.contains("12 richieste rifiutate"));
+        assert!(denial_notices(&[], DENIED_BURST, 10).is_empty());
+        let day = 86_400;
+        assert!(
+            backup_notice(None, 100 * day, BACKUP_MAX_AGE_SECS)
+                .unwrap()
+                .contains("Nessun backup")
+        );
+        assert!(backup_notice(Some(100 * day - 3 * day), 100 * day, BACKUP_MAX_AGE_SECS).is_none());
+        assert!(
+            backup_notice(Some(100 * day - 9 * day), 100 * day, BACKUP_MAX_AGE_SECS)
+                .unwrap()
+                .contains("9 giorni")
+        );
     }
 }
