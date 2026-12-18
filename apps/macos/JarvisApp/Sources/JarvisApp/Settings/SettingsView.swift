@@ -302,7 +302,11 @@ private struct ModelPane: View {
             }
             Note(text: setup.settingsNote)
         }
-        Card(title: "Telegram", footer: "Il token del bot (da @BotFather) resta in un file privato (0600) su questo Mac: non passa dal repository né dai log. Il bot risponde solo agli ID autorizzati, in chat privata, con permessi ridotti: niente file né connettori. Salvando, il Core viene riavviato.") {
+        Card(
+            title: "Telegram",
+            footer: "Il token del bot (da @BotFather) resta in un file privato (0600) su questo Mac: non passa dal repository né dai log. "
+                + "Il bot risponde solo agli ID autorizzati, in chat privata, senza file né connettori. Salvando, il Core viene riavviato."
+        ) {
             Line(label: "Token salvato", value: setup.hasTelegramToken ? "sì" : "no", tone: setup.hasTelegramToken ? .ok : .unavailable)
             SecureField(setup.hasTelegramToken ? "Nuovo token (lascia vuoto per tenere quello attuale)" : "Token del bot Telegram", text: $setup.telegramToken).textFieldStyle(.roundedBorder)
             TextField("Il tuo ID Telegram numerico (più ID separati da virgola)", text: $setup.telegramIDs).textFieldStyle(.roundedBorder)
