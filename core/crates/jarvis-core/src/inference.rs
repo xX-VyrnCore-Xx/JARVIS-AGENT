@@ -459,6 +459,12 @@ impl InferenceGateway {
                 reasons.push(format!("{}:{outcome_name}", model.model_id));
                 continue;
             };
+            // A stream that finished without a single visible character (a reasoning model that spent its whole budget thinking, or a
+            // provider that sent only metadata) is not an answer: the next eligible model is tried instead of storing an empty reply.
+            if s.result.is_ok() && s.text.trim().is_empty() {
+                reasons.push(format!("{}:empty_output", model.model_id));
+                continue;
+            }
             let outcome = match s.result {
                 Ok(()) => Outcome::Complete { text: s.text },
                 Err(why) => Outcome::Incomplete {

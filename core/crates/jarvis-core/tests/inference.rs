@@ -469,6 +469,41 @@ async fn a_429_degrades_to_local_or_reports_unavailable_without_a_retry_storm_or
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_stream_with_no_visible_text_is_not_an_answer_the_next_model_is_tried() {
+    // The provider finishes cleanly but sends no content (a reasoning model that used its whole budget thinking).
+    let nim = fixture(Mode::Ok(&[])).await;
+    let claude = fixture(Mode::Ok(&["paid"])).await;
+    let local = fixture(Mode::Ok(&["local answer"])).await;
+    let r = rig((Some(local.port), Some(nim.port), Some(claude.port)), true).await;
+    let a =
+        r.gw.infer(&req(
+            "e1",
+            "plan my week",
+            Some(DataClass::Internal),
+            Complexity::Complex,
+        ))
+        .await
+        .unwrap();
+    assert_eq!((a.provider, text(&a)), (Provider::Local, "local answer"));
+    assert_eq!(nim.connections(), 1, "the empty provider was tried once");
+    assert_eq!(claude.connections(), 0, "free-only: never a paid fallback");
+    assert!(a.reasons.iter().any(|x| x.ends_with(":empty_output")));
+    // With nothing else able to answer, the result is explicit: never an empty "complete" reply.
+    let alone = fixture(Mode::Ok(&[])).await;
+    let r2 = rig((None, Some(alone.port), None), true).await;
+    let e = r2
+        .gw
+        .infer(&req(
+            "e2",
+            "plan my week",
+            Some(DataClass::Internal),
+            Complexity::Complex,
+        ))
+        .await;
+    assert!(e.is_err(), "an empty stream must not become a final answer");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn without_a_free_alternative_the_result_is_explicitly_unavailable_not_paid_not_fabricated() {
     let (nim, claude) = (
         fixture(Mode::TooMany(30)).await,

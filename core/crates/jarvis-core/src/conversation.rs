@@ -759,7 +759,8 @@ impl Daemon {
                     messages,
                     label,
                     purpose: "inference".into(),
-                    max_output_tokens: Some(if user.content.len() > 400 { 1024 } else { 400 }),
+                    // Room for a reasoning model to think and still answer: a tight budget was spent on the reasoning alone and left no reply.
+                    max_output_tokens: Some(if user.content.len() > 400 { 3072 } else { 1536 }),
                     complexity: if user.content.len() > 400 {
                         Complexity::Complex
                     } else {
