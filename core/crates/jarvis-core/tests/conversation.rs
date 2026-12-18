@@ -305,3 +305,72 @@ async fn two_clients_share_one_ordered_ledger_across_a_core_restart_without_dupl
     core.kill().unwrap();
     core.wait().unwrap();
 }
+
+/// A weather or Wikipedia request in plain words is answered by the Core itself (never the model): refused without the
+/// grant, explained when the connector is not enabled, and nothing is sent in either case (ADR-044).
+#[tokio::test(flavor = "multi_thread")]
+async fn plain_word_lookups_obey_the_policy_gate_and_the_connector_switch() {
+    let cl = Cluster::start();
+    let sock = cl.dir().join("core.sock");
+    let keys = cl.dir().join("keys");
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+            .arg("init-keys")
+            .arg(&keys)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    store.migrate().await.unwrap();
+    let t = OffsetDateTime::now_utc();
+    store
+        .register_principal("dev1", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    for a in ["conversation.create", "conversation.ask"] {
+        store.add_rule("dev1", a, Effect::Allow, t).await.unwrap();
+    }
+    let mut core = spawn_core(&cl, &sock, &keys);
+    let mut c = ConversationServiceClient::new(connect(&sock).await);
+    let conv = c
+        .create(CreateConversationRequest {
+            principal_id: "dev1".into(),
+            title: "lookups".into(),
+            classification: String::new(),
+        })
+        .await
+        .unwrap()
+        .into_inner()
+        .conversation_id;
+    let say = |id: &'static str, text: &'static str| ask("dev1", &conv, id, text);
+    let denied = c
+        .ask(say("w-1", "Che tempo fa a Roma?"))
+        .await
+        .unwrap()
+        .into_inner()
+        .assistant_turn
+        .unwrap();
+    assert_eq!(denied.path, "deterministic");
+    assert!(
+        denied.content.contains("Non ho il permesso"),
+        "{}",
+        denied.content
+    );
+
+    store
+        .add_rule("dev1", "tool.weather.now", Effect::Allow, t)
+        .await
+        .unwrap();
+    let off = c
+        .ask(say("w-2", "Che tempo fa a Roma?"))
+        .await
+        .unwrap()
+        .into_inner()
+        .assistant_turn
+        .unwrap();
+    assert_eq!(off.path, "deterministic");
+    assert!(off.content.contains("non è attiva"), "{}", off.content);
+    core.kill().unwrap();
+    core.wait().unwrap();
+}

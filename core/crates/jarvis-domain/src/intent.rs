@@ -22,6 +22,94 @@ fn has(s: &str, words: &[&str]) -> bool {
     words.iter().any(|w| s.contains(w))
 }
 
+/// A read-only lookup the owner asked for in plain words (ADR-044).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Lookup {
+    /// Current weather at a place.
+    Weather(String),
+    /// A Wikipedia search.
+    Wiki(String),
+}
+
+fn clean_phrase(s: &str) -> String {
+    let t = s
+        .trim()
+        .trim_matches(|c: char| matches!(c, '?' | '!' | '.' | ',' | ':' | '"' | '\''));
+    let mut words: Vec<&str> = t.split_whitespace().collect();
+    while words.last().is_some_and(|w| {
+        matches!(
+            w.to_lowercase().as_str(),
+            "oggi"
+                | "adesso"
+                | "ora"
+                | "stasera"
+                | "stamattina"
+                | "today"
+                | "now"
+                | "please"
+                | "per"
+                | "favore"
+        )
+    }) {
+        words.pop();
+    }
+    words.join(" ")
+}
+
+/// Recognises "che tempo fa a Roma?", "meteo Milano", "cerca su Wikipedia Alan Turing". Deterministic: the
+/// model never chooses to run a lookup. Returns the phrase only when it is a plausible place or query.
+#[must_use]
+pub fn lookup_request(text: &str) -> Option<Lookup> {
+    let l = text.to_lowercase();
+    if l.contains("wikipedia") {
+        let pos = l.find("wikipedia")?;
+        let after = clean_phrase(text.get(pos + "wikipedia".len()..)?);
+        let after = after
+            .strip_prefix("di ")
+            .or_else(|| after.strip_prefix("su "))
+            .unwrap_or(&after)
+            .to_owned();
+        let q = if after.is_empty() {
+            // "cerca Alan Turing su wikipedia"
+            let head = text.get(..pos)?.trim_end();
+            let head = head
+                .strip_suffix("su")
+                .or_else(|| head.strip_suffix("Su"))
+                .unwrap_or(head);
+            let head = head.trim();
+            let lower = head.to_lowercase();
+            let skip = ["cerca ", "cercami ", "search "]
+                .iter()
+                .find(|p| lower.starts_with(**p))
+                .map_or(0, |p| p.len());
+            clean_phrase(head.get(skip..)?)
+        } else {
+            after
+        };
+        return (crate::wiki::valid_query(&q) && q.split_whitespace().count() <= 8)
+            .then_some(Lookup::Wiki(q));
+    }
+    let weather = ["che tempo fa", "meteo", "previsioni", "weather"];
+    let (m, _) = weather
+        .iter()
+        .filter_map(|m| l.find(m).map(|p| (p, *m)))
+        .min_by_key(|(p, _)| *p)?;
+    let rest = text.get(m..)?;
+    let lower = rest.to_lowercase();
+    let after = ["che tempo fa", "meteo", "previsioni", "weather"]
+        .iter()
+        .find(|k| lower.starts_with(**k))
+        .map_or(rest, |k| rest.get(k.len()..).unwrap_or(""));
+    let after = after.trim_start();
+    let place = ["a ", "ad ", "di ", "in ", "per ", "at ", "in the ", "for "]
+        .iter()
+        .find_map(|p| after.strip_prefix(*p))
+        .unwrap_or(after);
+    let place = clean_phrase(place);
+    (crate::weather::valid_place(&place) && place.split_whitespace().count() <= 5)
+        .then_some(Lookup::Weather(place))
+}
+
 /// Classifies `text` (Italian or English).
 #[must_use]
 pub fn classify(text: &str) -> Intent {
@@ -429,5 +517,33 @@ mod tests {
             Execution::NeedsApproval
         );
         assert_eq!(decide_execution(&classify("che ore sono")), Execution::Auto);
+    }
+
+    #[test]
+    fn lookups_are_recognised_and_odd_ones_are_not() {
+        let w = |t: &str| lookup_request(t);
+        assert_eq!(
+            w("Che tempo fa a Roma?"),
+            Some(Lookup::Weather("Roma".into()))
+        );
+        assert_eq!(
+            w("meteo Reggio Emilia oggi"),
+            Some(Lookup::Weather("Reggio Emilia".into()))
+        );
+        assert_eq!(
+            w("com'e il meteo a Milano adesso?"),
+            Some(Lookup::Weather("Milano".into()))
+        );
+        assert_eq!(
+            w("cerca su Wikipedia Alan Turing"),
+            Some(Lookup::Wiki("Alan Turing".into()))
+        );
+        assert_eq!(
+            w("cerca Alan Turing su wikipedia"),
+            Some(Lookup::Wiki("Alan Turing".into()))
+        );
+        assert_eq!(w("meteo"), None);
+        assert_eq!(w("ciao come stai"), None);
+        assert_eq!(w("meteo a <script>"), None);
     }
 }
