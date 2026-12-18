@@ -14,6 +14,7 @@ struct RuntimePaths: Sendable {
     var coreSocket: URL { run.appendingPathComponent("core.sock") }
     var pgSocketDir: URL { run.appendingPathComponent("pg") }
     var nimKey: URL { secrets.appendingPathComponent("nim.key") }
+    var telegramToken: URL { secrets.appendingPathComponent("telegram.token") }
     var identity: URL { support.appendingPathComponent("identity") }
     var corePID: URL { support.appendingPathComponent("core.pid") }
 
@@ -40,6 +41,9 @@ struct SetupState: Codable, Sendable, Equatable {
     var remoteEnabled = false
     var remoteAddress: String?
     var remotePort = 7443
+    /// Telegram bot: the token lives only in a 0600 file under `secrets`; this holds the numeric ids allowed to talk to it.
+    var telegramEnabled = false
+    var telegramIDs = ""
 
     init() {}
 
@@ -55,9 +59,11 @@ struct SetupState: Codable, Sendable, Equatable {
         remoteEnabled = try c.decodeIfPresent(Bool.self, forKey: .remoteEnabled) ?? false
         remoteAddress = try c.decodeIfPresent(String.self, forKey: .remoteAddress)
         remotePort = try c.decodeIfPresent(Int.self, forKey: .remotePort) ?? 7443
+        telegramEnabled = try c.decodeIfPresent(Bool.self, forKey: .telegramEnabled) ?? false
+        telegramIDs = try c.decodeIfPresent(String.self, forKey: .telegramIDs) ?? ""
     }
 
-    private enum Keys: String, CodingKey { case completed, version, nimEnabled, nimModel, database, remoteEnabled, remoteAddress, remotePort }
+    private enum Keys: String, CodingKey { case completed, version, nimEnabled, nimModel, database, remoteEnabled, remoteAddress, remotePort, telegramEnabled, telegramIDs }
 }
 
 enum RuntimeError: Error, LocalizedError {
@@ -182,6 +188,9 @@ struct LocalRuntime: Sendable {
         if state.nimEnabled, FileManager.default.fileExists(atPath: paths.nimKey.path) {
             args += ["--nim-key-file", paths.nimKey.path, "--nim-model", state.nimModel, "--nim-accept-notice"]
         }
+        if state.telegramEnabled, FileManager.default.fileExists(atPath: paths.telegramToken.path), !state.telegramIDs.isEmpty {
+            args += ["--telegram-token-file", paths.telegramToken.path, "--telegram-allow-ids", state.telegramIDs]
+        }
         let core = Process()
         core.executableURL = coreBin; core.arguments = args
         core.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin", "LC_ALL": "en_US.UTF-8"]
@@ -227,6 +236,15 @@ struct LocalRuntime: Sendable {
     func eraseEverything() {
         stop()
         for d in [paths.support, paths.run] { try? FileManager.default.removeItem(at: d) }
+    }
+
+    func removeTelegramToken() { try? FileManager.default.removeItem(at: paths.telegramToken) }
+    var hasTelegramToken: Bool { FileManager.default.fileExists(atPath: paths.telegramToken.path) }
+
+    func storeTelegramToken(_ token: String) throws {
+        try ensure(paths.secrets)
+        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        FileManager.default.createFile(atPath: paths.telegramToken.path, contents: Data(trimmed.utf8), attributes: [.posixPermissions: 0o600])
     }
 
     func storeNIMKey(_ key: String) throws {
