@@ -2,7 +2,7 @@
 //!
 //! Usage: `jarvis-core --socket <path> --pg-socket-dir <dir> [--pg-user jarvis] [--pg-db postgres]
 //! [--lease-ttl-secs 30]
-//! [--worker-socket <path>] [--remote-listen ip:port --identity-dir <dir>]   (opt-in; never a wildcard address; `init-identity <dir>` first)
+//! [--worker-socket <path>] [--remote-listen ip:port|tailscale[:port] --identity-dir <dir>]   (opt-in; never a wildcard or public address; `tailscale` uses this machine's tailnet address; `init-identity <dir>` first)
 //! --key-file <path>   (keyring, mode 0600; create one with `jarvis-core init-keys <path>`)`
 //! No credentials are accepted on the command line; the database is reached over a Unix socket.
 
@@ -71,11 +71,27 @@ fn parse() -> Result<Args, String> {
             "--key-file" => key_file = Some(PathBuf::from(val()?)),
             "--worker-socket" => worker_socket = Some(PathBuf::from(val()?)),
             "--remote-listen" => {
-                remote_addr = Some(
-                    val()?
-                        .parse::<std::net::SocketAddr>()
-                        .map_err(|_| "--remote-listen must be ip:port")?,
-                );
+                let v = val()?;
+                // `tailscale` or `tailscale:<port>`: the tailnet address of this machine, asked of the local Tailscale client.
+                remote_addr = Some(if let Some(rest) = v.strip_prefix("tailscale") {
+                    let port = match rest.strip_prefix(':') {
+                        Some(p) => p
+                            .parse::<u16>()
+                            .map_err(|_| "--remote-listen tailscale:<port> needs a port")?,
+                        None if rest.is_empty() => 7443,
+                        None => {
+                            return Err(
+                                "--remote-listen must be ip:port, tailscale or tailscale:port"
+                                    .into(),
+                            );
+                        }
+                    };
+                    std::net::SocketAddr::new(jarvis_core::remote::detect_tailscale_ip()?, port)
+                } else {
+                    v.parse::<std::net::SocketAddr>().map_err(
+                        |_| "--remote-listen must be ip:port, tailscale or tailscale:port",
+                    )?
+                });
             }
             "--workspace-root" => workspace = Some(PathBuf::from(val()?)),
             "--eval-dir" => eval_dir = Some(PathBuf::from(val()?)),

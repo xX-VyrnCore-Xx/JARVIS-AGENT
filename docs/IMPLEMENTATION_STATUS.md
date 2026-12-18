@@ -573,3 +573,11 @@ Owner request: publish only the signed `.exe` for Windows. `release.yml` job `wi
 
 * NOT verified: no Windows host here; the job has never run. The `New-SelfSignedCertificate`/`signtool` steps and the `Get-AuthenticodeSignature` check are untested until a release runs.
 * A self-signed signature proves integrity after the build, not the publisher: SmartScreen still warns, and a new certificate is created on every release (the owner would have to trust each one). A fixed owner certificate in the two secrets removes that.
+
+## Tailscale listening for the remote listener (2026-12-18)
+
+`jarvis-core --remote-listen tailscale[:port] --identity-dir <dir>` listens on this machine's tailnet address (asked of the local Tailscale client with `tailscale ip -4`; default port 7443). `remote::bind` now also refuses any publicly routable address (only loopback, RFC 1918, link-local, 100.64.0.0/10 and IPv6 unique-local are accepted), so a typo can never open the Core to the internet. Transport and pairing are unchanged (mutual TLS 1.3, pinned identities, default-deny principals, ADR-029).
+
+* Verified (Linux, PostgreSQL 16): 2 new unit tests (address classification, parsing of the client output) and the existing remote suite 13/13 including the new public-address refusal.
+* NOT verified: detection against a real Tailscale client (this host has none), a connection between two real devices over a tailnet, and the apps starting the Core with the flag. The macOS/Windows apps do not yet start the Core with `tailscale`, and Windows pairing is still the `jarvis-device pair` command line.
+* Tailscale itself is the owner's tailnet (free personal plan); nothing here calls Tailscale's servers.
