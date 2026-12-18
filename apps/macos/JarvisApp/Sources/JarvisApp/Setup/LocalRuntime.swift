@@ -70,7 +70,10 @@ struct SetupState: Codable, Sendable, Equatable {
         securityWatch = try c.decodeIfPresent(Bool.self, forKey: .securityWatch) ?? false
     }
 
-    private enum Keys: String, CodingKey { case completed, version, nimEnabled, nimModel, database, remoteEnabled, remoteAddress, remotePort, telegramEnabled, telegramIDs, briefAt, remindMinutes, securityWatch }
+    private enum Keys: String, CodingKey {
+        case completed, version, nimEnabled, nimModel, database, remoteEnabled, remoteAddress, remotePort
+        case telegramEnabled, telegramIDs, briefAt, remindMinutes, securityWatch
+    }
 }
 
 enum RuntimeError: Error, LocalizedError {
