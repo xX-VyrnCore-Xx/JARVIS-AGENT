@@ -42,6 +42,10 @@ async fn only_a_valid_allowed_external_proposal_becomes_a_run_that_waits_for_app
         .await
         .unwrap();
     store
+        .add_rule("owner", "tool.gmail.draft.create", Effect::Allow, t)
+        .await
+        .unwrap();
+    store
         .add_rule("owner", "tool.fs.write", Effect::Allow, t)
         .await
         .unwrap();
@@ -104,8 +108,27 @@ async fn only_a_valid_allowed_external_proposal_becomes_a_run_that_waits_for_app
         "{text}"
     );
 
-    // Nothing but the one valid proposal was recorded.
+    // A mail draft goes the same way: a header smuggled through the subject is refused, a clean one waits for approval.
+    let smuggled = "ok [[JARVIS-PROPOSAL gmail.draft.create {\"to\":\"anna@example.it\",\"subject\":\"x\\r\\nBcc: spia@example.it\",\"body\":\"y\"}]]";
+    let (text, run) = d.proposal_from_reply("owner", true, smuggled, true).await;
+    assert!(
+        run.is_none() && text.contains("one plain address"),
+        "{text}"
+    );
+    let mail = r#"Preparo la bozza. [[JARVIS-PROPOSAL gmail.draft.create {"to":"anna@example.it","subject":"Cena","body":"Ci vediamo alle 20."}]]"#;
+    let (text, run) = d.proposal_from_reply("owner", true, mail, true).await;
+    assert!(
+        text.contains("non viene inviata") && text.contains("anna@example.it"),
+        "{text}"
+    );
+    let draft = run.expect("a draft run");
+    assert_eq!(
+        store.get_tool_run(draft).await.unwrap().unwrap().state,
+        "WAITING_APPROVAL"
+    );
+
+    // Nothing but the two valid proposals was recorded.
     let runs = store.list_tool_runs("owner", 50).await.unwrap();
-    assert_eq!(runs.len(), 1, "{runs:?}");
-    assert_eq!(runs[0].run_id, first);
+    assert_eq!(runs.len(), 2, "{runs:?}");
+    assert!(runs.iter().any(|r| r.run_id == first));
 }
