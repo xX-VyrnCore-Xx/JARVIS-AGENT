@@ -9,7 +9,7 @@ import Foundation
 /// Neither switch survives a lid closed on battery, a shutdown, or a power cut: the Mac itself must stay powered.
 @MainActor
 enum AlwaysOn {
-    static let label = "app.jarvis.keepalive"
+    nonisolated static let label = "app.jarvis.keepalive"
     private static let awakeKey = "alwaysOn.keepAwake"
     private static var activity: NSObjectProtocol?
 
