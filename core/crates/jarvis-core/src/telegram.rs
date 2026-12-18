@@ -106,7 +106,8 @@ fn clip(text: &str) -> String {
     }
 }
 
-async fn send(cfg: &Config, chat: i64, text: &str) {
+/// Sends one message (also used for the proactive notices). Failures are silent: a notice that cannot be delivered is not retried.
+pub(crate) async fn send(cfg: &Config, chat: i64, text: &str) {
     let body = serde_json::json!({ "chat_id": chat, "text": clip(text) }).to_string();
     let _ = post_json_text(&endpoint(cfg, "sendMessage"), &body, 64 * 1024).await;
 }

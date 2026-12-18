@@ -102,12 +102,22 @@ final class SetupModel {
     var hasProviderKey: Bool { runtime.hasNIMKey }
     var telegramToken = ""
     var telegramIDs = ""
+    var briefOn = false
+    var briefAt = "08:00"
+    var remindOn = false
+    var remindMinutes = 15
+    var securityOn = false
     var hasTelegramToken: Bool { runtime.hasTelegramToken }
 
     func loadSettings() {
         if runtime.isBundled { state = runtime.loadState() }
         providerModel = state.nimModel
         telegramIDs = state.telegramIDs
+        briefOn = !state.briefAt.isEmpty
+        if briefOn { briefAt = state.briefAt }
+        remindOn = state.remindMinutes > 0
+        if remindOn { remindMinutes = state.remindMinutes }
+        securityOn = state.securityWatch
     }
 
     /// Runs `work` off the main thread with the engine stopped around it, then starts it again.
@@ -189,15 +199,21 @@ final class SetupModel {
             settingsNote = "Inserisci uno o più ID Telegram numerici, separati da virgola."; return
         }
         guard token.count >= 30 || runtime.hasTelegramToken else { settingsNote = "Inserisci il token del bot."; return }
+        let parts = briefAt.split(separator: ":").compactMap { Int($0) }
+        if briefOn, !(parts.count == 2 && (0..<24).contains(parts[0]) && (0..<60).contains(parts[1])) {
+            settingsNote = "L'ora del riepilogo deve essere HH:MM, per esempio 08:00."; return
+        }
         telegramToken = ""
         let joined = ids.joined(separator: ",")
+        let brief = briefOn ? String(format: "%02d:%02d", parts[0], parts[1]) : ""
+        let remind = remindOn ? min(max(remindMinutes, 1), 240) : 0
         await withEngineRestart(
             "Bot Telegram collegato: rispondo solo agli ID autorizzati.",
             { rt, _ in
                 if token.count >= 30 { try rt.storeTelegramToken(token) }
             },
             mutate: {
-                $0.telegramEnabled = true; $0.telegramIDs = joined
+                $0.telegramEnabled = true; $0.telegramIDs = joined; $0.briefAt = brief; $0.remindMinutes = remind; $0.securityWatch = securityOn
             })
     }
 
