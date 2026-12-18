@@ -581,3 +581,11 @@ Owner request: publish only the signed `.exe` for Windows. `release.yml` job `wi
 * Verified (Linux, PostgreSQL 16): 2 new unit tests (address classification, parsing of the client output) and the existing remote suite 13/13 including the new public-address refusal.
 * NOT verified: detection against a real Tailscale client (this host has none), a connection between two real devices over a tailnet, and the apps starting the Core with the flag. The macOS/Windows apps do not yet start the Core with `tailscale`, and Windows pairing is still the `jarvis-device pair` command line.
 * Tailscale itself is the owner's tailnet (free personal plan); nothing here calls Tailscale's servers.
+
+## Telegram bot (ADR-041, 2026-12-18)
+
+`jarvis-core --owner-principal <p> --telegram-token-file <path> --telegram-allow-ids 123,456`: the Core long-polls the Telegram Bot API and answers only the listed user ids in private chats, through `Daemon::converse` (the gRPC `Ask` now uses the same function). Commands: `/start`, `/stato`, `/nuova`. Mail, calendar and file answers are skipped on this channel; approvals stay in the app.
+
+* Verified (Linux, PostgreSQL 16, stand-in Bot API on loopback): the allow-list, private-chat-only rule, offset acknowledgement of rejected updates, memory answer and `/stato` end to end through the real binary, the mail request not served by the connector, startup refusals (no allow-list, no token, bad id); unit tests for parsing, clipping and token redaction. Existing conversation, chat_tools, interruption and connectors suites still pass after the refactor.
+* NOT verified: any call to the real api.telegram.org (TLS, rate limits, real update shapes beyond the fields read), a real phone.
+* NOT done: voice messages, calls (a bot cannot make calls), dashboard integration, conversation persistence across restarts, starting the bot from the apps.
