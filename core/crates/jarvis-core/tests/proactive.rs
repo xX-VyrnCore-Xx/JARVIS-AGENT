@@ -166,6 +166,16 @@ async fn the_brief_and_the_reminders_go_out_once_and_never_while_autonomy_is_sus
     who.sort_unstable();
     assert_eq!(who, vec![11, 11, 22, 22]);
 
+    // A Core restart forgets nothing that was announced: a fresh state loaded from the database repeats neither the brief
+    // nor the reminder.
+    let mut after_restart = State::load(&d, T).await;
+    let e = events.clone();
+    tick(&d, &cfg, &tg, &mut after_restart, T + 30, TZ, async || {
+        Some(e)
+    })
+    .await;
+    assert_eq!(texts().len(), 4, "{:?}", texts());
+
     // The same minute again, and a minute later: nothing new.
     let e = events.clone();
     tick(&d, &cfg, &tg, &mut st, T, TZ, async || Some(e)).await;

@@ -62,6 +62,37 @@ const LEARN_MIN: usize = 3;
 /// How long a calendar read is reused.
 const CACHE_SECS: i64 = 300;
 
+impl State {
+    /// The state of a previous run: what was already announced in the last days, so a restart repeats nothing.
+    pub async fn load(d: &Arc<Daemon>, now: i64) -> Self {
+        let mut st = Self::default();
+        let _ = d.store.proactive_prune(now - MARK_KEEP_SECS).await;
+        for (key, _) in d.store.proactive_marks().await.unwrap_or_default() {
+            if let Some(day) = key
+                .strip_prefix("brief|")
+                .and_then(|v| v.parse::<i64>().ok())
+            {
+                st.last_brief_day = st.last_brief_day.max(Some(day));
+            } else if let Some(id) = key.strip_prefix("remind|") {
+                st.announced.insert(id.to_owned());
+            } else if let Some(k) = key.strip_prefix("learn|") {
+                st.suggested.insert(k.to_owned());
+            } else if let Some(k) = key.strip_prefix("anom|") {
+                st.anomaly_sent.insert(k.to_owned());
+            }
+        }
+        st
+    }
+}
+
+/// How long an announcement is remembered across restarts.
+const MARK_KEEP_SECS: i64 = 3 * 86_400;
+
+/// Remembers that something was announced (best effort: the in-memory copy still prevents a repeat while the Core runs).
+async fn remember(d: &Arc<Daemon>, key: String, now: i64) {
+    let _ = d.store.proactive_mark(&key, now).await;
+}
+
 /// Offset of the machine's local time from UTC, in minutes (what `date` says; DST included).
 #[must_use]
 pub fn local_offset_min(unix: i64) -> i64 {
@@ -124,13 +155,16 @@ pub async fn tick<F>(
     }
     let mut notices = Vec::new();
     if brief {
-        st.last_brief_day = Some(jarvis_domain::proactive::local_day(now, tz_offset_min));
+        let day = jarvis_domain::proactive::local_day(now, tz_offset_min);
+        st.last_brief_day = Some(day);
+        remember(d, format!("brief|{day}"), now).await;
         notices.push(compose_brief(&st.cache, now, tz_offset_min));
     }
     if let Some(lead) = cfg.remind_lead_secs {
         for e in reminders_due(&st.cache, now, lead, &st.announced) {
             notices.push(compose_reminder(e, now, tz_offset_min));
             st.announced.insert(e.id.clone());
+            remember(d, format!("remind|{}", e.id), now).await;
         }
     }
     for text in notices {
@@ -266,6 +300,7 @@ pub async fn learn_tick(
         {
             continue;
         }
+        remember(d, format!("learn|{key}"), now).await;
         st.suggested.insert(key);
         let text = compose_suggestion(&s);
         for chat in &tg.allowed {
@@ -321,9 +356,10 @@ pub async fn anomaly_tick(
         notices.push((format!("backup|d{day}"), text));
     }
     for (key, text) in notices {
-        if !st.anomaly_sent.insert(key) {
+        if !st.anomaly_sent.insert(key.clone()) {
             continue;
         }
+        remember(d, format!("anom|{key}"), now).await;
         for chat in &tg.allowed {
             telegram::send(tg, *chat, &text).await;
         }
@@ -364,7 +400,7 @@ pub async fn run(
     stop: impl std::future::Future<Output = ()>,
 ) {
     tokio::pin!(stop);
-    let mut st = State::default();
+    let mut st = State::load(&d, d.clock.now().unix_timestamp()).await;
     loop {
         let now = d.clock.now().unix_timestamp();
         let tz = local_offset_min(now);
