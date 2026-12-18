@@ -38,6 +38,7 @@ pub mod skill;
 pub mod style;
 pub mod tool;
 mod validate;
+pub mod weather;
 
 pub use capability::Scope;
 pub use clock::{Clock, SystemClock};

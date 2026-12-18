@@ -671,6 +671,24 @@ impl Daemon {
                 Ok(o) => o,
                 Err(_) => Err(Failure::Unknown("timed out; effect not confirmed")),
             }
+        } else if m.side_effect == SideEffect::NetworkRead {
+            let at = d.clock.now().unix_timestamp();
+            let grant = d.tool_caps.verify(token.as_deref(), &bind, at);
+            let call = async {
+                grant.map_err(|_| Failure::Failed("capability_denied"))?;
+                d.weather_now(arg(&args, "place"))
+                    .await
+                    .map(|output| Done {
+                        output,
+                        truncated: false,
+                        observed: None,
+                    })
+                    .map_err(Failure::Failed)
+            };
+            match tokio::time::timeout(Duration::from_millis(m.timeout_ms), call).await {
+                Ok(o) => o,
+                Err(_) => Err(Failure::Failed("timed out")),
+            }
         } else {
             let work = {
                 let (args, m, caps) = (args.clone(), m, Arc::clone(&d.tool_caps));

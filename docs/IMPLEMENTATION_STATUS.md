@@ -598,3 +598,9 @@ Owner request: publish only the signed `.exe` for Windows. `release.yml` job `wi
 * NOT verified: any call to real Google, Telegram or Tailscale; the Swift and C# changes compile only in CI; the backup age relies on a `backup.created` audit record written by `jarvis-core backup` (earlier backups count as none).
 * NOT done: sending or replying to mail, editing or deleting events, Telegram proposals and voice messages, in-app notice channel (needs contract change and regenerated bindings), Windows device-pairing UI, new connectors, developer/cybersecurity mode, isolated browser.
 
+## Read-only network connectors: weather (ADR-044, 2026-12-18)
+
+- **Done:** `SideEffect::NetworkRead`; tool `weather.now` (place → current conditions in Italian) over Open-Meteo geocoding and forecast; each destination is decided and audited by the egress policy before sending; only the place and coordinates rounded to two decimals leave the machine; secrets and invalid places are refused before any byte is sent; excluded from automations and goals; flags `--weather` and `--weather-accept-notice`; grant `tool.weather.now` for the owner.
+- **Tests (Linux, PostgreSQL 16):** `weather` 2/2 against a real loopback HTTP server (disabled connector sends nothing, rounded coordinates, bad place, key-shaped place, unknown place), domain unit tests.
+- **Not done:** the app shells do not yet start the Core with `--weather-accept-notice` (no toggle in Settings); no live call to the real Open-Meteo was made; news, web search, GitHub read-only; threat-model entry.
+

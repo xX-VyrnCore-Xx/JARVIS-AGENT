@@ -21,6 +21,9 @@ pub enum Risk {
 pub enum SideEffect {
     /// Observes only.
     None,
+    /// Reads from a destination registered in the connector registry, through the egress gateway
+    /// (ADR-044). Changes nothing anywhere; the query text leaves the machine.
+    NetworkRead,
     /// Changes files inside the workspace.
     WorkspaceWrite,
     /// Changes something at an external provider the owner connected (a calendar event). Not undoable by the Core.
@@ -75,6 +78,12 @@ const EXPRESSION: Field = Field {
     max_len: 200,
 };
 
+const PLACE: Field = Field {
+    name: "place",
+    required: true,
+    max_len: 100,
+};
+
 const OPTIONAL_TEXT: Field = Field {
     name: "description",
     required: false,
@@ -112,6 +121,18 @@ pub const MANIFESTS: &[ToolManifest] = &[
         dry_run: false,
         verification: "none",
         max_output_bytes: 512,
+    },
+    ToolManifest {
+        name: "weather.now",
+        version: 1,
+        inputs: &[PLACE],
+        side_effect: SideEffect::NetworkRead,
+        risk: Risk::Low,
+        timeout_ms: 15_000,
+        idempotent: true,
+        dry_run: false,
+        verification: "none",
+        max_output_bytes: 1024,
     },
     ToolManifest {
         name: "fs.list",
@@ -486,6 +507,14 @@ mod tests {
 
     fn a(k: &str, v: &str) -> (String, String) {
         (k.into(), v.into())
+    }
+
+    #[test]
+    fn a_network_read_is_never_a_pure_observation() {
+        // Automations and goals accept only `SideEffect::None` + `Low`: a tool that sends a query out must not qualify.
+        let w = manifest("weather.now").unwrap();
+        assert_eq!(w.side_effect, SideEffect::NetworkRead);
+        assert_ne!(w.side_effect, SideEffect::None);
     }
 
     #[test]

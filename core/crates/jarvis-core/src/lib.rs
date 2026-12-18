@@ -32,6 +32,7 @@ pub mod telegram;
 pub use jarvis_tls as tls;
 pub mod tool_cap;
 mod tools;
+pub mod weather;
 mod worker;
 
 pub use daemon::{Daemon, InferenceInfo, ServeError};
