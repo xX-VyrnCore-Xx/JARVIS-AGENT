@@ -295,6 +295,13 @@ private struct ModelPane: View {
     @Bindable var setup: SetupModel
     @Bindable var model: DashboardViewModel
 
+    private func applyWeather(_ on: Bool) {
+        Task {
+            await setup.setWeather(on)
+            model.reconnect()
+        }
+    }
+
     var body: some View {
         Card(title: "Stato del modello") {
             if let o = model.overview {
@@ -337,7 +344,7 @@ private struct ModelPane: View {
             title: "Meteo",
             footer: "Open-Meteo è gratuito e senza account. Escono dal Mac solo il luogo e le coordinate arrotondate (circa 1 km); ogni richiesta è nell'audit. Il Core viene riavviato."
         ) {
-            Toggle("Consenti a JARVIS di leggere il meteo", isOn: Binding(get: { setup.state.weatherEnabled }, set: { on in Task { await setup.setWeather(on); model.reconnect() } }))
+            Toggle("Consenti a JARVIS di leggere il meteo", isOn: Binding(get: { setup.state.weatherEnabled }, set: { applyWeather($0) }))
                 .disabled(setup.engineBusy || !setup.runtime.isBundled)
         }
         Card(
