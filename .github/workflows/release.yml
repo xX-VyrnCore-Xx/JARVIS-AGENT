@@ -124,7 +124,23 @@ jobs:
           tag="v$VERSION"
           # Re-running a job keeps the run number, hence the tag: replace a leftover draft, refuse to touch a published release.
           if state=$(gh release view "$tag" --json isDraft -q .isDraft 2>/dev/null); then
-            [ "$state" = true ] || { echo "release $tag is already published; nothing to do" >&2; exit 1; }
+            if [ "$state" != true ]; then
+              # Published already. The one case worth fixing: it was published without the DMG (no macOS runner at the time) and
+              # this run, for the same commit, did build it. Attach the DMG and extend SHA256SUMS; never replace the published files.
+              target=$(gh release view "$tag" --json targetCommitish -q .targetCommitish)
+              dmgs=$(gh release view "$tag" --json assets -q '[.assets[].name | select(endswith(".dmg"))] | length')
+              if [ "$target" = "$RELEASE_SHA" ] && [ "$dmgs" = 0 ] && ls assets/macos-dmg/*.dmg >/dev/null 2>&1; then
+                late="$(mktemp -d)"
+                cp assets/macos-dmg/*.dmg assets/macos-dmg/*.sha256 "$late"/
+                gh release download "$tag" --pattern SHA256SUMS --dir "$late"
+                (cd "$late" && sha256sum *.dmg >> SHA256SUMS && sha256sum -c --ignore-missing SHA256SUMS)
+                gh release upload "$tag" "$late"/*.dmg "$late"/*.sha256 "$late"/SHA256SUMS --clobber
+                echo "release $tag was published without the DMG: attached it"
+                exit 0
+              fi
+              echo "release $tag is already published; nothing to do" >&2
+              exit 1
+            fi
             gh release delete "$tag" --yes --cleanup-tag
           fi
           # One flat folder with exactly what is uploaded; its checksums are verified before anything is public.
