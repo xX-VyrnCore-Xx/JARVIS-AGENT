@@ -566,3 +566,10 @@ Evaluation figures are now drawn as bars (macOS `DomainBars`, Windows text bars 
 ## Hybrid memory search with the local embedding (ADR-039, PROPOSED)
 
 `rank_hybrid` fuses BM25 with the e5 cosine (reciprocal rank, gate 0.82 / 0.03); `jarvis-core --embed-model-dir <dir>` turns it on, otherwise search stays lexical and says so in `semantic_index`. The query side of BM25 now ignores function words. Measured with `jarvis-eval memory` on `eval/datasets/memory_retrieval.json` (authored by the assistant, 24 memories, 30 queries, not independent, gate tuned on the same set): recall@1 0.708 -> 0.917, recall@3 0.750 -> 0.958, paraphrase recall@1 0.417 -> 0.833, false positives 0%; result in `eval/history/memory.json`. The end-to-end test `tests/memory_semantic.rs` ran on Linux against the real Core, PostgreSQL 16 and the real weights (it prints NOT run without `JARVIS_EMBED_DIR`). Not verified: macOS/Windows, real memories, latency under load (the first search embeds every candidate; later ones hit the in-memory cache).
+
+## Windows release: signed setup wizard only (2026-12-18)
+
+Owner request: publish only the signed `.exe` for Windows. `release.yml` job `windows-setup` builds the Inno Setup wizard, signs it with Authenticode (owner certificate from `JARVIS_PFX_BASE64`/`JARVIS_PFX_PASSWORD` if set, otherwise a self-signed code-signing certificate created for that build), fails if the file carries no signature, and uploads only the `.exe`. The MSIX build, `build-msix.ps1` and the AppX manifest are removed; a failing installer build now fails the release instead of falling back to an MSIX.
+
+* NOT verified: no Windows host here; the job has never run. The `New-SelfSignedCertificate`/`signtool` steps and the `Get-AuthenticodeSignature` check are untested until a release runs.
+* A self-signed signature proves integrity after the build, not the publisher: SmartScreen still warns, and a new certificate is created on every release (the owner would have to trust each one). A fixed owner certificate in the two secrets removes that.

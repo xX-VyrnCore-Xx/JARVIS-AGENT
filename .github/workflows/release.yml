@@ -28,7 +28,7 @@ jobs:
       - id: v
         run: echo "version=${RELEASE_LINE}.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
-  windows-msix:
+  windows-setup:
     needs: version
     runs-on: windows-latest
     timeout-minutes: 60
@@ -37,47 +37,47 @@ jobs:
         with: { ref: "${{ env.RELEASE_SHA }}" }
       - uses: actions/setup-dotnet@v4
         with: { global-json-file: global.json }
-      - name: Build, pack and sign the MSIX
+      - name: Build and sign the setup wizard
         shell: pwsh
         env:
           VERSION: ${{ needs.version.outputs.version }}
           # Optional repository secrets: a base64 PFX of the owner's code-signing certificate and its password.
-          # Without them the package is signed with a throw-away certificate and cannot be installed without trusting it.
+          # Without them the workflow creates its own self-signed code-signing certificate for this build.
           PFX_BASE64: ${{ secrets.JARVIS_PFX_BASE64 }}
           JARVIS_PFX_PASSWORD: ${{ secrets.JARVIS_PFX_PASSWORD }}
-          JARVIS_PUBLISHER: ${{ vars.JARVIS_PUBLISHER }}
         run: |
           choco install innosetup -y --no-progress
-          $msixArgs = @{ Output = "$env:RUNNER_TEMP/msix"; Version = "$($env:VERSION).0" }
-          if ($env:JARVIS_PUBLISHER) { $msixArgs.Publisher = $env:JARVIS_PUBLISHER }
+          $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
           if ($env:PFX_BASE64) {
-            $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_BASE64))
-            $msixArgs.PfxPath = $pfx
-            $kind = "signed"
+            $kind = 'owner-certificate'
           } else {
-            $kind = "test-signed"
+            # Self-signed: the signature proves the file was not altered after the build, but Windows does not trust the
+            # issuer, so SmartScreen still warns until the owner trusts this certificate.
+            $plain = [Guid]::NewGuid().ToString('N')
+            Write-Host "::add-mask::$plain"
+            $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=JARVIS' -KeyUsage DigitalSignature `
+              -KeyExportPolicy Exportable -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(3) -CertStoreLocation Cert:\CurrentUser\My
+            Export-PfxCertificate -Cert $cert -FilePath $pfx -Password (ConvertTo-SecureString $plain -AsPlainText -Force) | Out-Null
+            $env:JARVIS_PFX_PASSWORD = $plain
+            $kind = 'self-signed'
           }
-          ./apps/windows/packaging/build-msix.ps1 @msixArgs
-          Copy-Item "$env:RUNNER_TEMP/msix/Jarvis.msix" "JARVIS-$($env:VERSION)-windows-x64-$kind.msix"
-          # The setup wizard (tray icon, uninstaller that stops the background process). Optional: a failure here
-          # is reported as a warning and the release goes on with the MSIX; signed only with the owner's certificate.
-          try {
-            $setupArgs = @{ Output = "$env:RUNNER_TEMP/setup"; Version = $env:VERSION }
-            if ($env:PFX_BASE64) { $setupArgs.PfxPath = $pfx }
-            ./apps/windows/packaging/build-installer.ps1 @setupArgs
-            Copy-Item "$env:RUNNER_TEMP/setup/JARVIS-$($env:VERSION)-windows-x64-setup.exe" "JARVIS-$($env:VERSION)-windows-x64-setup.exe"
-            if (-not $env:PFX_BASE64) { New-Item -ItemType File 'setup-unsigned.flag' | Out-Null }
-          } catch {
-            Write-Host "::warning::The setup wizard was not built: $_"
-          }
+          $setupArgs = @{ Output = "$env:RUNNER_TEMP/setup"; Version = $env:VERSION; PfxPath = $pfx }
+          ./apps/windows/packaging/build-installer.ps1 @setupArgs
+          $exe = "JARVIS-$($env:VERSION)-windows-x64-setup.exe"
+          Copy-Item "$env:RUNNER_TEMP/setup/$exe" $exe
+          # The release must not publish an installer whose signature does not verify as a signature of this file.
+          $sig = Get-AuthenticodeSignature $exe
+          if (-not $sig.SignerCertificate) { throw "The installer has no signature: $($sig.Status)" }
+          Write-Host "Signature: $($sig.Status) ($kind), subject $($sig.SignerCertificate.Subject)"
+          Set-Content -Path 'signing.txt' -Value $kind
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-msix
+          name: windows-setup
           path: |
-            JARVIS-*.msix
             JARVIS-*.exe
-            setup-unsigned.flag
+            signing.txt
+          if-no-files-found: error
 
   macos-dmg:
     needs: version
@@ -104,9 +104,9 @@ jobs:
             dist/JARVIS-*.sha256
 
   publish:
-    needs: [version, windows-msix, macos-dmg]
+    needs: [version, windows-setup, macos-dmg]
     # The Windows package is required; the DMG is attached when it was built.
-    if: ${{ !cancelled() && needs.windows-msix.result == 'success' }}
+    if: ${{ !cancelled() && needs.windows-setup.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -129,21 +129,14 @@ jobs:
           fi
           # One flat folder with exactly what is uploaded; its checksums are verified before anything is public.
           stage="$(mktemp -d)"
-          find assets -type f -not -name '*.flag' -exec cp {} "$stage"/ \;
+          find assets -type f -not -name '*.flag' -not -name 'signing.txt' -exec cp {} "$stage"/ \;
           (cd "$stage" && sha256sum $(ls | grep -v -E '\.sha256$') > SHA256SUMS && sha256sum -c SHA256SUMS)
           note=$'Build automatica del commit '"${RELEASE_SHA::7}"$' su main.\n\n'
-          if ls assets/windows-msix/*test-signed.msix >/dev/null 2>&1; then
-            note+=$'Il pacchetto Windows è firmato con un certificato di prova: Windows non lo considera attendibile e non si installa senza fidarsi di quel certificato.\n\n'
+          note+=$'Per Windows usa JARVIS-*-windows-x64-setup.exe: procedura guidata, icona nell\'area di notifica e disinstallazione che chiude i processi in background.\n'
+          if [ "$(cat assets/windows-setup/signing.txt)" = self-signed ]; then
+            note+=$'L\'installer è firmato con un certificato autofirmato creato dalla build: la firma garantisce che il file non è stato modificato dopo la build, ma Windows non si fida dell\'emittente, quindi SmartScreen mostra un avviso ("Esegui comunque").\n'
           fi
-          if ls assets/windows-msix/*-setup.exe >/dev/null 2>&1; then
-            note+=$'Per Windows usa JARVIS-*-windows-x64-setup.exe: procedura guidata, icona nell\'area di notifica e disinstallazione che chiude i processi in background.'
-            if [ -e assets/windows-msix/setup-unsigned.flag ]; then
-              note+=$' L\'installer non è firmato: SmartScreen mostrerà un avviso ("Esegui comunque").'
-            fi
-            note+=$'\n\n'
-          else
-            note+=$'La procedura guidata per Windows non è stata prodotta in questa esecuzione.\n\n'
-          fi
+          note+=$'\n'
           if ! ls assets/macos-dmg/*.dmg >/dev/null 2>&1; then
             note+=$'Il DMG macOS non è stato prodotto in questa esecuzione.\n\n'
           fi

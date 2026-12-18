@@ -12,7 +12,7 @@ Status: **foundations + app shell**. The tests were run on Windows 11 (see `docs
 | `src/Jarvis.App` | `net10.0-windows10.0.22621.0` | WinUI 3 shell: Italian navigation, link banner (`ShellModel`/`ConnectionModel`); unpackaged, Windows App SDK self-contained (no machine-wide runtime needed) | builds with `just windows-app`; launched on Windows 11, window «JARVIS» responding (no UI screenshot taken, no Core connected yet: the banner shows "Connessione in corso") |
 | `src/Jarvis.App` chat | — | `ChatView` + `ChatSession` (Domain): history list, offline cache (DPAPI), outbox, same conversations as macOS once paired | Domain tests with a test double; UI inspected only unpaired; **not run against a real Core** |
 | `src/Jarvis.App` dashboard | — | `DashboardView` + `DashboardSession` (Domain) from `SystemService.Overview` (read-only, policy `system.read`) | Domain tests with a test double; UI inspected only unpaired; **not run against a real Core** |
-| `packaging/` | PowerShell + manifest + Inno Setup | MSIX build and signing (`just windows-msix`); setup wizard `build-installer.ps1` (tray icon, uninstall stops background process) | MSIX test-signed once, never installed; wizard: silent install/uninstall in CI only |
+| `packaging/` | PowerShell + manifest + Inno Setup | setup wizard (`just windows-setup`, signed in the release workflow; self-signed unless the owner certificate secrets exist); `build-installer.ps1` (tray icon, uninstall stops background process) | MSIX test-signed once, never installed; wizard: silent install/uninstall in CI only |
 | `src/Jarvis.Platform` | `net10.0-windows` | WASAPI capture/playback (NAudio), microphone privacy check, offline SAPI speech, local Whisper recognizer (Whisper.net) | tests: Platform 7 (real mic test opt-in); recognition needs an owner-downloaded model, not run |
 | `src/Jarvis.Presence` + `src/Jarvis.Presence.D3D12` + `PresenceView` | `net10.0` / `net10.0-windows` | holographic core: state styles, animator, pacing (portable); Direct3D 12 + HLSL renderer with GPU probe (hardware → WARP → XAML fallback) | tests: Presence 8, D3D12 8 (offscreen render on the RTX and WARP, PNGs inspected); swap chain on screen **not seen** |
 | `tests/Jarvis.Contracts.Tests` | `net10.0` | contract fixtures round trip | passes |
@@ -32,7 +32,7 @@ Server 2022, build 20348+, does). Consequences:
 * `Jarvis.App` (WinUI 3, XAML, MVVM), `Jarvis.Presence`/DirectX 12 rendering, WASAPI voice, Windows Hello, a Windows service +
   user-session agent split (REQ-WIN-001..005): they need the Windows App SDK and a Windows host to build and launch; adding
   unbuilt code would be a claim nobody checked. They follow once a Windows 11 machine or CI runner is available.
-* MSIX packaging and signing.
+* Trusted code signing (a self-signed certificate is used unless the owner provides one).
 
 ## Suggested next steps on a Windows 11 host
 
