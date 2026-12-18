@@ -39,6 +39,7 @@ func resolveSocketPath() -> String {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var setup: SetupModel?
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationDidFinishLaunching(_ notification: Notification) { Task { @MainActor in AlwaysOn.applyAtLaunch() } }
     func applicationWillTerminate(_ notification: Notification) { setup?.shutdown() }
 }
 
