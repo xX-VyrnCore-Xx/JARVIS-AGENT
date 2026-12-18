@@ -76,6 +76,7 @@ pub static GOOGLE: ConnectorManifest = ConnectorManifest {
         "https://www.googleapis.com/auth/gmail.readonly",
         "https://www.googleapis.com/auth/calendar.readonly",
         "https://www.googleapis.com/auth/calendar.events",
+        "https://www.googleapis.com/auth/gmail.compose",
     ],
     operations: &[
         Operation {
@@ -92,6 +93,14 @@ pub static GOOGLE: ConnectorManifest = ConnectorManifest {
             host: "www.googleapis.com",
             path_prefix: "/calendar/v3/calendars/primary/events",
             write: false,
+            data_class: "sensitive",
+        },
+        Operation {
+            name: "gmail.drafts.create",
+            scope: "https://www.googleapis.com/auth/gmail.compose",
+            host: "gmail.googleapis.com",
+            path_prefix: "/gmail/v1/users/me/drafts",
+            write: true,
             data_class: "sensitive",
         },
         Operation {
@@ -970,7 +979,7 @@ mod tests {
         );
         // Reconnect with changed scopes: the available set changes.
         let r2 = reconcile(&GOOGLE, &req, &GOOGLE.scopes.join(" "));
-        assert!(!r2.partial && GOOGLE.available(&r2.granted).len() == 3);
+        assert!(!r2.partial && GOOGLE.available(&r2.granted).len() == 4);
     }
 
     #[test]

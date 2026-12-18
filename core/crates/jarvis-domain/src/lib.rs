@@ -17,6 +17,7 @@ pub mod graph;
 pub mod identity;
 pub mod inference;
 pub mod intent;
+pub mod mail;
 pub mod memory;
 pub mod nlu;
 pub mod oauth;

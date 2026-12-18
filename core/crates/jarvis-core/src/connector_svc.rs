@@ -588,6 +588,73 @@ impl Daemon {
         }
     }
 
+    /// Stores one draft in the owner's Gmail (ADR-040). Never sends. Gmail gives drafts no client-chosen id, so after an
+    /// answer that did not arrive the effect is reported as unknown and nothing is repeated.
+    pub(crate) async fn create_gmail_draft(
+        &self,
+        principal: &str,
+        fields: &[(String, String)],
+    ) -> Result<String, (bool, &'static str)> {
+        let get = |n: &str| {
+            fields
+                .iter()
+                .find(|(k, _)| k == n)
+                .map_or("", |(_, v)| v.as_str())
+        };
+        let granted: Vec<String> = match self.store.connector_account(PROVIDER, principal).await {
+            Ok(Some(a)) if a.state.dispatchable() => a
+                .granted_scopes
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect(),
+            Ok(_) => return Err((false, "connector_not_connected")),
+            Err(_) => return Err((false, "store_unavailable")),
+        };
+        const PATH: &str = "/gmail/v1/users/me/drafts";
+        GOOGLE
+            .check_call(
+                "gmail.drafts.create",
+                "gmail.googleapis.com",
+                PATH,
+                &granted,
+            )
+            .map_err(|_| (false, "mail_draft_not_granted"))?;
+        let raw = jarvis_domain::mail::draft_raw(get("to"), get("subject"), get("body"))
+            .ok_or((false, "invalid_draft"))?;
+        let token = self
+            .access_token(principal)
+            .await
+            .map_err(|_| (false, "no_access_token"))?;
+        let body = serde_json::json!({"message": {"raw": raw}});
+        self.inc("connectors.writes");
+        let ep = self.api("gmail.googleapis.com", PATH.to_owned(), &token);
+        let (status, text) = post_json_text(&ep, &body.to_string(), 64 * 1024)
+            .await
+            .map_err(|_| (true, "not_confirmed"))?;
+        match status {
+            200 | 201 => {
+                let id = serde_json::from_str::<serde_json::Value>(&text)
+                    .ok()
+                    .and_then(|v| v["id"].as_str().map(str::to_owned))
+                    .unwrap_or_default();
+                Ok(format!(
+                    "Bozza salvata in Gmail per {} (id {}). Non è stata inviata.",
+                    clip(get("to"), 120),
+                    clip(&id, 40)
+                ))
+            }
+            401 => {
+                let f = oauth::classify_failure(401, &text, None);
+                let _ = self.apply(principal, Event::Failed(f), describe(f)).await;
+                Err((false, "reauthorization_needed"))
+            }
+            403 => Err((false, "google_denied")),
+            400 => Err((false, "google_rejected_the_fields")),
+            s if s >= 500 => Err((true, "google_error_not_confirmed")),
+            _ => Err((false, "google_refused")),
+        }
+    }
+
     /// Whether the owner connected Google Calendar with the permission to write events.
     pub(crate) async fn calendar_write_enabled(&self, principal: &str) -> bool {
         matches!(

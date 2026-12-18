@@ -649,20 +649,23 @@ impl Daemon {
             let grant = d.tool_caps.verify(token.as_deref(), &bind, at);
             let call = async {
                 grant.map_err(|_| Failure::Failed("capability_denied"))?;
-                d.create_calendar_event(&principal, run, &args)
-                    .await
-                    .map(|output| Done {
-                        output,
-                        truncated: false,
-                        observed: None,
-                    })
-                    .map_err(|(unknown, why)| {
-                        if unknown {
-                            Failure::Unknown(why)
-                        } else {
-                            Failure::Failed(why)
-                        }
-                    })
+                let done = if m.name == "gmail.draft.create" {
+                    d.create_gmail_draft(&principal, &args).await
+                } else {
+                    d.create_calendar_event(&principal, run, &args).await
+                };
+                done.map(|output| Done {
+                    output,
+                    truncated: false,
+                    observed: None,
+                })
+                .map_err(|(unknown, why)| {
+                    if unknown {
+                        Failure::Unknown(why)
+                    } else {
+                        Failure::Failed(why)
+                    }
+                })
             };
             match tokio::time::timeout(Duration::from_millis(m.timeout_ms), call).await {
                 Ok(o) => o,
@@ -776,6 +779,21 @@ impl Daemon {
 fn external_preview(m: &ToolManifest, args: &[(String, String)]) -> Result<String, Status> {
     use time::OffsetDateTime;
     use time::format_description::well_known::Rfc3339;
+    if m.name == "gmail.draft.create" {
+        if jarvis_domain::mail::draft_raw(arg(args, "to"), arg(args, "subject"), arg(args, "body"))
+            .is_none()
+        {
+            return Err(Status::invalid_argument(
+                "the draft needs one plain address, a one-line subject and a text",
+            ));
+        }
+        return Ok(format!(
+            "Nuova bozza in Gmail (non viene inviata)\nA: {}\nOggetto: {}\nTesto:\n{}\n",
+            arg(args, "to").trim(),
+            arg(args, "subject").trim(),
+            arg(args, "body")
+        ));
+    }
     if m.name != "calendar.event.create" {
         return Err(Status::invalid_argument("unknown external tool"));
     }
