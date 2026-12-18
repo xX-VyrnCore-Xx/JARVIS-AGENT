@@ -11,7 +11,7 @@ struct DashboardView: View {
             let coreSide = max(260, min(size.height * 0.70, size.width * 0.42))
             // The core is centred on the WINDOW, not on the free space between panels.
             let coreCenter = CGPoint(
-                x: size.width / 2, y: DS.Layout.headerHeight + DS.Layout.navHeight + (size.height - DS.Layout.headerHeight - DS.Layout.navHeight - DS.Layout.statusBarHeight) * 0.43)
+                x: size.width / 2, y: DS.Layout.headerHeight + (size.height - DS.Layout.headerHeight - DS.Layout.statusBarHeight) * 0.43)
             let style = VisualStyle.of(model.visualState)
 
             ZStack {
@@ -34,7 +34,6 @@ struct DashboardView: View {
                 }
                 VStack(spacing: 0) {
                     DashboardHeaderView(model: model)
-                    NavigationBar(model: model)
                     HStack(alignment: .top, spacing: DS.Space.m) {
                         content()
                     }

@@ -1,8 +1,9 @@
 import JarvisClientKit
 import SwiftUI
 
-/// The one place where sections are chosen, with the live facts JARVIS must always have in view on the right: date and time,
-/// network, model, what waits for approval and the next calendar event. Every figure comes from the Core or the system clock.
+/// The one place where sections are chosen, now living in the header row: sections on the left, and on the right (same level)
+/// the live facts JARVIS must always have in view: model and network in one box, date and time, what waits for approval and the
+/// next calendar event. Every figure comes from the Core or the system clock.
 struct NavigationBar: View {
     @Bindable var model: DashboardViewModel
     @State private var showNotifications = false
@@ -15,11 +16,13 @@ struct NavigationBar: View {
                 ForEach(NavItem.allCases) { item in pill(item) }
             }
             Spacer(minLength: DS.Space.s)
-            live
-            actions
+            // From the widest to the narrowest form, so the right side never runs into the wordmark.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: DS.Space.m) { live(compact: 0); actions }
+                HStack(spacing: DS.Space.m) { live(compact: 1); actions }
+                HStack(spacing: DS.Space.m) { live(compact: 2); actions }
+            }
         }
-        .padding(.horizontal, DS.Space.l)
-        .frame(height: DS.Layout.navHeight)
     }
 
     /// Search, notifications and settings: the only other controls, in the same bar as the sections.
@@ -61,7 +64,7 @@ struct NavigationBar: View {
                 if on { Text(item.title).font(.system(size: 12, weight: .semibold)).lineLimit(1) }
             }
             .foregroundStyle(on ? DS.Palette.cyan : DS.Palette.textSecondary)
-            .padding(.horizontal, on ? 12 : 9).frame(height: 28)
+            .padding(.horizontal, on ? 12 : 7).frame(height: 28)
             .background(Capsule().fill(on ? DS.Palette.cyan.opacity(0.14) : .clear))
             .overlay(Capsule().stroke(on ? DS.Palette.cyan.opacity(0.45) : .clear, lineWidth: 1))
             .overlay(alignment: .topTrailing) {
@@ -75,9 +78,10 @@ struct NavigationBar: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private var live: some View {
+    /// `compact` 0: everything; 1: no date and seconds; 2: no model name, no clock (icons and the network state only).
+    private func live(compact: Int) -> some View {
         HStack(spacing: DS.Space.m) {
-            if let e = model.nextEvent { chip("calendar", "\(e.title) · \(e.when)", "Prossimo evento del calendario", .ok) }
+            if compact == 0, let e = model.nextEvent { chip("calendar", "\(e.title) · \(e.when)", "Prossimo evento del calendario", .ok) }
             if let n = model.overview?.pendingApprovals, n > 0 {
                 Button {
                     model.selected = .tools
@@ -85,25 +89,60 @@ struct NavigationBar: View {
                     chip("hand.raised", "\(n) da approvare", "Operazioni in attesa della tua approvazione", .warning)
                 }.buttonStyle(.plain)
             }
-            if let o = model.overview {
-                chip(
-                    "sparkles", o.configured ? shortModel(o.modelID) : "nessun modello", o.configured ? "Modello attivo: \(o.provider) · \(o.modelID)" : "Nessun modello configurato",
-                    o.configured ? .ok : .unavailable)
-            }
-            if let c = model.core {
-                chip(c.connectivityOnline ? "network" : "network.slash", c.connectivityOnline ? "Rete" : "Rete isolata", "Stato della rete del Core", c.connectivityOnline ? .ok : .warning)
-            }
-            TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                HStack(spacing: 5) {
-                    Image(systemName: "clock").foregroundStyle(DS.Palette.textSecondary)
-                    Text(ctx.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))).foregroundStyle(DS.Palette.textSecondary)
-                    Text(ctx.date.formatted(.dateTime.hour().minute().second())).foregroundStyle(DS.Palette.textPrimary)
+            statusBox(showModelName: compact < 2)
+            if compact < 2 {
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    HStack(spacing: 5) {
+                        Image(systemName: "clock").foregroundStyle(DS.Palette.textSecondary)
+                        if compact == 0 {
+                            Text(ctx.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))).foregroundStyle(DS.Palette.textSecondary)
+                        }
+                        Text(ctx.date.formatted(compact == 0 ? .dateTime.hour().minute().second() : .dateTime.hour().minute())).foregroundStyle(DS.Palette.textPrimary)
+                    }
+                    .font(DS.Typeface.metric)
+                    .help("Data e ora locali")
                 }
-                .font(DS.Typeface.metric)
-                .help("Data e ora locali")
             }
         }
         .lineLimit(1)
+    }
+
+    /// Model and network state share one framed box: two facts of the same kind (what answers, and whether it can reach out).
+    @ViewBuilder
+    private func statusBox(showModelName: Bool) -> some View {
+        if model.overview != nil || model.core != nil {
+            HStack(spacing: 0) {
+                if let o = model.overview {
+                    let tone: DS.Tone = o.configured ? .ok : .unavailable
+                    HStack(spacing: 5) {
+                        Image(systemName: "sparkles").foregroundStyle(tone.color)
+                        if showModelName { Text(o.configured ? shortModel(o.modelID) : "nessun modello").foregroundStyle(DS.Palette.textPrimary) }
+                    }
+                    .padding(.horizontal, 9)
+                    .help(o.configured ? "Modello attivo: \(o.provider) · \(o.modelID)" : "Nessun modello configurato")
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(o.configured ? "Modello attivo: \(shortModel(o.modelID))" : "Nessun modello configurato")
+                }
+                if model.overview != nil, model.core != nil {
+                    Rectangle().fill(DS.Palette.cyan.opacity(0.25)).frame(width: 1, height: 16)
+                }
+                if let c = model.core {
+                    let tone: DS.Tone = c.connectivityOnline ? .ok : .warning
+                    HStack(spacing: 5) {
+                        Image(systemName: c.connectivityOnline ? "network" : "network.slash").foregroundStyle(tone.color)
+                        Text(c.connectivityOnline ? "Rete" : "Rete isolata").foregroundStyle(DS.Palette.textPrimary)
+                    }
+                    .padding(.horizontal, 9)
+                    .help("Stato della rete del Core")
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Stato della rete del Core: \(c.connectivityOnline ? "Rete" : "Rete isolata")")
+                }
+            }
+            .font(DS.Typeface.caption)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 8).fill(DS.Palette.surface.opacity(0.7)))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(DS.Palette.cyan.opacity(0.35), lineWidth: 1))
+        }
     }
 
     private func shortModel(_ id: String) -> String { id.split(separator: "/").last.map(String.init) ?? id }

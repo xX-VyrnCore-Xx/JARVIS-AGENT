@@ -117,11 +117,55 @@ struct FuturisticBackgroundView: View {
                 Gradient(colors: [DS.Palette.orange.opacity(reflection), DS.Palette.orange.opacity(reflection * 0.25), .clear]),
                 center: CGPoint(x: px, y: py), startRadius: 0, endRadius: pw * 1.7))
         let breathe = 0.5 + 0.5 * sin(t * 0.6)
-        for (i, (scale, color, lw)) in [(1.35, DS.Palette.cyan, 1.8), (1.05, DS.Palette.cyan, 1.0), (0.78, DS.Palette.orange, 2.2), (0.5, DS.Palette.gold, 1.2)].enumerated() {
+        // Pedestal: a short cylinder seen in perspective, with a visible metallic wall, a lit top face, a bezel of tick marks
+        // and the glowing rings of the core on top. Geometry only; the glow follows the core's real brightness.
+        let baseW = pw * 1.5
+        let squash: CGFloat = 0.2
+        let baseH = baseW * squash
+        let thick = pw * 0.16
+        let topFace = CGRect(x: px - baseW, y: py - baseH, width: baseW * 2, height: baseH * 2)
+        let bottomFace = topFace.offsetBy(dx: 0, dy: thick)
+        var wall = Path()
+        wall.addEllipse(in: bottomFace)
+        wall.addRect(CGRect(x: px - baseW, y: py, width: baseW * 2, height: thick))
+        ctx.fill(
+            wall,
+            with: .linearGradient(
+                Gradient(colors: [Color(hex: 0x030910), Color(hex: 0x1B3B57), Color(hex: 0x0A1A2B), Color(hex: 0x030910)]),
+                startPoint: CGPoint(x: px - baseW, y: py), endPoint: CGPoint(x: px + baseW, y: py)))
+        ctx.stroke(Path(ellipseIn: bottomFace), with: .color(DS.Palette.cyan.opacity(0.22)), lineWidth: 1)
+        // Thin light line where the wall meets the top face.
+        ctx.stroke(
+            Path(ellipseIn: topFace.offsetBy(dx: 0, dy: thick * 0.35)),
+            with: .color(DS.Palette.orange.opacity(0.20 + 0.25 * glow)), lineWidth: 1.2)
+        ctx.fill(
+            Path(ellipseIn: topFace),
+            with: .radialGradient(
+                Gradient(colors: [Color(hex: 0x0F2A42), Color(hex: 0x081A2C), Color(hex: 0x040D18)]),
+                center: CGPoint(x: px, y: py), startRadius: 0, endRadius: baseW))
+        ctx.stroke(Path(ellipseIn: topFace), with: .color(DS.Palette.cyan.opacity(0.75)), lineWidth: 1.6)
+        // Bezel: tick marks around the rim, the long ones every sixth.
+        var ticks = Path()
+        for i in 0..<72 {
+            let a = Double(i) / 72 * 2 * Double.pi
+            let long = i % 6 == 0
+            let outer = 0.97, inner = long ? 0.86 : 0.91
+            ticks.move(to: CGPoint(x: px + CGFloat(cos(a) * outer) * baseW, y: py + CGFloat(sin(a) * outer) * baseH))
+            ticks.addLine(to: CGPoint(x: px + CGFloat(cos(a) * inner) * baseW, y: py + CGFloat(sin(a) * inner) * baseH))
+        }
+        ctx.stroke(ticks, with: .color(DS.Palette.cyan.opacity(0.45)), lineWidth: 1)
+        // Emissive disc directly under the core.
+        let discW = pw * 0.95
+        ctx.fill(
+            Path(ellipseIn: CGRect(x: px - discW, y: py - discW * squash, width: discW * 2, height: discW * squash * 2)),
+            with: .radialGradient(
+                Gradient(colors: [DS.Palette.orange.opacity(0.30 + 0.35 * glow), DS.Palette.orange.opacity(0.08), .clear]),
+                center: CGPoint(x: px, y: py), startRadius: 0, endRadius: discW))
+        for (i, (scale, color, lw)) in [(1.2, DS.Palette.cyan, 1.4), (0.95, DS.Palette.cyan, 1.0), (0.7, DS.Palette.orange, 2.2), (0.45, DS.Palette.gold, 1.2)].enumerated() {
             let rw = pw * scale
-            let rh = rw * 0.2
+            let rh = rw * squash
             let e = Path(ellipseIn: CGRect(x: px - rw, y: py - rh, width: rw * 2, height: rh * 2))
-            let a = i >= 2 ? 0.45 + 0.35 * glow + 0.1 * breathe : 0.55
+            let a = i >= 2 ? 0.45 + 0.35 * glow + 0.1 * breathe : 0.5
             ctx.stroke(e, with: .color(color.opacity(a)), style: StrokeStyle(lineWidth: lw, dash: i == 1 ? [3, 6] : [], dashPhase: CGFloat(t * 6)))
         }
         // Light shaft rising from the platform into the core.

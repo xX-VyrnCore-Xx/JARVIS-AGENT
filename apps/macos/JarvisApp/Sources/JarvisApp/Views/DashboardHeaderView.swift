@@ -1,8 +1,8 @@
 import JarvisClientKit
 import SwiftUI
 
-/// Header integrated in the scene: window controls (native traffic lights) and identity on the left,
-/// the framed wordmark centred on the whole window. Every action lives in the navigation bar below (one menu, not two).
+/// Header integrated in the scene: window controls (native traffic lights) and the section bar on the left, the framed wordmark
+/// centred on the whole window, live facts and actions on the right: all on one row (one menu, not two).
 struct DashboardHeaderView: View {
     @Bindable var model: DashboardViewModel
 
@@ -14,11 +14,10 @@ struct DashboardHeaderView: View {
             HeaderWordmark()
             HStack(spacing: DS.Space.m) {
                 Color.clear.frame(width: 70, height: 1)  // room for the native window controls
-                Text("v\(Self.version)").font(DS.Typeface.metric).foregroundStyle(DS.Palette.textSecondary)
-                LinkChip(state: model.linkState)
-                Spacer(minLength: 0)
+                NavigationBar(model: model)
             }
             .padding(.horizontal, DS.Space.l)
+            .padding(.bottom, 6)
         }
         .frame(height: DS.Layout.headerHeight)
     }
@@ -37,7 +36,7 @@ struct HeaderWordmark: View {
                 .tracking(2.2)
                 .foregroundStyle(DS.Palette.textSecondary)
         }
-        .padding(.horizontal, 64)
+        .padding(.horizontal, 44)
         .padding(.top, 4)
         .padding(.bottom, 10)
         .background {

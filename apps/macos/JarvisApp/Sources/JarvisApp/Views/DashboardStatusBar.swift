@@ -19,6 +19,8 @@ struct DashboardStatusBar: View {
                 }
             }
             Spacer()
+            LinkChip(state: model.linkState)
+            Text("v\(DashboardHeaderView.version)").font(DS.Typeface.metric).foregroundStyle(DS.Palette.textSecondary).help("Versione dell'app")
             stat("point.3.connected.trianglepath.dotted", model.latencyHistory.last.map { String(format: "%.0f ms", $0) } ?? "— ms", "Latenza verso il Core")
             stat("server.rack", model.tasksPerMinute.map { String(format: "%.0f task/min", $0) } ?? "— task/min", "Task avviati dal Core al minuto. Richieste AI/min: non ancora esposte")
         }

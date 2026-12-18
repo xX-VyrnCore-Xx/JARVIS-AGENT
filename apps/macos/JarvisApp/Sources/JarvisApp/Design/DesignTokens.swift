@@ -50,9 +50,8 @@ enum DS {
     enum Layout {
         static let panelWidth: CGFloat = 300
         static let headerHeight: CGFloat = 64
-        static let navHeight: CGFloat = 38
         static let statusBarHeight: CGFloat = 34
-        static let minWidth: CGFloat = 1180
+        static let minWidth: CGFloat = 1360
         static let minHeight: CGFloat = 720
     }
 
