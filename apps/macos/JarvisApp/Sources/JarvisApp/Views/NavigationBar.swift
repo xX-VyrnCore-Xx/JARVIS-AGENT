@@ -18,9 +18,18 @@ struct NavigationBar: View {
             Spacer(minLength: DS.Space.s)
             // From the widest to the narrowest form, so the right side never runs into the wordmark.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: DS.Space.m) { live(compact: 0); actions }
-                HStack(spacing: DS.Space.m) { live(compact: 1); actions }
-                HStack(spacing: DS.Space.m) { live(compact: 2); actions }
+                HStack(spacing: DS.Space.m) {
+                    live(compact: 0)
+                    actions
+                }
+                HStack(spacing: DS.Space.m) {
+                    live(compact: 1)
+                    actions
+                }
+                HStack(spacing: DS.Space.m) {
+                    live(compact: 2)
+                    actions
+                }
             }
         }
     }
