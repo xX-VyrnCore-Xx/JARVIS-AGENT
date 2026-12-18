@@ -544,6 +544,14 @@ private struct RemotePane: View {
     @State private var code: String?
     @State private var addresses: [String] = []
 
+    /// 100.64.0.0/10 is the carrier-grade NAT range Tailscale assigns to its nodes.
+    private static func isTailnet(_ ip: String) -> Bool {
+        let o = ip.split(separator: ".").compactMap { Int($0) }
+        return o.count == 4 && o[0] == 100 && (64...127).contains(o[1])
+    }
+
+    private static func label(_ ip: String) -> String { isTailnet(ip) ? "\(ip)  (Tailscale)" : ip }
+
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             Text(
@@ -555,7 +563,11 @@ private struct RemotePane: View {
             } else if addresses.isEmpty {
                 Text("Nessuna rete privata attiva su questo Mac: collega il Wi-Fi o la rete locale.").font(DS.Typeface.body).foregroundStyle(DS.Palette.warning)
             } else {
-                Picker("Indirizzo", selection: $address) { ForEach(addresses, id: \.self) { Text($0).tag($0) } }.frame(maxWidth: 320)
+                Picker("Indirizzo", selection: $address) { ForEach(addresses, id: \.self) { Text(Self.label($0)).tag($0) } }.frame(maxWidth: 320)
+                if addresses.contains(where: Self.isTailnet) {
+                    Text("Gli indirizzi 100.x sono della tua rete Tailscale: scegline uno per usare JARVIS da altri dispositivi della tailnet, senza esporre nulla su Internet.")
+                        .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+                }
                 Stepper("Porta: \(port)", value: $port, in: 1024...65535).frame(maxWidth: 320)
                 HStack {
                     if setup.state.remoteEnabled {
