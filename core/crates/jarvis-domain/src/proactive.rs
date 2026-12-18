@@ -106,6 +106,59 @@ pub fn compose_reminder(e: &Upcoming, now: i64, tz_offset_min: i64) -> String {
     )
 }
 
+/// What the security watch looks at, in one reading.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SecuritySnapshot {
+    /// The audit chain verified end to end.
+    pub audit_intact: bool,
+    /// Why it did not, when it did not.
+    pub audit_problem: String,
+    /// Devices that are paired and not revoked (short fingerprints).
+    pub active_devices: BTreeSet<String>,
+    /// Incidents that are not closed: `(id, severity)`.
+    pub open_incidents: BTreeSet<(String, String)>,
+}
+
+/// What changed since `prev`. The first reading is only a baseline (nothing is announced about devices or incidents that
+/// already existed), but a broken audit chain is always reported, every time it is seen.
+#[must_use]
+pub fn security_changes(prev: Option<&SecuritySnapshot>, cur: &SecuritySnapshot) -> Vec<String> {
+    let mut out = Vec::new();
+    if !cur.audit_intact
+        && prev.is_none_or(|p| p.audit_intact || p.audit_problem != cur.audit_problem)
+    {
+        out.push(format!(
+            "ALLARME: la catena di audit non è integra ({}). Controlla subito il Core.",
+            cur.audit_problem
+        ));
+    }
+    let Some(p) = prev else {
+        return out;
+    };
+    for d in cur.active_devices.difference(&p.active_devices) {
+        out.push(format!(
+            "Nuovo dispositivo abbinato: {d}. Se non sei stato tu, revocalo in Sicurezza."
+        ));
+    }
+    for d in p.active_devices.difference(&cur.active_devices) {
+        out.push(format!("Dispositivo revocato: {d}."));
+    }
+    for (_, sev) in cur.open_incidents.difference(&p.open_incidents) {
+        out.push(format!(
+            "Nuovo incidente di sicurezza (gravità {sev}). Aprilo in Sicurezza."
+        ));
+    }
+    out
+}
+
+/// Whether a security notice may go out now. Quiet hours hold everything except a broken audit chain; the owner's autonomy
+/// switch does not hold it back, because this only reads and tells, and the alarm must not be muted by the very switch it may
+/// report on.
+#[must_use]
+pub fn security_may_notify(in_quiet_hours: bool, notice: &str) -> bool {
+    !in_quiet_hours || notice.starts_with("ALLARME")
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -184,5 +237,56 @@ mod tests {
             compose_reminder(&events[1], T, tz),
             "Tra 60 min (09:30): Dentista"
         );
+    }
+
+    fn snap(devices: &[&str], incidents: &[(&str, &str)], intact: bool) -> SecuritySnapshot {
+        SecuritySnapshot {
+            audit_intact: intact,
+            audit_problem: if intact {
+                String::new()
+            } else {
+                "sequence gap".into()
+            },
+            active_devices: devices.iter().map(|d| (*d).to_owned()).collect(),
+            open_incidents: incidents
+                .iter()
+                .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn the_first_reading_is_a_baseline_and_only_changes_are_announced() {
+        let a = snap(&["aaa"], &[("i1", "high")], true);
+        assert!(
+            security_changes(None, &a).is_empty(),
+            "what already existed is not news"
+        );
+        assert!(security_changes(Some(&a), &a).is_empty());
+        let b = snap(&["bbb"], &[("i1", "high"), ("i2", "critical")], true);
+        let c = security_changes(Some(&a), &b);
+        assert_eq!(c.len(), 3, "{c:?}");
+        assert!(c[0].contains("Nuovo dispositivo abbinato: bbb"));
+        assert!(c[1].contains("Dispositivo revocato: aaa"));
+        assert!(c[2].contains("gravità critical"));
+    }
+
+    #[test]
+    fn a_broken_audit_chain_is_reported_at_first_sight_and_not_repeated_while_it_stays_the_same() {
+        let bad = snap(&[], &[], false);
+        assert_eq!(security_changes(None, &bad).len(), 1);
+        assert!(security_changes(Some(&bad), &bad).is_empty());
+        let ok = snap(&[], &[], true);
+        assert_eq!(security_changes(Some(&ok), &bad).len(), 1);
+    }
+
+    #[test]
+    fn quiet_hours_hold_everything_but_the_audit_alarm() {
+        assert!(security_may_notify(false, "Nuovo dispositivo abbinato: x."));
+        assert!(!security_may_notify(true, "Nuovo dispositivo abbinato: x."));
+        assert!(security_may_notify(
+            true,
+            "ALLARME: la catena di audit non è integra (x)."
+        ));
     }
 }

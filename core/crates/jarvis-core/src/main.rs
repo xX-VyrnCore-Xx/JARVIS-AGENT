@@ -71,6 +71,7 @@ fn parse() -> Result<Args, String> {
     let mut nim_models_file = None;
     let (mut tg_token_file, mut tg_allowed, mut tg_test_port) = (None, Vec::new(), None);
     let (mut brief_at, mut remind_min, mut proactive_tick) = (None, None, 60u64);
+    let mut proactive_security = false;
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -152,6 +153,7 @@ fn parse() -> Result<Args, String> {
                 }
                 remind_min = Some(m);
             }
+            "--proactive-security" => proactive_security = true,
             // Test seam: seconds between decisions.
             "--proactive-tick-secs" => {
                 proactive_tick = val()?.parse().map_err(|_| "bad seconds")?
@@ -193,10 +195,11 @@ fn parse() -> Result<Args, String> {
                 test_port: tg_test_port,
             }),
         },
-        proactive: if brief_at.is_some() || remind_min.is_some() {
+        proactive: if brief_at.is_some() || remind_min.is_some() || proactive_security {
             Some(jarvis_core::proactive::Config {
                 brief_at_min: brief_at,
                 remind_lead_secs: remind_min.map(|m| m * 60),
+                security: proactive_security,
                 tick_secs: proactive_tick.max(1),
             })
         } else {
@@ -693,7 +696,7 @@ async fn main() -> std::process::ExitCode {
         };
         let mut proactive_task = None;
         if args.proactive.is_some() && args.telegram.is_none() {
-            return Err("--proactive-brief-at / --proactive-remind-min need a channel: pass --telegram-token-file (the app has no notice channel yet)".into());
+            return Err("--proactive-* need a channel: pass --telegram-token-file (the app has no notice channel yet)".into());
         }
         let telegram = match &args.telegram {
             None => None,
@@ -727,6 +730,7 @@ async fn main() -> std::process::ExitCode {
                     tracing::info!(
                         brief = p.brief_at_min.is_some(),
                         reminders = p.remind_lead_secs.is_some(),
+                        security = p.security,
                         "proactive notices enabled (calendar read-only, quiet hours and the autonomy switch apply)"
                     );
                     let (d, who, tg) = (daemon.clone(), cfg.principal.clone(), cfg.clone());

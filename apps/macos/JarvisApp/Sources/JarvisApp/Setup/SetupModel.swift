@@ -106,6 +106,7 @@ final class SetupModel {
     var briefAt = "08:00"
     var remindOn = false
     var remindMinutes = 15
+    var securityOn = false
     var hasTelegramToken: Bool { runtime.hasTelegramToken }
 
     func loadSettings() {
@@ -116,6 +117,7 @@ final class SetupModel {
         if briefOn { briefAt = state.briefAt }
         remindOn = state.remindMinutes > 0
         if remindOn { remindMinutes = state.remindMinutes }
+        securityOn = state.securityWatch
     }
 
     /// Runs `work` off the main thread with the engine stopped around it, then starts it again.
@@ -211,7 +213,7 @@ final class SetupModel {
                 if token.count >= 30 { try rt.storeTelegramToken(token) }
             },
             mutate: {
-                $0.telegramEnabled = true; $0.telegramIDs = joined; $0.briefAt = brief; $0.remindMinutes = remind
+                $0.telegramEnabled = true; $0.telegramIDs = joined; $0.briefAt = brief; $0.remindMinutes = remind; $0.securityWatch = securityOn
             })
     }
 

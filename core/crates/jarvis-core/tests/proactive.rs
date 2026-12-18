@@ -6,7 +6,7 @@
 use std::sync::{Arc, Mutex};
 
 use jarvis_core::Daemon;
-use jarvis_core::proactive::{Config, State, tick};
+use jarvis_core::proactive::{Config, State, security_snapshot, security_tick, tick};
 use jarvis_core::telegram;
 use jarvis_domain::Clock;
 use jarvis_domain::proactive::Upcoming;
@@ -114,6 +114,7 @@ async fn the_brief_and_the_reminders_go_out_once_and_never_while_autonomy_is_sus
     let cfg = Config {
         brief_at_min: Some(8 * 60),
         remind_lead_secs: Some(15 * 60),
+        security: false,
         tick_secs: 60,
     };
     let events = vec![ev("Dentista", T + 600), ev("Cena", T + 11 * 3_600)];
@@ -175,4 +176,73 @@ async fn the_brief_and_the_reminders_go_out_once_and_never_while_autonomy_is_sus
     let later = vec![ev("Riunione", T + 3_600 + 600)];
     tick(&d, &cfg, &tg, &mut st2, T + 3_600, TZ, async || Some(later)).await;
     assert_eq!(texts().len(), 4, "suspended: nothing is sent");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_paired_device_is_reported_once_and_the_first_reading_is_only_a_baseline() {
+    let cl = Cluster::start();
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    let d = Daemon::new(store.clone(), Arc::new(Real), None);
+    d.start().await.unwrap();
+    let t = OffsetDateTime::now_utc();
+    store
+        .register_principal("owner", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let port = bot_api(seen.clone()).await;
+    let tg = telegram::Config {
+        token: "TEST-TOKEN".into(),
+        allowed: vec![11],
+        principal: "owner".into(),
+        test_port: Some(port),
+        poll_secs: 1,
+    };
+    let cfg = Config {
+        brief_at_min: None,
+        remind_lead_secs: None,
+        security: true,
+        tick_secs: 60,
+    };
+    let mut st = State::default();
+    let count = || seen.lock().unwrap().len();
+
+    // Baseline: a healthy Core says nothing.
+    security_tick(&d, &cfg, &tg, &mut st, T, TZ, async || {
+        security_snapshot(&d).await
+    })
+    .await;
+    assert_eq!(count(), 0);
+
+    // Nothing changed: still nothing, and a reading inside the interval is not even taken.
+    security_tick(&d, &cfg, &tg, &mut st, T + 700, TZ, async || {
+        security_snapshot(&d).await
+    })
+    .await;
+    assert_eq!(count(), 0);
+
+    // A reading that shows a new device is announced once.
+    let mut with_device = security_snapshot(&d).await.unwrap();
+    with_device.active_devices.insert("abc123def456".into());
+    security_tick(&d, &cfg, &tg, &mut st, T + 1_400, TZ, async || {
+        Some(with_device.clone())
+    })
+    .await;
+    assert_eq!(count(), 1);
+    let body: serde_json::Value = serde_json::from_str(&seen.lock().unwrap()[0]).unwrap();
+    assert!(
+        body["text"]
+            .as_str()
+            .unwrap()
+            .contains("Nuovo dispositivo abbinato: abc123def456")
+    );
+    security_tick(&d, &cfg, &tg, &mut st, T + 2_100, TZ, async || {
+        Some(with_device.clone())
+    })
+    .await;
+    assert_eq!(count(), 1, "the same state is not announced again");
+
+    // A store that cannot be read concludes nothing.
+    security_tick(&d, &cfg, &tg, &mut st, T + 2_800, TZ, async || None).await;
+    assert_eq!(count(), 1);
 }

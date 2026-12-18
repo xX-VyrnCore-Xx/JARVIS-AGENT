@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use jarvis_domain::autonomy::{AutonomyPolicy, in_quiet_hours};
 use jarvis_domain::proactive::{
-    Upcoming, brief_due, compose_brief, compose_reminder, reminders_due,
+    SecuritySnapshot, Upcoming, brief_due, compose_brief, compose_reminder, reminders_due,
+    security_changes, security_may_notify,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -26,6 +27,8 @@ pub struct Config {
     pub brief_at_min: Option<i64>,
     /// How long before an event to remind; `None` = no reminders.
     pub remind_lead_secs: Option<i64>,
+    /// Watch the Core's own security state and report changes.
+    pub security: bool,
     /// Seconds between decisions.
     pub tick_secs: u64,
 }
@@ -37,7 +40,12 @@ pub struct State {
     announced: BTreeSet<String>,
     cache: Vec<Upcoming>,
     fetched_at: i64,
+    security_prev: Option<SecuritySnapshot>,
+    security_at: Option<i64>,
 }
+
+/// How often the security state is read (the audit chain is re-walked each time).
+const SECURITY_SECS: i64 = 600;
 
 /// How long a calendar read is reused.
 const CACHE_SECS: i64 = 300;
@@ -121,6 +129,74 @@ pub async fn tick<F>(
     }
 }
 
+/// One reading of the security state; `None` when the store cannot be read (nothing is concluded from that).
+pub async fn security_snapshot(d: &Arc<Daemon>) -> Option<SecuritySnapshot> {
+    let (audit_intact, audit_problem) = match d.store.verify_audit(None).await {
+        Ok(_) => (true, String::new()),
+        Err(jarvis_store::StoreError::AuditViolation(why)) => (false, why.to_owned()),
+        Err(_) => return None,
+    };
+    let devices = d.store.list_devices().await.ok()?;
+    let incidents = d.store.incident_queue().await.ok()?;
+    Some(SecuritySnapshot {
+        audit_intact,
+        audit_problem,
+        active_devices: devices
+            .into_iter()
+            .filter(|x| x.revoked_at == 0)
+            .map(|x| x.short)
+            .collect(),
+        open_incidents: incidents
+            .into_iter()
+            .map(|i| (i.incident_id.to_string(), i.severity))
+            .collect(),
+    })
+}
+
+/// One security decision: report what changed since the last reading. Changes held back by quiet hours are not lost: the
+/// reading is only stored once its notices were allowed out, so they are reported when the hours end.
+pub async fn security_tick<F>(
+    d: &Arc<Daemon>,
+    cfg: &Config,
+    tg: &telegram::Config,
+    st: &mut State,
+    now: i64,
+    tz_offset_min: i64,
+    read: F,
+) where
+    F: AsyncFnOnce() -> Option<SecuritySnapshot>,
+{
+    if !cfg.security || st.security_at.is_some_and(|t| now - t < SECURITY_SECS) {
+        return;
+    }
+    let Ok((_, policy)) = d.store.autonomy_status().await else {
+        return;
+    };
+    let quiet = in_quiet_hours(
+        &AutonomyPolicy {
+            tz_offset_min,
+            ..policy
+        },
+        now,
+    );
+    let Some(cur) = read().await else {
+        return;
+    };
+    let notices = security_changes(st.security_prev.as_ref(), &cur);
+    if notices.iter().any(|n| !security_may_notify(quiet, n)) {
+        // Something is waiting for the quiet hours to end: keep the old reading and look again next time.
+        return;
+    }
+    st.security_prev = Some(cur);
+    st.security_at = Some(now);
+    for text in notices {
+        for chat in &tg.allowed {
+            telegram::send(tg, *chat, &text).await;
+        }
+        d.inc("proactive.security_notices");
+    }
+}
+
 /// Upcoming events from the connector, as the engine wants them.
 pub async fn upcoming_events(d: &Arc<Daemon>, principal: &str) -> Option<Vec<Upcoming>> {
     let r = d
@@ -160,6 +236,10 @@ pub async fn run(
         let tz = local_offset_min(now);
         tick(&d, &cfg, &tg, &mut st, now, tz, async || {
             upcoming_events(&d, &principal).await
+        })
+        .await;
+        security_tick(&d, &cfg, &tg, &mut st, now, tz, async || {
+            security_snapshot(&d).await
         })
         .await;
         tokio::select! {

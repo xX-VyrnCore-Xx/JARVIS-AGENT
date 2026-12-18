@@ -314,6 +314,7 @@ private struct ModelPane: View {
             if setup.briefOn { TextField("Ora, formato HH:MM", text: $setup.briefAt).textFieldStyle(.roundedBorder).frame(maxWidth: 160) }
             Toggle("Avviso prima di ogni evento del calendario", isOn: $setup.remindOn)
             if setup.remindOn { Stepper("Minuti prima: \(setup.remindMinutes)", value: $setup.remindMinutes, in: 1...240).frame(maxWidth: 240) }
+            Toggle("Avvisami se cambia qualcosa nella sicurezza (nuovi dispositivi, incidenti, audit)", isOn: $setup.securityOn)
             Text(
                 "Gli avvisi usano il calendario di Google (sola lettura), rispettano le ore di silenzio e l'interruttore di arresto, "
                     + "e arrivano solo agli ID autorizzati. Servono il bot collegato e Google Calendar collegato."

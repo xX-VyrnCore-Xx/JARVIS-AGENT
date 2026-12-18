@@ -47,6 +47,7 @@ struct SetupState: Codable, Sendable, Equatable {
     /// Proactive notices (sent to Telegram): morning brief at "HH:MM" local time, reminder N minutes before an event. 0 = off.
     var briefAt = ""
     var remindMinutes = 0
+    var securityWatch = false
 
     init() {}
 
@@ -66,9 +67,10 @@ struct SetupState: Codable, Sendable, Equatable {
         telegramIDs = try c.decodeIfPresent(String.self, forKey: .telegramIDs) ?? ""
         briefAt = try c.decodeIfPresent(String.self, forKey: .briefAt) ?? ""
         remindMinutes = try c.decodeIfPresent(Int.self, forKey: .remindMinutes) ?? 0
+        securityWatch = try c.decodeIfPresent(Bool.self, forKey: .securityWatch) ?? false
     }
 
-    private enum Keys: String, CodingKey { case completed, version, nimEnabled, nimModel, database, remoteEnabled, remoteAddress, remotePort, telegramEnabled, telegramIDs, briefAt, remindMinutes }
+    private enum Keys: String, CodingKey { case completed, version, nimEnabled, nimModel, database, remoteEnabled, remoteAddress, remotePort, telegramEnabled, telegramIDs, briefAt, remindMinutes, securityWatch }
 }
 
 enum RuntimeError: Error, LocalizedError {
@@ -197,6 +199,7 @@ struct LocalRuntime: Sendable {
             args += ["--telegram-token-file", paths.telegramToken.path, "--telegram-allow-ids", state.telegramIDs]
             if !state.briefAt.isEmpty { args += ["--proactive-brief-at", state.briefAt] }
             if state.remindMinutes > 0 { args += ["--proactive-remind-min", "\(state.remindMinutes)"] }
+            if state.securityWatch { args += ["--proactive-security"] }
         }
         let core = Process()
         core.executableURL = coreBin; core.arguments = args
