@@ -334,6 +334,13 @@ private struct ModelPane: View {
             Note(text: setup.settingsNote)
         }
         Card(
+            title: "Meteo",
+            footer: "Open-Meteo è gratuito e senza account. Escono dal Mac solo il luogo e le coordinate arrotondate (circa 1 km); ogni richiesta è nell'audit. Il Core viene riavviato."
+        ) {
+            Toggle("Consenti a JARVIS di leggere il meteo", isOn: Binding(get: { setup.state.weatherEnabled }, set: { on in Task { await setup.setWeather(on); model.reconnect() } }))
+                .disabled(setup.engineBusy || !setup.runtime.isBundled)
+        }
+        Card(
             title: "Telegram",
             footer: "Il token del bot (da @BotFather) resta in un file privato (0600) su questo Mac: non passa dal repository né dai log. "
                 + "Il bot risponde solo agli ID autorizzati, in chat privata, senza file né connettori. Salvando, il Core viene riavviato."

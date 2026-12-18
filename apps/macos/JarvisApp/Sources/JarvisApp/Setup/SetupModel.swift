@@ -223,6 +223,11 @@ final class SetupModel {
         await withEngineRestart("Bot Telegram scollegato e token eliminato.", { rt, _ in rt.removeTelegramToken() }, mutate: { $0.telegramEnabled = false })
     }
 
+    /// Turns the weather lookups on or off (the Core is restarted). Only the place and approximate coordinates are sent to Open-Meteo.
+    func setWeather(_ on: Bool) async {
+        await withEngineRestart(on ? "Meteo attivo: il Core può interrogare Open-Meteo." : "Meteo disattivato.", { _, _ in }, mutate: { $0.weatherEnabled = on })
+    }
+
     func removeProvider() async {
         await withEngineRestart("Chiave rimossa: JARVIS usa solo le funzioni locali.", { rt, _ in rt.removeNIMKey() }, mutate: { $0.nimEnabled = false })
         providerAccepted = false
