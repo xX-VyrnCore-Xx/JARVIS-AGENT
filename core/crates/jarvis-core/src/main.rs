@@ -2,7 +2,7 @@
 //!
 //! Usage: `jarvis-core --socket <path> --pg-socket-dir <dir> [--pg-user jarvis] [--pg-db postgres]
 //! [--lease-ttl-secs 30]
-//! [--worker-socket <path>] [--remote-listen ip:port --identity-dir <dir>]   (opt-in; never a wildcard address; `init-identity <dir>` first)
+//! [--worker-socket <path>] [--remote-listen ip:port|tailscale[:port] --identity-dir <dir>]   (opt-in; never a wildcard or public address; `tailscale` uses this machine's tailnet address; `init-identity <dir>` first)
 //! --key-file <path>   (keyring, mode 0600; create one with `jarvis-core init-keys <path>`)`
 //! No credentials are accepted on the command line; the database is reached over a Unix socket.
 
@@ -31,6 +31,14 @@ struct Args {
     nim: Option<Nim>,
     remote: Option<(std::net::SocketAddr, PathBuf)>,
     worker_socket: Option<PathBuf>,
+    telegram: Option<Telegram>,
+}
+
+/// Optional Telegram bot (ADR-041). The token is read from a file (never from argv).
+struct Telegram {
+    token_file: PathBuf,
+    allowed: Vec<i64>,
+    test_port: Option<u16>,
 }
 
 /// Optional NVIDIA NIM binding. The key is read from a file (never from argv).
@@ -60,6 +68,7 @@ fn parse() -> Result<Args, String> {
     let (mut owner_principal, mut nim_key, mut nim_model, mut nim_accept) =
         (None, None, None, false);
     let mut nim_models_file = None;
+    let (mut tg_token_file, mut tg_allowed, mut tg_test_port) = (None, Vec::new(), None);
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -71,11 +80,27 @@ fn parse() -> Result<Args, String> {
             "--key-file" => key_file = Some(PathBuf::from(val()?)),
             "--worker-socket" => worker_socket = Some(PathBuf::from(val()?)),
             "--remote-listen" => {
-                remote_addr = Some(
-                    val()?
-                        .parse::<std::net::SocketAddr>()
-                        .map_err(|_| "--remote-listen must be ip:port")?,
-                );
+                let v = val()?;
+                // `tailscale` or `tailscale:<port>`: the tailnet address of this machine, asked of the local Tailscale client.
+                remote_addr = Some(if let Some(rest) = v.strip_prefix("tailscale") {
+                    let port = match rest.strip_prefix(':') {
+                        Some(p) => p
+                            .parse::<u16>()
+                            .map_err(|_| "--remote-listen tailscale:<port> needs a port")?,
+                        None if rest.is_empty() => 7443,
+                        None => {
+                            return Err(
+                                "--remote-listen must be ip:port, tailscale or tailscale:port"
+                                    .into(),
+                            );
+                        }
+                    };
+                    std::net::SocketAddr::new(jarvis_core::remote::detect_tailscale_ip()?, port)
+                } else {
+                    v.parse::<std::net::SocketAddr>().map_err(
+                        |_| "--remote-listen must be ip:port, tailscale or tailscale:port",
+                    )?
+                });
             }
             "--workspace-root" => workspace = Some(PathBuf::from(val()?)),
             "--eval-dir" => eval_dir = Some(PathBuf::from(val()?)),
@@ -90,6 +115,19 @@ fn parse() -> Result<Args, String> {
             "--nim-model" => nim_model = Some(val()?),
             "--nim-models-file" => nim_models_file = Some(PathBuf::from(val()?)),
             "--nim-accept-notice" => nim_accept = true,
+            "--telegram-token-file" => tg_token_file = Some(PathBuf::from(val()?)),
+            "--telegram-allow-ids" => {
+                tg_allowed = val()?
+                    .split(',')
+                    .map(|i| {
+                        i.trim()
+                            .parse::<i64>()
+                            .map_err(|_| "--telegram-allow-ids needs numeric Telegram user ids")
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+            }
+            // Test seam: a loopback http server standing in for the Telegram Bot API.
+            "--telegram-test-port" => tg_test_port = Some(val()?.parse().map_err(|_| "bad port")?),
             "--identity-dir" => identity_dir = Some(PathBuf::from(val()?)),
             "--lease-ttl-secs" => {
                 lease_ttl_secs = val()?
@@ -115,6 +153,18 @@ fn parse() -> Result<Args, String> {
             (Some(_), None) => return Err("--remote-listen requires --identity-dir".into()),
         },
         key_file: key_file.ok_or("--key-file is required (encryption at rest is mandatory)")?,
+        telegram: match tg_token_file {
+            None if tg_allowed.is_empty() => None,
+            None => return Err("--telegram-allow-ids requires --telegram-token-file".into()),
+            Some(_) if tg_allowed.is_empty() => {
+                return Err("--telegram-token-file requires --telegram-allow-ids (nobody is allowed by default)".into());
+            }
+            Some(token_file) => Some(Telegram {
+                token_file,
+                allowed: tg_allowed,
+                test_port: tg_test_port,
+            }),
+        },
         owner_principal,
         workspace,
         eval_dir,
@@ -603,6 +653,40 @@ async fn main() -> std::process::ExitCode {
                 }))
             }
         };
+        let telegram = match &args.telegram {
+            None => None,
+            Some(t) => {
+                let owner = args
+                    .owner_principal
+                    .clone()
+                    .ok_or("--telegram-token-file needs --owner-principal")?;
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    if std::fs::metadata(&t.token_file)?.permissions().mode() & 0o077 != 0 {
+                        return Err("the Telegram token file must not be readable by group or others (chmod 600)".into());
+                    }
+                }
+                let token = std::fs::read_to_string(&t.token_file)?.trim().to_owned();
+                if token.is_empty() {
+                    return Err("the Telegram token file is empty".into());
+                }
+                tracing::info!(
+                    allowed = t.allowed.len(),
+                    "telegram bot enabled (long polling, allow-listed ids, private chats only)"
+                );
+                let cfg = jarvis_core::telegram::Config {
+                    token,
+                    allowed: t.allowed.clone(),
+                    principal: owner,
+                    test_port: t.test_port,
+                    poll_secs: if t.test_port.is_some() { 1 } else { 25 },
+                };
+                let d = daemon.clone();
+                Some(tokio::spawn(async move {
+                    jarvis_core::telegram::run(d, cfg, std::future::pending::<()>()).await
+                }))
+            }
+        };
         let workers = args.worker_socket.as_ref().map(|p| {
             let (d, p) = (daemon.clone(), p.clone());
             tokio::spawn(async move { d.serve_workers(&p, std::future::pending::<()>()).await })
@@ -614,6 +698,9 @@ async fn main() -> std::process::ExitCode {
         }
         if let Some(w) = workers {
             let _ = w.await;
+        }
+        if let Some(t) = telegram {
+            t.abort();
         }
         served?;
         Ok::<(), Box<dyn std::error::Error>>(())

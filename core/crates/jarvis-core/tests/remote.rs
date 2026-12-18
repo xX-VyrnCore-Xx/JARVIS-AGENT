@@ -447,6 +447,13 @@ async fn the_remote_listener_refuses_wildcards_and_survives_garbage() {
             .await
             .is_err()
     );
+    // A publicly routable address is refused before any socket is opened.
+    for public in ["8.8.8.8:0", "[2001:4860:4860::8888]:0"] {
+        let err = jarvis_core::remote::bind(public.parse().unwrap())
+            .await
+            .unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput, "{public}");
+    }
     let e = boot().await;
     use tokio::io::AsyncWriteExt;
     let mut raw = TcpStream::connect(e.addr).await.unwrap();

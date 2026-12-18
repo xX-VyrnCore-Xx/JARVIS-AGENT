@@ -26,6 +26,7 @@ mod security_svc;
 mod service;
 mod stream;
 mod system;
+pub mod telegram;
 pub mod tls;
 pub mod tool_cap;
 mod tools;

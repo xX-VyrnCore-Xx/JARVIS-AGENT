@@ -154,6 +154,24 @@ pub async fn post_form(
     ))
 }
 
+/// POSTs `json` and reads the whole JSON answer, at most `limit` bytes. Returns status and body text. Used for the
+/// Telegram Bot API (the secret is part of the path there, so an `Endpoint` for it must never be logged).
+pub async fn post_json_text(
+    ep: &Endpoint,
+    json: &str,
+    limit: usize,
+) -> Result<(u16, String), HttpError> {
+    let mut r = post(ep, "application/json", "application/json", json).await?;
+    let mut body = Vec::new();
+    while let Some(chunk) = r.next_chunk().await? {
+        body.extend_from_slice(&chunk);
+        if body.len() > limit {
+            return Err(HttpError::Protocol);
+        }
+    }
+    Ok((r.head.status, String::from_utf8_lossy(&body).into_owned()))
+}
+
 /// GETs and reads the whole body, at most `limit` bytes; the endpoint's `api_key` is sent as a bearer token.
 /// Returns status and body text. Used for the owner's read-only provider calls.
 pub async fn get_text(ep: &Endpoint, limit: usize) -> Result<(u16, String), HttpError> {

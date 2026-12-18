@@ -803,6 +803,133 @@ impl Daemon {
     }
 }
 
+/// What one question and its answer left in the ledger.
+pub(crate) struct Asked {
+    pub(crate) user: StoredTurn,
+    pub(crate) reply: StoredTurn,
+    /// False when the question was a retry of an earlier one (the stored answer is returned).
+    pub(crate) created: bool,
+    /// Characters of the stored reply the owner actually heard, when known.
+    pub(crate) heard: Option<u32>,
+}
+
+impl Daemon {
+    /// One question and its answer, in the ledger. The same path serves the gRPC `Ask` and the Telegram adapter.
+    /// A `restricted` channel (one that leaves the machine) never gets mail, calendar or file contents: those answers
+    /// are skipped, so the text goes only to the memory, agent and model paths.
+    pub(crate) async fn converse(
+        self: &Arc<Self>,
+        principal: &str,
+        conv: Uuid,
+        client_turn_id: &str,
+        text: &str,
+        restricted: bool,
+    ) -> Result<Asked, GrpcStatus> {
+        let unavailable = |_| GrpcStatus::unavailable("conversation store unavailable");
+        let class = self
+            .store
+            .conversation_class(conv, principal)
+            .await
+            .map_err(unavailable)?
+            .ok_or_else(|| GrpcStatus::permission_denied("not your conversation"))?;
+        let (user, created) = self
+            .store
+            .append_user_turn(conv, client_turn_id, text, self.clock.now())
+            .await
+            .map_err(|_| GrpcStatus::invalid_argument("invalid turn"))?;
+        if let Some(existing) = self
+            .store
+            .reply_to(conv, user.seq)
+            .await
+            .map_err(unavailable)?
+        {
+            let heard = self
+                .store
+                .deliveries(conv, &[existing.seq])
+                .await
+                .map_err(unavailable)?
+                .get(&existing.seq)
+                .copied();
+            return Ok(Asked {
+                user,
+                reply: existing,
+                created,
+                heard,
+            });
+        }
+        let (text, status, path, who, run) =
+            if let Some(text) = self.memory_answer(principal, conv, &user.content).await? {
+                (text, "final", "deterministic", None, None)
+            } else if let Some(text) = self.agent_answer(principal, &user.content).await? {
+                (text, "final", "deterministic", None, None)
+            } else if let Some(text) = self
+                .connector_answer_for(principal, &user.content, restricted)
+                .await?
+            {
+                (text, "final", "deterministic", None, None)
+            } else {
+                match self
+                    .file_answer_for(principal, &user.content, restricted)
+                    .await?
+                {
+                    Some((text, status, path, run)) => (text, status, path, None, run),
+                    None => {
+                        let a = self.answer(principal, conv, &class, &user).await?;
+                        (a.0, a.1, a.2, a.3, None)
+                    }
+                }
+            };
+        let reply = self
+            .store
+            .append_reply(
+                conv,
+                user.seq,
+                &Reply {
+                    text: &text,
+                    status,
+                    path,
+                    provider: who.as_ref().map(|w| w.0.as_str()),
+                    model_id: who.as_ref().map(|w| w.1.as_str()),
+                    run_id: run,
+                },
+                self.clock.now(),
+            )
+            .await
+            .map_err(unavailable)?;
+        Ok(Asked {
+            user,
+            reply,
+            created,
+            heard: None,
+        })
+    }
+
+    async fn connector_answer_for(
+        self: &Arc<Self>,
+        principal: &str,
+        text: &str,
+        restricted: bool,
+    ) -> Result<Option<String>, GrpcStatus> {
+        if restricted {
+            return Ok(None);
+        }
+        self.connector_answer(principal, text).await
+    }
+
+    #[allow(clippy::type_complexity)]
+    async fn file_answer_for(
+        self: &Arc<Self>,
+        principal: &str,
+        text: &str,
+        restricted: bool,
+    ) -> Result<Option<(String, &'static str, &'static str, Option<Uuid>)>, GrpcStatus> {
+        if restricted {
+            return Ok(None);
+        }
+        self.file_answer(principal, text).await
+    }
+}
+
 #[tonic::async_trait]
 impl ConversationService for Svc {
     async fn create(
@@ -836,76 +963,14 @@ impl ConversationService for Svc {
         let r = req.into_inner();
         let conv = Uuid::parse_str(&r.conversation_id)
             .map_err(|_| GrpcStatus::invalid_argument("conversation_id"))?;
-        let d = &self.0;
-        let class = d
-            .store
-            .conversation_class(conv, &principal)
-            .await
-            .map_err(|_| GrpcStatus::unavailable("conversation store unavailable"))?
-            .ok_or_else(|| GrpcStatus::permission_denied("not your conversation"))?;
-        let (user, created) = d
-            .store
-            .append_user_turn(conv, &r.client_turn_id, &r.text, d.clock.now())
-            .await
-            .map_err(|_| GrpcStatus::invalid_argument("invalid turn"))?;
-        if let Some(existing) = d
-            .store
-            .reply_to(conv, user.seq)
-            .await
-            .map_err(|_| GrpcStatus::unavailable("conversation store unavailable"))?
-        {
-            let heard = d
-                .store
-                .deliveries(conv, &[existing.seq])
-                .await
-                .map_err(|_| GrpcStatus::unavailable("conversation store unavailable"))?;
-            return Ok(Response::new(AskResponse {
-                user_turn: Some(to_proto(&user, None)),
-                assistant_turn: Some(to_proto(&existing, heard.get(&existing.seq).copied())),
-                duplicate: !created,
-            }));
-        }
-        let (text, status, path, who, run) =
-            if let Some(text) = d.memory_answer(&principal, conv, &user.content).await? {
-                (text, "final", "deterministic", None, None)
-            } else {
-                if let Some(text) = d.agent_answer(&principal, &user.content).await? {
-                    (text, "final", "deterministic", None, None)
-                } else {
-                    if let Some(text) = d.connector_answer(&principal, &user.content).await? {
-                        (text, "final", "deterministic", None, None)
-                    } else {
-                        match d.file_answer(&principal, &user.content).await? {
-                            Some((text, status, path, run)) => (text, status, path, None, run),
-                            None => {
-                                let a = d.answer(&principal, conv, &class, &user).await?;
-                                (a.0, a.1, a.2, a.3, None)
-                            }
-                        }
-                    }
-                }
-            };
-        let reply = d
-            .store
-            .append_reply(
-                conv,
-                user.seq,
-                &Reply {
-                    text: &text,
-                    status,
-                    path,
-                    provider: who.as_ref().map(|w| w.0.as_str()),
-                    model_id: who.as_ref().map(|w| w.1.as_str()),
-                    run_id: run,
-                },
-                d.clock.now(),
-            )
-            .await
-            .map_err(|_| GrpcStatus::unavailable("conversation store unavailable"))?;
+        let o = self
+            .0
+            .converse(&principal, conv, &r.client_turn_id, &r.text, false)
+            .await?;
         Ok(Response::new(AskResponse {
-            user_turn: Some(to_proto(&user, None)),
-            assistant_turn: Some(to_proto(&reply, None)),
-            duplicate: !created,
+            user_turn: Some(to_proto(&o.user, None)),
+            assistant_turn: Some(to_proto(&o.reply, o.heard)),
+            duplicate: !o.created,
         }))
     }
 

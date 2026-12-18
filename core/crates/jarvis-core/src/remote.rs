@@ -2,7 +2,7 @@
 //! never on a wildcard address, bounded concurrent handshakes with a deadline.
 
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
@@ -72,12 +72,72 @@ impl AsyncWrite for TlsConn {
     }
 }
 
-/// Binds the listener, refusing wildcard addresses (no public listening endpoint by default).
+/// True for addresses that are not reachable from the public internet: loopback, private ranges, link-local,
+/// Tailscale's carrier-grade NAT range 100.64.0.0/10 and the IPv6 unique-local range (which holds the tailnet's fd7a:115c:a1e0::/48).
+#[must_use]
+pub fn is_private_listen_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v) => {
+            let o = v.octets();
+            v.is_loopback()
+                || v.is_private()
+                || v.is_link_local()
+                || (o[0] == 100 && (64..=127).contains(&o[1]))
+        }
+        IpAddr::V6(v) => {
+            v.is_loopback()
+                || (v.segments()[0] & 0xfe00) == 0xfc00
+                || (v.segments()[0] & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+/// The tailnet IPv4 address (100.64.0.0/10) among the lines `tailscale ip -4` printed, if any.
+#[must_use]
+pub fn parse_tailnet_ip(output: &str) -> Option<std::net::Ipv4Addr> {
+    output
+        .lines()
+        .filter_map(|l| l.trim().parse::<std::net::Ipv4Addr>().ok())
+        .find(|v| {
+            let o = v.octets();
+            o[0] == 100 && (64..=127).contains(&o[1])
+        })
+}
+
+/// Asks the local Tailscale client for this machine's tailnet address (`tailscale ip -4`). Nothing is contacted over the
+/// network and no key is read: the command only prints the address of an interface that already exists.
+pub fn detect_tailscale_ip() -> Result<IpAddr, String> {
+    const CANDIDATES: [&str; 4] = [
+        "tailscale",
+        "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+        "/usr/local/bin/tailscale",
+        "C:\\Program Files\\Tailscale\\tailscale.exe",
+    ];
+    for exe in CANDIDATES {
+        let Ok(out) = std::process::Command::new(exe).args(["ip", "-4"]).output() else {
+            continue;
+        };
+        if out.status.success()
+            && let Some(ip) = parse_tailnet_ip(&String::from_utf8_lossy(&out.stdout))
+        {
+            return Ok(IpAddr::V4(ip));
+        }
+    }
+    Err("Tailscale non trovato o non connesso: avvia Tailscale e accedi alla tailnet, oppure indica un indirizzo con --remote-listen ip:porta".into())
+}
+
+/// Binds the listener, refusing wildcard addresses and publicly routable ones (no public listening endpoint, ever).
 pub async fn bind(addr: SocketAddr) -> io::Result<TcpListener> {
     if addr.ip().is_unspecified() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "refusing to listen on a wildcard address; bind a specific private interface",
+        ));
+    }
+    if !is_private_listen_ip(addr.ip()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "refusing to listen on a publicly routable address; use a loopback, private or Tailscale (100.64.0.0/10) address",
         ));
     }
     TcpListener::bind(addr).await
@@ -132,4 +192,61 @@ pub fn incoming(
         }
     });
     ReceiverStream::new(rx)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_non_public_addresses_may_be_listened_on() {
+        for ok in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.16.0.9",
+            "192.168.1.5",
+            "100.64.0.1",
+            "100.101.102.103",
+            "100.127.255.254",
+            "169.254.1.1",
+            "::1",
+            "fd7a:115c:a1e0::1",
+            "fe80::1",
+        ] {
+            assert!(
+                is_private_listen_ip(ok.parse().unwrap()),
+                "{ok} must be allowed"
+            );
+        }
+        for bad in [
+            "8.8.8.8",
+            "100.63.255.255",
+            "100.128.0.1",
+            "172.32.0.1",
+            "192.169.0.1",
+            "2001:4860:4860::8888",
+            "fb00::1",
+        ] {
+            assert!(
+                !is_private_listen_ip(bad.parse().unwrap()),
+                "{bad} must be refused"
+            );
+        }
+    }
+
+    #[test]
+    fn the_tailnet_address_is_taken_from_the_client_output_and_nothing_else() {
+        assert_eq!(
+            parse_tailnet_ip("100.101.102.103\n"),
+            Some("100.101.102.103".parse().unwrap())
+        );
+        assert_eq!(
+            parse_tailnet_ip("fd7a:115c:a1e0::1\n100.64.0.7\n"),
+            Some("100.64.0.7".parse().unwrap())
+        );
+        assert_eq!(parse_tailnet_ip("192.168.1.2\n8.8.8.8\n"), None);
+        assert_eq!(parse_tailnet_ip("not an address; rm -rf /"), None);
+        assert_eq!(parse_tailnet_ip(""), None);
+    }
 }

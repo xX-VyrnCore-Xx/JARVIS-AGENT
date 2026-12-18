@@ -100,10 +100,14 @@ final class SetupModel {
     var providerAccepted = false
 
     var hasProviderKey: Bool { runtime.hasNIMKey }
+    var telegramToken = ""
+    var telegramIDs = ""
+    var hasTelegramToken: Bool { runtime.hasTelegramToken }
 
     func loadSettings() {
         if runtime.isBundled { state = runtime.loadState() }
         providerModel = state.nimModel
+        telegramIDs = state.telegramIDs
     }
 
     /// Runs `work` off the main thread with the engine stopped around it, then starts it again.
@@ -175,6 +179,30 @@ final class SetupModel {
             mutate: {
                 $0.nimEnabled = true; $0.nimModel = model
             })
+    }
+
+    /// Connects the Telegram bot. The token goes straight from the field into a private file; it is never logged or sent anywhere else.
+    func applyTelegram() async {
+        let token = telegramToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ids = telegramIDs.split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init)
+        guard !ids.isEmpty, ids.allSatisfy({ Int64($0).map { $0 > 0 } ?? false }) else {
+            settingsNote = "Inserisci uno o più ID Telegram numerici, separati da virgola."; return
+        }
+        guard token.count >= 30 || runtime.hasTelegramToken else { settingsNote = "Inserisci il token del bot."; return }
+        telegramToken = ""
+        let joined = ids.joined(separator: ",")
+        await withEngineRestart(
+            "Bot Telegram collegato: rispondo solo agli ID autorizzati.",
+            { rt, _ in
+                if token.count >= 30 { try rt.storeTelegramToken(token) }
+            },
+            mutate: {
+                $0.telegramEnabled = true; $0.telegramIDs = joined
+            })
+    }
+
+    func removeTelegram() async {
+        await withEngineRestart("Bot Telegram scollegato e token eliminato.", { rt, _ in rt.removeTelegramToken() }, mutate: { $0.telegramEnabled = false })
     }
 
     func removeProvider() async {
