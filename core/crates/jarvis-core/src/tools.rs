@@ -295,7 +295,12 @@ impl ToolService for Svc {
                 .ok_or_else(|| Status::not_found("proposal expired or unknown: propose again"))?;
             (pr.tool.name, pr.args.clone())
         };
-        let rel = arg(&args, "path").to_owned();
+        // The same target the run was recorded with: a pathless tool (a calendar event) is bound to "-".
+        let rel = if tool::manifest(tool_name).is_some_and(|m| !tool::takes_path(m)) {
+            "-".to_owned()
+        } else {
+            arg(&args, "path").to_owned()
+        };
         let ttl = time::Duration::minutes(10);
         let now = d.clock.now();
         let token = d
@@ -499,6 +504,9 @@ impl Daemon {
             diff = tool::cap(&tool::line_diff(&old, content), 64 * 1024).0;
             expect = Some(tool::sha256_hex(content.as_bytes()));
         }
+        if m.side_effect == SideEffect::External {
+            diff = external_preview(m, &args)?;
+        }
         let needs_approval = m.risk > Risk::Low;
         let digest = action_digest(
             &format!("tool.{}", m.name),
@@ -636,26 +644,52 @@ impl Daemon {
             args_sha256: &args_sha,
         };
         let token = d.tool_caps.issue(&bind, now.unix_timestamp());
-        let work = {
-            let (args, m, caps) = (args.clone(), m, Arc::clone(&d.tool_caps));
-            let (principal, target, args_sha) =
-                (principal.clone(), row.target.clone(), args_sha.clone());
+        let outcome = if m.side_effect == SideEffect::External {
             let at = d.clock.now().unix_timestamp();
-            tokio::task::spawn_blocking(move || {
-                let bind = crate::tool_cap::Binding {
-                    principal: &principal,
-                    run,
-                    tool: m.name,
-                    target: &target,
-                    args_sha256: &args_sha,
-                };
-                guarded_perform(&caps, token.as_deref(), &bind, at, &root, m, &args)
-            })
-        };
-        let outcome = match tokio::time::timeout(Duration::from_millis(m.timeout_ms), work).await {
-            Ok(Ok(o)) => o,
-            Ok(Err(_)) => Err(Failure::Failed("worker panicked")),
-            Err(_) => Err(Failure::Unknown("timed out; effect not confirmed")),
+            let grant = d.tool_caps.verify(token.as_deref(), &bind, at);
+            let call = async {
+                grant.map_err(|_| Failure::Failed("capability_denied"))?;
+                d.create_calendar_event(&principal, run, &args)
+                    .await
+                    .map(|output| Done {
+                        output,
+                        truncated: false,
+                        observed: None,
+                    })
+                    .map_err(|(unknown, why)| {
+                        if unknown {
+                            Failure::Unknown(why)
+                        } else {
+                            Failure::Failed(why)
+                        }
+                    })
+            };
+            match tokio::time::timeout(Duration::from_millis(m.timeout_ms), call).await {
+                Ok(o) => o,
+                Err(_) => Err(Failure::Unknown("timed out; effect not confirmed")),
+            }
+        } else {
+            let work = {
+                let (args, m, caps) = (args.clone(), m, Arc::clone(&d.tool_caps));
+                let (principal, target, args_sha) =
+                    (principal.clone(), row.target.clone(), args_sha.clone());
+                let at = d.clock.now().unix_timestamp();
+                tokio::task::spawn_blocking(move || {
+                    let bind = crate::tool_cap::Binding {
+                        principal: &principal,
+                        run,
+                        tool: m.name,
+                        target: &target,
+                        args_sha256: &args_sha,
+                    };
+                    guarded_perform(&caps, token.as_deref(), &bind, at, &root, m, &args)
+                })
+            };
+            match tokio::time::timeout(Duration::from_millis(m.timeout_ms), work).await {
+                Ok(Ok(o)) => o,
+                Ok(Err(_)) => Err(Failure::Failed("worker panicked")),
+                Err(_) => Err(Failure::Unknown("timed out; effect not confirmed")),
+            }
         };
         let out = match outcome {
             Ok(done) => {
@@ -735,6 +769,39 @@ impl Daemon {
         d.run_audit(&principal, run, &out.state).await;
         Ok(out)
     }
+}
+
+/// What the confirmation window shows for a tool that acts outside the workspace: every field the owner is approving, and
+/// nothing the model could add later (the approval is bound to these exact arguments). Also checks what the schema cannot.
+fn external_preview(m: &ToolManifest, args: &[(String, String)]) -> Result<String, Status> {
+    use time::OffsetDateTime;
+    use time::format_description::well_known::Rfc3339;
+    if m.name != "calendar.event.create" {
+        return Err(Status::invalid_argument("unknown external tool"));
+    }
+    if arg(args, "summary").trim().is_empty() {
+        return Err(Status::invalid_argument("the event needs a title"));
+    }
+    let when = |n: &str| {
+        OffsetDateTime::parse(arg(args, n), &Rfc3339)
+            .map_err(|_| Status::invalid_argument("start and end must be RFC 3339 date-times"))
+    };
+    let (start, end) = (when("start")?, when("end")?);
+    if end <= start {
+        return Err(Status::invalid_argument(
+            "the event must end after it starts",
+        ));
+    }
+    let mut out = format!(
+        "Nuovo evento nel calendario principale\nTitolo: {}\nInizio: {}\nFine: {}\n",
+        arg(args, "summary"),
+        arg(args, "start"),
+        arg(args, "end"),
+    );
+    if !arg(args, "description").is_empty() {
+        out.push_str(&format!("Descrizione: {}\n", arg(args, "description")));
+    }
+    Ok(out)
 }
 
 /// Bounds of the read-only walkers: they can never exhaust the Core, whatever the workspace holds.

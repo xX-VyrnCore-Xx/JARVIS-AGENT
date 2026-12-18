@@ -24,7 +24,7 @@ use tonic::{Request, Response, Status};
 use tracing::{error, warn};
 
 use crate::Daemon;
-use crate::http::{Endpoint, get_text, post_form};
+use crate::http::{Endpoint, get_text, post_form, post_json_text};
 use crate::service::Svc;
 
 const PROVIDER: &str = "google";
@@ -510,6 +510,81 @@ impl Daemon {
                 "Google ha negato la richiesta (API non abilitata nel progetto o permesso mancante)",
             )),
             _ => Err(Status::unavailable(format!("Google ha risposto {status}"))),
+        }
+    }
+
+    /// Creates one event in the owner's primary calendar (ADR-040). The caller has already obtained the owner's approval
+    /// for exactly these fields. The event id is derived from the run, so repeating the call after an unconfirmed
+    /// answer cannot create a second event: Google answers 409 and that is success. `Err((unknown, why))` says whether
+    /// the effect may nevertheless have happened.
+    pub(crate) async fn create_calendar_event(
+        &self,
+        principal: &str,
+        run: uuid::Uuid,
+        fields: &[(String, String)],
+    ) -> Result<String, (bool, &'static str)> {
+        let get = |n: &str| {
+            fields
+                .iter()
+                .find(|(k, _)| k == n)
+                .map_or("", |(_, v)| v.as_str())
+        };
+        let granted: Vec<String> = match self.store.connector_account(PROVIDER, principal).await {
+            Ok(Some(a)) if a.state.dispatchable() => a
+                .granted_scopes
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect(),
+            Ok(_) => return Err((false, "connector_not_connected")),
+            Err(_) => return Err((false, "store_unavailable")),
+        };
+        const PATH: &str = "/calendar/v3/calendars/primary/events";
+        GOOGLE
+            .check_call(
+                "calendar.events.insert",
+                "www.googleapis.com",
+                PATH,
+                &granted,
+            )
+            .map_err(|_| (false, "calendar_write_not_granted"))?;
+        let token = self
+            .access_token(principal)
+            .await
+            .map_err(|_| (false, "no_access_token"))?;
+        // Calendar event ids: 5-1024 characters of a-v and 0-9; lower-case hex of the run id qualifies.
+        let id = run.simple().to_string();
+        let mut body = serde_json::json!({
+            "id": id,
+            "summary": get("summary"),
+            "start": {"dateTime": get("start")},
+            "end": {"dateTime": get("end")},
+        });
+        if !get("description").is_empty() {
+            body["description"] = serde_json::Value::String(get("description").to_owned());
+        }
+        self.inc("connectors.writes");
+        let ep = self.api("www.googleapis.com", PATH.to_owned(), &token);
+        let (status, text) = post_json_text(&ep, &body.to_string(), 64 * 1024)
+            .await
+            .map_err(|_| (true, "not_confirmed"))?;
+        match status {
+            200 | 201 => Ok(format!(
+                "Evento creato: {} ({id})",
+                clip(get("summary"), 120)
+            )),
+            409 => Ok(format!(
+                "Evento già creato da questa approvazione: {} ({id})",
+                clip(get("summary"), 120)
+            )),
+            401 => {
+                let f = oauth::classify_failure(401, &text, None);
+                let _ = self.apply(principal, Event::Failed(f), describe(f)).await;
+                Err((false, "reauthorization_needed"))
+            }
+            403 => Err((false, "google_denied")),
+            400 => Err((false, "google_rejected_the_fields")),
+            s if s >= 500 => Err((true, "google_error_not_confirmed")),
+            _ => Err((false, "google_refused")),
         }
     }
 

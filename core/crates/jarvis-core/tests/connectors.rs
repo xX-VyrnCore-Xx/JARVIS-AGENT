@@ -15,9 +15,10 @@ use std::time::{Duration, Instant};
 
 use hyper_util::rt::TokioIo;
 use jarvis_contracts::v1::{
-    BeginAuthRequest, CheckCallRequest, ConnectorStatus, ConnectorStatusRequest, DisconnectRequest,
-    ImportClientRequest, ReadRequest, ReadyRequest, RefreshRequest,
-    connector_service_client::ConnectorServiceClient, health_service_client::HealthServiceClient,
+    ApproveRequest, BeginAuthRequest, CheckCallRequest, ConnectorStatus, ConnectorStatusRequest,
+    DisconnectRequest, ExecuteRequest, ImportClientRequest, ProposeRequest, ReadRequest,
+    ReadyRequest, RefreshRequest, ToolArg, connector_service_client::ConnectorServiceClient,
+    health_service_client::HealthServiceClient, tool_service_client::ToolServiceClient,
 };
 use jarvis_domain::Effect;
 use jarvis_domain::oauth::b64url;
@@ -978,6 +979,263 @@ async fn the_owner_reads_mail_and_events_only_for_granted_scopes() {
         Code::FailedPrecondition
     );
     assert_ne!(state(&mut c, "owner").await.state, "CONNECTED");
+    let _ = core.kill();
+    let _ = core.wait();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_calendar_event_is_created_only_after_the_owner_approves_those_exact_fields() {
+    let cl = Cluster::start();
+    let sock = cl.dir().join("core.sock");
+    let keys = cl.dir().join("keys");
+    let ws = cl.dir().join("ws");
+    let log = cl.dir().join("core.log");
+    std::fs::create_dir_all(&ws).unwrap();
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+            .arg("init-keys")
+            .arg(&keys)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    store.migrate().await.unwrap();
+    let t = OffsetDateTime::now_utc();
+    store
+        .register_principal("owner", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    for a in [
+        "connector.import",
+        "connector.auth",
+        "connector.read",
+        "tool.calendar.event.create",
+        "tool.approve",
+    ] {
+        store.add_rule("owner", a, Effect::Allow, t).await.unwrap();
+    }
+    let fake = Fake::default();
+    let port = fake.start().await;
+    let mut core = spawn_core_with(
+        &cl,
+        &sock,
+        &keys,
+        &ws,
+        port,
+        &log,
+        &["--google-api-test-port", &port.to_string()],
+    );
+    let ch = connect(&sock).await;
+    let mut c = ConnectorServiceClient::new(ch.clone());
+    let mut tools = ToolServiceClient::new(ch);
+    let args = |v: &[(&str, &str)]| -> Vec<ToolArg> {
+        v.iter()
+            .map(|(n, x)| ToolArg {
+                name: (*n).into(),
+                value: (*x).into(),
+            })
+            .collect()
+    };
+    let propose = |v: &[(&str, &str)]| ProposeRequest {
+        principal_id: "owner".into(),
+        tool: "calendar.event.create".into(),
+        args: args(v),
+        device_id: String::new(),
+    };
+    let event = [
+        ("summary", "Cena con Anna"),
+        ("start", "2026-12-20T20:00:00+01:00"),
+        ("end", "2026-12-20T22:00:00+01:00"),
+    ];
+
+    // Connected with the read scope only: the write is refused by the Core before any request leaves.
+    c.import_client(ImportClientRequest {
+        principal_id: "owner".into(),
+        provider: "google".into(),
+        client_json: client_json(),
+    })
+    .await
+    .unwrap();
+    let a = c
+        .begin_auth(BeginAuthRequest {
+            principal_id: "owner".into(),
+            provider: "google".into(),
+            operations: vec!["calendar.events.list".into()],
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    fake.token(true, &format!("openid {CAL_READ}"));
+    redirect(
+        &a.authorization_url,
+        &format!("code=C&state={}", param(&a.authorization_url, "state")),
+    )
+    .await
+    .unwrap();
+    wait_state(&mut c, "CONNECTED").await;
+    let p = tools.propose(propose(&event)).await.unwrap().into_inner();
+    assert!(p.requires_approval && p.state == "WAITING_APPROVAL");
+    for line in [
+        "Cena con Anna",
+        "2026-12-20T20:00:00+01:00",
+        "2026-12-20T22:00:00+01:00",
+    ] {
+        assert!(
+            p.diff.contains(line),
+            "the window shows every field: {}",
+            p.diff
+        );
+    }
+    let before = fake.seen.lock().unwrap().len();
+    let ap = tools
+        .approve(ApproveRequest {
+            principal_id: "owner".into(),
+            run_id: p.run_id.clone(),
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    let go = |run: &str, ap: &jarvis_contracts::v1::ApproveResponse| ExecuteRequest {
+        principal_id: "owner".into(),
+        run_id: run.into(),
+        approval_id: ap.approval_id.clone(),
+        nonce: ap.nonce.clone(),
+    };
+    let r = tools
+        .execute(go(&p.run_id, &ap))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        (r.state.as_str(), r.detail.as_str()),
+        ("FAILED", "calendar_write_not_granted")
+    );
+    assert_eq!(fake.seen.lock().unwrap().len(), before, "nothing was sent");
+
+    // A new sign-in grants the write scope. Nothing is created by a proposal or by a bad approval.
+    let a = c
+        .begin_auth(BeginAuthRequest {
+            principal_id: "owner".into(),
+            provider: "google".into(),
+            operations: vec![
+                "calendar.events.list".into(),
+                "calendar.events.insert".into(),
+            ],
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    fake.token(true, &format!("openid {CAL_READ} {CAL_WRITE}"));
+    redirect(
+        &a.authorization_url,
+        &format!("code=C2&state={}", param(&a.authorization_url, "state")),
+    )
+    .await
+    .unwrap();
+    wait_state(&mut c, "CONNECTED").await;
+
+    // Invalid proposals never become runs.
+    let bad = [
+        ("summary", "x"),
+        ("start", "2026-12-20T22:00:00+01:00"),
+        ("end", "2026-12-20T20:00:00+01:00"),
+    ];
+    assert_eq!(
+        tools.propose(propose(&bad)).await.unwrap_err().code(),
+        Code::InvalidArgument
+    );
+    let not_a_date = [("summary", "x"), ("start", "domani"), ("end", "dopodomani")];
+    assert_eq!(
+        tools
+            .propose(propose(&not_a_date))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::InvalidArgument
+    );
+
+    let p = tools.propose(propose(&event)).await.unwrap().into_inner();
+    let none = ExecuteRequest {
+        principal_id: "owner".into(),
+        run_id: p.run_id.clone(),
+        approval_id: String::new(),
+        nonce: String::new(),
+    };
+    assert_eq!(
+        tools.execute(none).await.unwrap_err().code(),
+        Code::PermissionDenied
+    );
+    let ap = tools
+        .approve(ApproveRequest {
+            principal_id: "owner".into(),
+            run_id: p.run_id.clone(),
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    let before = fake.seen.lock().unwrap().len();
+    fake.queue(200, r#"{"id":"ignored"}"#);
+    let r = tools
+        .execute(go(&p.run_id, &ap))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(r.state, "SUCCEEDED", "{r:?}");
+    assert!(r.output.contains("Cena con Anna"), "{}", r.output);
+    {
+        let seen = fake.seen.lock().unwrap();
+        assert_eq!(seen.len(), before + 1);
+        let (path, body) = &seen[seen.len() - 1];
+        assert_eq!(path, "/calendar/v3/calendars/primary/events");
+        let v: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert_eq!(v["summary"], "Cena con Anna");
+        assert_eq!(v["start"]["dateTime"], "2026-12-20T20:00:00+01:00");
+        assert_eq!(
+            v["id"],
+            p.run_id.replace('-', ""),
+            "the id is derived from the run"
+        );
+    }
+    // The approval was consumed: it cannot create the event a second time.
+    assert!(tools.execute(go(&p.run_id, &ap)).await.is_err());
+    assert_eq!(fake.seen.lock().unwrap().len(), before + 1);
+
+    // Google saying the id exists means a previous attempt of this same approval did land: success, not a duplicate.
+    let p = tools.propose(propose(&event)).await.unwrap().into_inner();
+    let ap = tools
+        .approve(ApproveRequest {
+            principal_id: "owner".into(),
+            run_id: p.run_id.clone(),
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    fake.queue(409, r#"{"error":{"code":409}}"#);
+    let r = tools
+        .execute(go(&p.run_id, &ap))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(r.state, "SUCCEEDED", "{r:?}");
+
+    // A provider failure is reported as such and never as success.
+    let p = tools.propose(propose(&event)).await.unwrap().into_inner();
+    let ap = tools
+        .approve(ApproveRequest {
+            principal_id: "owner".into(),
+            run_id: p.run_id.clone(),
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    fake.queue(503, "{}");
+    let r = tools
+        .execute(go(&p.run_id, &ap))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(r.state, "UNKNOWN_EFFECT", "{r:?}");
     let _ = core.kill();
     let _ = core.wait();
 }
