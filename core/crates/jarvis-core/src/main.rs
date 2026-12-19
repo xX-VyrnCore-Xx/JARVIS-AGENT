@@ -24,6 +24,7 @@ struct Args {
     key_file: PathBuf,
     owner_principal: Option<String>,
     workspace: Option<PathBuf>,
+    settings_inbox: Option<PathBuf>,
     eval_dir: Option<PathBuf>,
     embed_model_dir: Option<PathBuf>,
     oauth_token_endpoint: Option<String>,
@@ -66,6 +67,7 @@ fn parse() -> Result<Args, String> {
     let mut worker_socket = None;
     let (mut remote_addr, mut identity_dir) = (None, None);
     let mut workspace = None;
+    let mut settings_inbox = None;
     let mut eval_dir = None;
     let mut embed_model_dir = None;
     let mut oauth_token_endpoint = None;
@@ -113,6 +115,7 @@ fn parse() -> Result<Args, String> {
                 });
             }
             "--workspace-root" => workspace = Some(PathBuf::from(val()?)),
+            "--settings-inbox" => settings_inbox = Some(PathBuf::from(val()?)),
             "--eval-dir" => eval_dir = Some(PathBuf::from(val()?)),
             "--embed-model-dir" => embed_model_dir = Some(PathBuf::from(val()?)),
             // Test seam: a loopback http endpoint standing in for Google's token endpoint.
@@ -233,6 +236,7 @@ fn parse() -> Result<Args, String> {
             _ => return Err("--github-token-file and --github-user go together".into()),
         },
         workspace,
+        settings_inbox,
         eval_dir,
         embed_model_dir,
         oauth_token_endpoint,
@@ -806,6 +810,8 @@ async fn main() -> std::process::ExitCode {
                         "security.read",
                         "security.devices",
                         "system.read",
+                        "settings.read",
+                        "settings.request",
                     ],
                     time::OffsetDateTime::now_utc(),
                 )
@@ -824,6 +830,12 @@ async fn main() -> std::process::ExitCode {
         if let Some(url) = &args.oauth_token_endpoint {
             daemon.set_oauth_test_endpoint(url)?;
             tracing::warn!("OAuth token endpoint overridden with a loopback test endpoint");
+        }
+        if let Some(dir) = &args.settings_inbox {
+            daemon.set_settings_inbox(dir)?;
+            tracing::info!(
+                "settings inbox ready (requests from paired devices wait for the owner's approval)"
+            );
         }
         if let Some(ws) = &args.workspace {
             daemon.set_workspace(ws)?;

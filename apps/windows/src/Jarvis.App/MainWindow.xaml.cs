@@ -116,6 +116,7 @@ public sealed partial class MainWindow : Window
                 : "Questo Windows non supporta TLS 1.3: serve Windows 11.");
             Dashboard.Attach(null, config is null ? "Nessun dato: dispositivo non associato al Core." : "Nessun dato: serve Windows 11 (TLS 1.3).");
             Tools.Attach(null, config is null ? "Dispositivo non associato al Core." : "Serve Windows 11 (TLS 1.3).");
+            SettingsPage.Attach(null, "", config is null ? "Dispositivo non associato al Core." : "Serve Windows 11 (TLS 1.3).");
             if (config is null && PinnedChannel.Tls13Supported)
             {
                 _ = OfferPairingAsync(identityDir);
@@ -133,6 +134,7 @@ public sealed partial class MainWindow : Window
             Dashboard.Attach(_dashboard, null);
             _tools = new ToolSession(new CoreToolBackend(_channel, config.PrincipalId), _link);
             Tools.Attach(_tools, null);
+            SettingsPage.Attach(_channel, config.PrincipalId, null);
             _deviceWorker = new DeviceWorker(new DeviceTaskLoop(
                 new CoreDeviceTaskBackend(_channel, _identity.FingerprintHex),
                 new DeviceTaskExecutor([new VolumeGetAdapter(), new VolumeSetAdapter(), new VolumeMuteAdapter(), new WindowLayoutAdapter()])));
@@ -372,11 +374,17 @@ public sealed partial class MainWindow : Window
         Dashboard.Visibility = s == Section.Overview ? Visibility.Visible : Visibility.Collapsed;
         Dashboard.CoreView.Active = s == Section.Overview;
         Tools.Visibility = s == Section.Tools ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = s == Section.Settings ? Visibility.Visible : Visibility.Collapsed;
+        if (s == Section.Settings)
+        {
+            _ = SettingsPage.RefreshAsync();
+        }
+
         if (s == Section.Tools)
         {
             _ = Tools.RefreshAsync();
         }
 
-        PageTitle.Visibility = s is Section.Conversations or Section.Overview or Section.Tools ? Visibility.Collapsed : Visibility.Visible;
+        PageTitle.Visibility = s is Section.Conversations or Section.Overview or Section.Tools or Section.Settings ? Visibility.Collapsed : Visibility.Visible;
     }
 }

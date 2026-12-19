@@ -630,3 +630,9 @@ Owner request: publish only the signed `.exe` for Windows. `release.yml` job `wi
 - **Done (Core, tested on Linux):** `fs.mkdir`, `fs.move`, `fs.delete` (to `.cestino`); agents forecaster, devops, secretary, gardener, coder; chat answers no longer carry `[tool · agent]` tags; Telegram menu with `/codice /spiega /riassumi /traduci /agenti` and the earlier commands.
 - **Written, NOT run here:** Windows `crash.log` and guarded tray/hotkey; Windows core renderer pipelined per back buffer and opaque (no alpha); optional local XTTS v2 server (`services/xtts`) and clients (`xtts.json`) on macOS and Windows; macOS Telegram activate/pause button; Italian male system voice preferred as fallback. Swift and C# compile only in CI; XTTS was never executed (no model, no audio hardware); the "voice identical to the film" cannot be claimed or verified.
 - **Not done:** Settings UI for the XTTS reference file, application launching, STT quality work, macOS navbar move, connector API-key fields beyond Telegram/GitHub.
+
+## Settings from Windows (ADR-048, 2026-12-19)
+
+- **Done (Core, tested on Linux, PostgreSQL 16):** `SettingsService` with validation, owner-only inbox, bound of 8, no token echoed, snapshot from the host app, nothing applied by the Core (`tests/settings.rs`).
+- **Written, NOT run here:** macOS inbox watcher, snapshot publishing, approve/refuse list in Settings → Dispositivi remoti; Windows Impostazioni page (workspace, Telegram, GitHub, weather requests; local XTTS card) and `SettingsRules` with a unit test. Swift and C# compile only in CI; the Windows → Mac round trip over real mTLS was never exercised.
+- **Not covered:** connector API keys other than Telegram/GitHub; picking a folder on the Mac from Windows (the path is typed).

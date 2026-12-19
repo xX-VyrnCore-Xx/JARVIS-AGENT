@@ -192,6 +192,23 @@ fn current_hash(path: &Path) -> Result<Option<String>, Status> {
 }
 
 impl Daemon {
+    /// Sets the directory where paired devices leave settings requests (ADR-048). Created here, owner-only.
+    pub fn set_settings_inbox(&self, dir: &Path) -> Result<(), String> {
+        std::fs::create_dir_all(dir.join("requests"))
+            .map_err(|e| format!("settings inbox: {e}"))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for d in [dir.to_path_buf(), dir.join("requests")] {
+                std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700))
+                    .map_err(|e| format!("settings inbox: {e}"))?;
+            }
+        }
+        self.settings_inbox
+            .set(dir.to_path_buf())
+            .map_err(|_| "settings inbox already set".to_owned())
+    }
+
     /// Fixes the workspace root all tools are confined to. Done once, at startup.
     pub fn set_workspace(&self, root: &Path) -> Result<(), String> {
         let real = std::fs::canonicalize(root).map_err(|e| format!("workspace: {e}"))?;

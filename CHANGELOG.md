@@ -20,6 +20,7 @@ Record versioned changes to specifications and future software.
 - Added: merge a pull request (GitHub), change or delete a calendar event, and draft a reply inside a mail thread (ADR-045 amended, ADR-046); each needs the owner's approval of the exact fields.
 - Added: weather and Wikipedia lookups from plain words in chat and Telegram, answered by the Core itself (deterministic rule, policy gate, audited).
 - Added: workspace folder tools `fs.mkdir`/`fs.move`/`fs.delete` (trash, never final) and sub-agents forecaster, devops, secretary, gardener, coder (ADR-047); Telegram commands `/codice /spiega /riassumi /traduci /agenti`; optional local XTTS v2 voice; Windows `crash.log`.
+- Added: settings requests from a paired device (ADR-048): the Windows client can ask the Mac to change the workspace, Telegram, GitHub and weather; the owner approves each on the Mac. New Windows Impostazioni page.
 - Changed: chat answers no longer include internal tool/agent tags.
 - Fixed: the release job attaches a DMG built later for the same commit to a release that was published without one (it extends SHA256SUMS and never replaces published files).
 - Added: `news.headlines` (ANSA RSS, five titles) and "ultime notizie" in chat.

@@ -91,6 +91,8 @@ pub struct Daemon {
     pub(crate) device_tasks: crate::device_tool_svc::DeviceTasks,
     /// GitHub connector (ADR-045): token, the one login it may act for, and where to reach the API. Absent: no GitHub tool runs.
     pub(crate) github: std::sync::OnceLock<crate::github::Github>,
+    /// Where paired devices leave settings requests for the host app (ADR-048).
+    pub(crate) settings_inbox: std::sync::OnceLock<std::path::PathBuf>,
     pub(crate) proposals:
         std::sync::Mutex<std::collections::HashMap<uuid::Uuid, crate::tools::Proposal>>,
     model_in_flight: std::sync::atomic::AtomicU32,
@@ -239,6 +241,7 @@ impl Daemon {
             memory_embed: std::sync::OnceLock::new(),
             device_tasks: crate::device_tool_svc::DeviceTasks::default(),
             github: std::sync::OnceLock::new(),
+            settings_inbox: std::sync::OnceLock::new(),
             model_in_flight: std::sync::atomic::AtomicU32::new(0),
             model_requests: std::sync::Mutex::default(),
         })
@@ -473,6 +476,11 @@ impl Daemon {
             .add_service(SystemServiceServer::new(svc.clone()))
             .add_service(
                 jarvis_contracts::v1::evaluation_service_server::EvaluationServiceServer::new(
+                    svc.clone(),
+                ),
+            )
+            .add_service(
+                jarvis_contracts::v1::settings_service_server::SettingsServiceServer::new(
                     svc.clone(),
                 ),
             )
@@ -715,6 +723,11 @@ impl Daemon {
             .add_service(AgentServiceServer::new(svc.clone()))
             .add_service(AutomationServiceServer::new(svc.clone()))
             .add_service(SecurityServiceServer::new(svc.clone()))
+            .add_service(
+                jarvis_contracts::v1::settings_service_server::SettingsServiceServer::new(
+                    svc.clone(),
+                ),
+            )
             .add_service(
                 jarvis_contracts::v1::evaluation_service_server::EvaluationServiceServer::new(
                     svc.clone(),
