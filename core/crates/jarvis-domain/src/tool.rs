@@ -471,6 +471,29 @@ pub const MANIFESTS: &[ToolManifest] = &[
         verification: "the provider answers with the changed event",
         max_output_bytes: 2 * 1024,
     },
+    ToolManifest {
+        name: "gmail.draft.reply",
+        version: 1,
+        inputs: &[
+            Field {
+                name: "subject",
+                required: true,
+                max_len: 200,
+            },
+            Field {
+                name: "body",
+                required: true,
+                max_len: 4000,
+            },
+        ],
+        side_effect: SideEffect::External,
+        risk: Risk::High,
+        timeout_ms: 30_000,
+        idempotent: false,
+        dry_run: true,
+        verification: "the provider answers with the id of the stored draft",
+        max_output_bytes: 2 * 1024,
+    },
     // Saves a draft in the owner's Gmail. It never sends: the owner reads and sends it from Gmail (ADR-040). Gmail has no
     // client-chosen id for drafts, so a retry after an unconfirmed answer is reported as UNKNOWN_EFFECT, never repeated.
     ToolManifest {

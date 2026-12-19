@@ -658,6 +658,8 @@ impl Daemon {
                     d.github_write(m.name, &args).await
                 } else if m.name == "calendar.event.delete" || m.name == "calendar.event.update" {
                     d.change_calendar_event(&principal, m.name, &args).await
+                } else if m.name == "gmail.draft.reply" {
+                    d.create_gmail_reply(&principal, &args).await
                 } else if m.name == "gmail.draft.create" {
                     d.create_gmail_draft(&principal, &args).await
                 } else {
@@ -825,6 +827,20 @@ fn external_preview(m: &ToolManifest, args: &[(String, String)]) -> Result<Strin
         return Ok(format!(
             "Nuova bozza in Gmail (non viene inviata)\nA: {}\nOggetto: {}\nTesto:\n{}\n",
             arg(args, "to").trim(),
+            arg(args, "subject").trim(),
+            arg(args, "body")
+        ));
+    }
+    if m.name == "gmail.draft.reply" {
+        if !jarvis_domain::mail::valid_search_subject(arg(args, "subject"))
+            || arg(args, "body").trim().is_empty()
+        {
+            return Err(Status::invalid_argument(
+                "the reply needs the exact subject of the conversation (one line, no quotes) and a text",
+            ));
+        }
+        return Ok(format!(
+            "Bozza di risposta in Gmail (non viene inviata)\nConversazione: ultimo messaggio con oggetto \"{}\"\nDestinatario: il mittente di quel messaggio\nTesto:\n{}\n",
             arg(args, "subject").trim(),
             arg(args, "body")
         ));

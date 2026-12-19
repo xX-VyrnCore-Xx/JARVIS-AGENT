@@ -617,3 +617,11 @@ Owner request: publish only the signed `.exe` for Windows. `release.yml` job `wi
 - **App (CI-only, not compiled here):** macOS Settings has a "GitHub" card (token into a 0600 file under `secrets`, one login, Core restarted with `--github-token-file --github-user --github-accept-notice`); Windows shows a pairing dialog (`PairDialog.cs`) on the first start without a pairing, instead of asking for the `jarvis-device` command line (address, port, fingerprint and one-time code; saves `connection.json`; the owner reopens the app).
 - **Not done in this slice:** Quest GDExtension over `jarvis-link` (needs Godot and an Android toolchain, absent here), further Windows/macOS graphics polish.
 - **Chat and Telegram reads:** "mostra i miei repository", "le mie issue aperte su NOME", "pull request aperte di owner/NOME" are recognised by `intent::github_lookup` (deterministic, reads only; a bare name means one of the owner's) and answered through the policy gate like weather. A write is never recognised from plain words.
+
+## Merge, calendar change/delete, mail reply (ADR-045 amended, ADR-046, 2026-12-19)
+
+- **Done:** `github.pull.merge`; `calendar.event.update` and `calendar.event.delete` (event found by exact title and start, must be unique); `gmail.draft.reply` (draft in the thread of the latest message with that subject, to its sender, threading headers; never sent). Chat can propose all of them.
+- **Tests (Linux, PostgreSQL 16, loopback stand-ins):** `tests/connectors.rs` 7/7 including ambiguous/missing event (nothing changed), delete by id, patch with exactly the approved fields, reply to the right sender and thread, a quote in the subject refused at proposal; `tests/github.rs` 7/7 including merge and a non-mergeable pull request; domain 145/145; workspace clippy `-D warnings`.
+- **NOT verified:** no call to real Google or GitHub. Existing Google sign-ins keep working for update/delete (same scope); mail reply needs both read and compose permission (a new sign-in if only compose was granted).
+- **NOT done:** Telegram approvals (see C-019).
+

@@ -1667,3 +1667,188 @@ async fn a_calendar_event_is_changed_or_deleted_only_when_exactly_one_matches_an
     let _ = core.kill();
     let _ = core.wait();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mail_reply_is_stored_in_the_thread_after_approval_and_is_never_sent() {
+    let cl = Cluster::start();
+    let sock = cl.dir().join("core.sock");
+    let keys = cl.dir().join("keys");
+    let ws = cl.dir().join("ws");
+    let log = cl.dir().join("core.log");
+    std::fs::create_dir_all(&ws).unwrap();
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+            .arg("init-keys")
+            .arg(&keys)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    store.migrate().await.unwrap();
+    let t = OffsetDateTime::now_utc();
+    store
+        .register_principal("owner", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    for a in [
+        "connector.import",
+        "connector.auth",
+        "connector.read",
+        "tool.gmail.draft.reply",
+        "tool.approve",
+    ] {
+        store.add_rule("owner", a, Effect::Allow, t).await.unwrap();
+    }
+    let fake = Fake::default();
+    let port = fake.start().await;
+    let mut core = spawn_core_with(
+        &cl,
+        &sock,
+        &keys,
+        &ws,
+        port,
+        &log,
+        &["--google-api-test-port", &port.to_string()],
+    );
+    let ch = connect(&sock).await;
+    let mut c = ConnectorServiceClient::new(ch.clone());
+    let tools = ToolServiceClient::new(ch);
+    c.import_client(ImportClientRequest {
+        principal_id: "owner".into(),
+        provider: "google".into(),
+        client_json: client_json(),
+    })
+    .await
+    .unwrap();
+    let a = c
+        .begin_auth(BeginAuthRequest {
+            principal_id: "owner".into(),
+            provider: "google".into(),
+            operations: vec![
+                "calendar.events.list".into(),
+                "calendar.events.insert".into(),
+            ],
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    fake.token(true, &format!("openid {GMAIL} {GMAIL_COMPOSE}"));
+    redirect(
+        &a.authorization_url,
+        &format!("code=C&state={}", param(&a.authorization_url, "state")),
+    )
+    .await
+    .unwrap();
+    wait_state(&mut c, "CONNECTED").await;
+    let reply = |tool_args: Vec<ToolArg>| {
+        let mut tools = tools.clone();
+        async move {
+            let p = tools
+                .propose(ProposeRequest {
+                    principal_id: "owner".into(),
+                    tool: "gmail.draft.reply".into(),
+                    args: tool_args,
+                    device_id: String::new(),
+                })
+                .await
+                .unwrap()
+                .into_inner();
+            assert!(
+                p.requires_approval && p.diff.contains("non viene inviata"),
+                "{}",
+                p.diff
+            );
+            let ap = tools
+                .approve(ApproveRequest {
+                    principal_id: "owner".into(),
+                    run_id: p.run_id.clone(),
+                })
+                .await
+                .unwrap()
+                .into_inner();
+            tools
+                .execute(ExecuteRequest {
+                    principal_id: "owner".into(),
+                    run_id: p.run_id,
+                    approval_id: ap.approval_id,
+                    nonce: ap.nonce,
+                })
+                .await
+                .unwrap()
+                .into_inner()
+        }
+    };
+    let a = |v: &[(&str, &str)]| -> Vec<ToolArg> {
+        v.iter()
+            .map(|(n, x)| ToolArg {
+                name: (*n).into(),
+                value: (*x).into(),
+            })
+            .collect()
+    };
+    // A subject with a quote is refused before the owner is asked.
+    let bad = tools
+        .clone()
+        .propose(ProposeRequest {
+            principal_id: "owner".into(),
+            tool: "gmail.draft.reply".into(),
+            args: a(&[("subject", "a\"b"), ("body", "x")]),
+            device_id: String::new(),
+        })
+        .await;
+    assert_eq!(bad.unwrap_err().code(), Code::InvalidArgument);
+
+    // No message with that subject: no draft is written.
+    fake.queue(200, r#"{"messages":[{"id":"m0"}]}"#);
+    fake.queue(200, r#"{"threadId":"t0","payload":{"headers":[{"name":"Subject","value":"Altro"},{"name":"From","value":"x@example.it"}]}}"#);
+    let r = reply(a(&[("subject", "Cena di sabato"), ("body", "Ci sono.")])).await;
+    assert_eq!(
+        (r.state.as_str(), r.detail.as_str()),
+        ("FAILED", "conversation_not_found"),
+        "{r:?}"
+    );
+
+    // A matching conversation: the draft goes to the sender, in the same thread, with the threading headers.
+    fake.queue(200, r#"{"messages":[{"id":"m1"}]}"#);
+    fake.queue(
+        200,
+        r#"{"threadId":"t1","payload":{"headers":[{"name":"Subject","value":"Cena di sabato"},{"name":"From","value":"Anna Rossi <anna@example.it>"},{"name":"Message-ID","value":"<abc@mail.example>"}]}}"#,
+    );
+    fake.queue(200, r#"{"id":"d1"}"#);
+    let r = reply(a(&[
+        ("subject", "Cena di sabato"),
+        ("body", "Ci sono, alle 20."),
+    ]))
+    .await;
+    assert_eq!(r.state, "SUCCEEDED", "{r:?}");
+    assert!(
+        r.output.contains("anna@example.it") && r.output.contains("Non è stata inviata"),
+        "{}",
+        r.output
+    );
+    {
+        let seen = fake.seen.lock().unwrap();
+        let (path, body) = &seen[seen.len() - 1];
+        assert_eq!(path, "/gmail/v1/users/me/drafts");
+        let v: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert_eq!(v["message"]["threadId"], "t1");
+        let raw = v["message"]["raw"].as_str().unwrap();
+        let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let bits: String = raw
+            .chars()
+            .map(|c| format!("{:06b}", alphabet.find(c).unwrap()))
+            .collect();
+        let bytes: Vec<u8> = bits
+            .as_bytes()
+            .chunks(8)
+            .map(|b| u8::from_str_radix(std::str::from_utf8(b).unwrap(), 2).unwrap())
+            .collect();
+        let msg = String::from_utf8(bytes).unwrap();
+        assert!(msg.contains("To: anna@example.it\r\n"), "{msg}");
+        assert!(msg.contains("Subject: Re: Cena di sabato\r\n"), "{msg}");
+        assert!(msg.contains("In-Reply-To: <abc@mail.example>\r\n"), "{msg}");
+    }
+    let _ = core.kill();
+    let _ = core.wait();
+}

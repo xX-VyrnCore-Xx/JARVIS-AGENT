@@ -148,7 +148,9 @@ const PROPOSAL_NOTE: &str = "If the owner asks you to add an event to their cale
 const MAIL_NOTE: &str = "If the owner asks you to write an email and you know the recipient's address, the subject and what to say \
     (ask for what is missing), finish your reply with exactly one line: \
     [[JARVIS-PROPOSAL gmail.draft.create {\"to\":\"name@example.com\",\"subject\":\"...\",\"body\":\"...\"}]] \
-    One plain address only, a one-line subject, the body in the owner's language. This only proposes a draft: nothing is sent, \
+    One plain address only, a one-line subject, the body in the owner's language. To answer an existing conversation instead, name it by \
+    the exact subject of its latest message: [[JARVIS-PROPOSAL gmail.draft.reply {\"subject\":\"...\",\"body\":\"...\"}]] (the draft goes to that \
+    sender, in the same thread). This only proposes a draft: nothing is sent, \
     the owner approves it first and sends it from Gmail themselves; you must not say it was sent.";
 
 /// Told to the model only when a GitHub token is configured (ADR-045). Every write is a proposal the owner approves.

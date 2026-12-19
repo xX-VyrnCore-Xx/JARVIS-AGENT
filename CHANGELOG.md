@@ -17,6 +17,7 @@ Record versioned changes to specifications and future software.
 - Added: `calendar.event.create` and `gmail.draft.create` (ADR-040), approval-bound, never send; chat may propose both. New optional Google scope `gmail.compose`.
 - Added: read-only network connectors (ADR-044, conflict C-017 resolved): new tool class `NetworkRead`, `weather.now` (Open-Meteo, free, no key) through the egress policy; enable with `--weather-accept-notice`. Not in automations or goals.
 - Added: GitHub connector (ADR-045, conflict C-018): read repositories, issues and pull requests; with the owner's approval per call, create a repository (private by default), create/comment/close an issue, close a pull request. One configured login only, no delete/merge/push, token in a 0600 file (`--github-token-file`, `--github-user`, `--github-accept-notice`). macOS Settings has a GitHub card.
+- Added: merge a pull request (GitHub), change or delete a calendar event, and draft a reply inside a mail thread (ADR-045 amended, ADR-046); each needs the owner's approval of the exact fields.
 - Added: weather and Wikipedia lookups from plain words in chat and Telegram, answered by the Core itself (deterministic rule, policy gate, audited).
 - Fixed: the release job attaches a DMG built later for the same commit to a release that was published without one (it extends SHA256SUMS and never replaces published files).
 - Added: `news.headlines` (ANSA RSS, five titles) and "ultime notizie" in chat.
