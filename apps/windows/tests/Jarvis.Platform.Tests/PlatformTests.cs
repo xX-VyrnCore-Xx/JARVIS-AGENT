@@ -194,4 +194,14 @@ public class SessionAndHelloTests
         Assert.True(r.Outcome is VerifyOutcome.Verified or VerifyOutcome.Unavailable);
         Assert.Equal(r.Outcome == VerifyOutcome.Unavailable, r.Reason is not null);
     }
+
+    [Fact]
+    public void XttsSettingsNeedATokenAndARealPort()
+    {
+        Assert.NotNull(XttsSpeech.Parse("{\"token\":\"abc\",\"port\":9000}"));
+        Assert.NotNull(XttsSpeech.Parse("{\"token\":\"abc\"}"));
+        Assert.Null(XttsSpeech.Parse("{\"token\":\"\"}"));
+        Assert.Null(XttsSpeech.Parse("{\"token\":\"abc\",\"port\":80}"));
+        Assert.Null(XttsSpeech.Parse("not json"));
+    }
 }

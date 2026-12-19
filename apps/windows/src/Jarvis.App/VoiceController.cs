@@ -36,6 +36,7 @@ public sealed class VoiceController : IDisposable
     private readonly WasapiMicrophone _mic = new();
     private readonly AudioPlayer _player = new();
     private readonly SapiSpeech _speech = new();
+    private readonly XttsSpeech? _xtts = XttsSpeech.Load(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jarvis"));
     private readonly CancellationTokenSource _life = new();
     private WhisperRecognizer? _stt;
     private VoiceSession? _session;
@@ -163,7 +164,8 @@ public sealed class VoiceController : IDisposable
                     return;
                 }
 
-                var audio = await Task.Run(() => _speech.Render(sentence, language)).ConfigureAwait(true);
+                var audio = (_xtts is null ? null : await _xtts.RenderAsync(sentence, language).ConfigureAwait(true))
+                    ?? await Task.Run(() => _speech.Render(sentence, language)).ConfigureAwait(true);
                 if (generation != _speakGeneration)
                 {
                     return;
