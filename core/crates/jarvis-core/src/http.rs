@@ -186,6 +186,44 @@ pub async fn get_text(ep: &Endpoint, limit: usize) -> Result<(u16, String), Http
     Ok((r.head.status, String::from_utf8_lossy(&body).into_owned()))
 }
 
+/// Sends `method` (GET, POST, PATCH) with an optional JSON body and reads the whole answer, at most `limit` bytes. The
+/// endpoint's `api_key` is sent as a bearer token and the answer is requested as GitHub's JSON media type. Used for the
+/// GitHub connector (ADR-045).
+pub async fn request_text(
+    ep: &Endpoint,
+    method: &str,
+    json: Option<&str>,
+    limit: usize,
+) -> Result<(u16, String), HttpError> {
+    request_with(ep, method, "application/vnd.github+json", json, limit).await
+}
+
+/// Like [`request_text`] for any provider: the caller names the media type it accepts.
+pub async fn request_with(
+    ep: &Endpoint,
+    method: &str,
+    accept: &str,
+    json: Option<&str>,
+    limit: usize,
+) -> Result<(u16, String), HttpError> {
+    let mut r = send(
+        ep,
+        method,
+        json.map(|_| "application/json"),
+        accept,
+        json.unwrap_or(""),
+    )
+    .await?;
+    let mut body = Vec::new();
+    while let Some(chunk) = r.next_chunk().await? {
+        body.extend_from_slice(&chunk);
+        if body.len() > limit {
+            return Err(HttpError::Protocol);
+        }
+    }
+    Ok((r.head.status, String::from_utf8_lossy(&body).into_owned()))
+}
+
 async fn post(
     ep: &Endpoint,
     content_type: &str,
@@ -207,9 +245,12 @@ async fn send(
         return Err(HttpError::Protocol);
     }
     let mut req = format!(
-        "{method} {} HTTP/1.1\r\nHost: {}\r\nAccept: {accept}\r\nConnection: close\r\n",
+        "{method} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: JARVIS\r\nAccept: {accept}\r\nConnection: close\r\n",
         ep.path, ep.host
     );
+    if accept.starts_with("application/vnd.github") {
+        req.push_str("X-GitHub-Api-Version: 2022-11-28\r\n");
+    }
     if let Some(ct) = content_type {
         req.push_str(&format!(
             "Content-Type: {ct}\r\nContent-Length: {}\r\n",

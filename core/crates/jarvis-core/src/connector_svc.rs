@@ -24,7 +24,7 @@ use tonic::{Request, Response, Status};
 use tracing::{error, warn};
 
 use crate::Daemon;
-use crate::http::{Endpoint, get_text, post_form, post_json_text};
+use crate::http::{Endpoint, get_text, post_form, post_json_text, request_with};
 use crate::service::Svc;
 
 const PROVIDER: &str = "google";
@@ -588,6 +588,151 @@ impl Daemon {
         }
     }
 
+    /// Changes or deletes the one event of the owner's primary calendar that has exactly this title and start (ADR-040
+    /// amended). The owner approved these exact fields. The event is looked up first and must be unique; nothing is
+    /// touched otherwise. `Err((unknown, why))` says whether the effect may nevertheless have happened.
+    pub(crate) async fn change_calendar_event(
+        &self,
+        principal: &str,
+        tool: &str,
+        fields: &[(String, String)],
+    ) -> Result<String, (bool, &'static str)> {
+        use time::OffsetDateTime;
+        use time::format_description::well_known::Rfc3339;
+        let get = |n: &str| {
+            fields
+                .iter()
+                .find(|(k, _)| k == n)
+                .map_or("", |(_, v)| v.as_str())
+        };
+        let granted: Vec<String> = match self.store.connector_account(PROVIDER, principal).await {
+            Ok(Some(a)) if a.state.dispatchable() => a
+                .granted_scopes
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect(),
+            Ok(_) => return Err((false, "connector_not_connected")),
+            Err(_) => return Err((false, "store_unavailable")),
+        };
+        let op = if tool == "calendar.event.delete" {
+            "calendar.events.delete"
+        } else {
+            "calendar.events.update"
+        };
+        const PATH: &str = "/calendar/v3/calendars/primary/events";
+        GOOGLE
+            .check_call(op, "www.googleapis.com", PATH, &granted)
+            .map_err(|_| (false, "calendar_write_not_granted"))?;
+        let start =
+            OffsetDateTime::parse(get("start"), &Rfc3339).map_err(|_| (false, "invalid_start"))?;
+        let utc = |t: OffsetDateTime| {
+            let t = t.to_offset(time::UtcOffset::UTC);
+            format!(
+                "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+                t.year(),
+                u8::from(t.month()),
+                t.day(),
+                t.hour(),
+                t.minute(),
+                t.second()
+            )
+        };
+        let token = self
+            .access_token(principal)
+            .await
+            .map_err(|_| (false, "no_access_token"))?;
+        let list = format!(
+            "{PATH}?singleEvents=true&maxResults=10&timeMin={}&timeMax={}",
+            enc(&utc(start - time::Duration::minutes(1))),
+            enc(&utc(start + time::Duration::minutes(1)))
+        );
+        let (status, text) = get_text(&self.api("www.googleapis.com", list, &token), 256 * 1024)
+            .await
+            .map_err(|_| (false, "calendar_unreachable"))?;
+        match status {
+            200 => {}
+            401 => {
+                let f = oauth::classify_failure(401, &text, None);
+                let _ = self.apply(principal, Event::Failed(f), describe(f)).await;
+                return Err((false, "reauthorization_needed"));
+            }
+            403 => return Err((false, "google_denied")),
+            _ => return Err((false, "calendar_unreachable")),
+        }
+        let v: serde_json::Value =
+            serde_json::from_str(&text).map_err(|_| (false, "calendar_unreachable"))?;
+        let hits: Vec<&serde_json::Value> = v["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|e| {
+                e["summary"].as_str() == Some(get("summary"))
+                    && e["start"]["dateTime"]
+                        .as_str()
+                        .and_then(|d| OffsetDateTime::parse(d, &Rfc3339).ok())
+                        == Some(start)
+            })
+            .collect();
+        let id = match hits.as_slice() {
+            [one] => one["id"].as_str().unwrap_or_default().to_owned(),
+            [] => return Err((false, "event_not_found")),
+            _ => return Err((false, "event_ambiguous")),
+        };
+        if id.is_empty()
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        {
+            return Err((false, "event_not_found"));
+        }
+        let path = format!("{PATH}/{id}");
+        self.inc("connectors.writes");
+        let ep = self.api("www.googleapis.com", path, &token);
+        let (method, body) = if tool == "calendar.event.delete" {
+            ("DELETE", None)
+        } else {
+            let mut b = serde_json::Map::new();
+            if !get("new_summary").is_empty() {
+                b.insert("summary".into(), get("new_summary").into());
+            }
+            if !get("new_start").is_empty() {
+                b.insert(
+                    "start".into(),
+                    serde_json::json!({"dateTime": get("new_start")}),
+                );
+                b.insert(
+                    "end".into(),
+                    serde_json::json!({"dateTime": get("new_end")}),
+                );
+            }
+            ("PATCH", Some(serde_json::Value::Object(b).to_string()))
+        };
+        let (status, text) =
+            request_with(&ep, method, "application/json", body.as_deref(), 64 * 1024)
+                .await
+                .map_err(|_| (true, "not_confirmed"))?;
+        match status {
+            200 | 204 => Ok(if tool == "calendar.event.delete" {
+                format!("Evento eliminato: {}", clip(get("summary"), 120))
+            } else {
+                format!("Evento modificato: {}", clip(get("summary"), 120))
+            }),
+            404 | 410 if tool == "calendar.event.delete" => Ok(format!(
+                "Evento già eliminato: {}",
+                clip(get("summary"), 120)
+            )),
+            401 => {
+                let f = oauth::classify_failure(401, &text, None);
+                let _ = self.apply(principal, Event::Failed(f), describe(f)).await;
+                Err((false, "reauthorization_needed"))
+            }
+            403 => Err((false, "google_denied")),
+            400 => Err((false, "google_rejected_the_fields")),
+            s if s >= 500 => Err((true, "google_error_not_confirmed")),
+            _ => Err((false, "google_refused")),
+        }
+    }
+
     /// Stores one draft in the owner's Gmail (ADR-040). Never sends. Gmail gives drafts no client-chosen id, so after an
     /// answer that did not arrive the effect is reported as unknown and nothing is repeated.
     pub(crate) async fn create_gmail_draft(
@@ -643,6 +788,161 @@ impl Daemon {
                     clip(&id, 40)
                 ))
             }
+            401 => {
+                let f = oauth::classify_failure(401, &text, None);
+                let _ = self.apply(principal, Event::Failed(f), describe(f)).await;
+                Err((false, "reauthorization_needed"))
+            }
+            403 => Err((false, "google_denied")),
+            400 => Err((false, "google_rejected_the_fields")),
+            s if s >= 500 => Err((true, "google_error_not_confirmed")),
+            _ => Err((false, "google_refused")),
+        }
+    }
+
+    /// Stores a reply draft in the thread of the latest message whose subject is exactly the one the owner named (ADR-040
+    /// amended). Reads that one thread's headers, writes one draft, sends nothing. Needs both the read and the compose
+    /// permission. After an answer that did not arrive the effect is unknown and nothing is repeated.
+    pub(crate) async fn create_gmail_reply(
+        &self,
+        principal: &str,
+        fields: &[(String, String)],
+    ) -> Result<String, (bool, &'static str)> {
+        let get = |n: &str| {
+            fields
+                .iter()
+                .find(|(k, _)| k == n)
+                .map_or("", |(_, v)| v.as_str())
+        };
+        let granted: Vec<String> = match self.store.connector_account(PROVIDER, principal).await {
+            Ok(Some(a)) if a.state.dispatchable() => a
+                .granted_scopes
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect(),
+            Ok(_) => return Err((false, "connector_not_connected")),
+            Err(_) => return Err((false, "store_unavailable")),
+        };
+        const LIST: &str = "/gmail/v1/users/me/messages";
+        const DRAFTS: &str = "/gmail/v1/users/me/drafts";
+        GOOGLE
+            .check_call(
+                "gmail.messages.list",
+                "gmail.googleapis.com",
+                LIST,
+                &granted,
+            )
+            .map_err(|_| (false, "mail_read_not_granted"))?;
+        GOOGLE
+            .check_call(
+                "gmail.drafts.create",
+                "gmail.googleapis.com",
+                DRAFTS,
+                &granted,
+            )
+            .map_err(|_| (false, "mail_draft_not_granted"))?;
+        let subject = get("subject").trim();
+        if !jarvis_domain::mail::valid_search_subject(subject) || get("body").trim().is_empty() {
+            return Err((false, "invalid_draft"));
+        }
+        let token = self
+            .access_token(principal)
+            .await
+            .map_err(|_| (false, "no_access_token"))?;
+        let fetch = |path: String| {
+            let ep = self.api("gmail.googleapis.com", path, &token);
+            async move {
+                get_text(&ep, 256 * 1024)
+                    .await
+                    .map_err(|_| (false, "mail_unreachable"))
+            }
+        };
+        let (status, text) = fetch(format!(
+            "{LIST}?maxResults=5&q={}",
+            enc(&format!("subject:\"{subject}\""))
+        ))
+        .await?;
+        if status == 401 {
+            let f = oauth::classify_failure(401, &text, None);
+            let _ = self.apply(principal, Event::Failed(f), describe(f)).await;
+            return Err((false, "reauthorization_needed"));
+        }
+        if status != 200 {
+            return Err((false, "mail_unreachable"));
+        }
+        let list: serde_json::Value =
+            serde_json::from_str(&text).map_err(|_| (false, "mail_unreachable"))?;
+        let want = jarvis_domain::mail::base_subject(subject).to_lowercase();
+        let mut found = None;
+        for m in list["messages"].as_array().into_iter().flatten().take(5) {
+            let Some(id) = m["id"]
+                .as_str()
+                .filter(|i| i.bytes().all(|b| b.is_ascii_alphanumeric()))
+            else {
+                continue;
+            };
+            let (st, body) = fetch(format!(
+                "{LIST}/{id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Message-ID&metadataHeaders=Reply-To"
+            ))
+            .await?;
+            if st != 200 {
+                continue;
+            }
+            let Ok(msg) = serde_json::from_str::<serde_json::Value>(&body) else {
+                continue;
+            };
+            let header = |n: &str| {
+                msg["payload"]["headers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|h| {
+                        h["name"]
+                            .as_str()
+                            .is_some_and(|x| x.eq_ignore_ascii_case(n))
+                    })
+                    .and_then(|h| h["value"].as_str())
+                    .unwrap_or("")
+                    .to_owned()
+            };
+            if jarvis_domain::mail::base_subject(&header("Subject")).to_lowercase() != want {
+                continue;
+            }
+            let reply_to = header("Reply-To");
+            let who = if reply_to.is_empty() {
+                header("From")
+            } else {
+                reply_to
+            };
+            if let (Some(to), Some(thread)) = (
+                jarvis_domain::mail::sender_address(&who),
+                msg["threadId"]
+                    .as_str()
+                    .filter(|t| t.bytes().all(|b| b.is_ascii_alphanumeric())),
+            ) {
+                found = Some((to, thread.to_owned(), header("Message-ID")));
+                break;
+            }
+        }
+        let (to, thread, message_id) = found.ok_or((false, "conversation_not_found"))?;
+        let raw = jarvis_domain::mail::reply_raw(
+            &to,
+            &jarvis_domain::mail::reply_subject(subject),
+            get("body"),
+            &message_id,
+        )
+        .ok_or((false, "invalid_draft"))?;
+        let body = serde_json::json!({"message": {"raw": raw, "threadId": thread}});
+        self.inc("connectors.writes");
+        let ep = self.api("gmail.googleapis.com", DRAFTS.to_owned(), &token);
+        let (status, text) = post_json_text(&ep, &body.to_string(), 64 * 1024)
+            .await
+            .map_err(|_| (true, "not_confirmed"))?;
+        match status {
+            200 | 201 => Ok(format!(
+                "Bozza di risposta salvata in Gmail per {}. Non è stata inviata.",
+                clip(&to, 120)
+            )),
             401 => {
                 let f = oauth::classify_failure(401, &text, None);
                 let _ = self.apply(principal, Event::Failed(f), describe(f)).await;

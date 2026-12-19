@@ -31,6 +31,7 @@ mod system;
 pub mod telegram;
 /// Mutually authenticated TLS with pinning; the code lives in `jarvis-tls` so clients can share it without the Core.
 pub use jarvis_tls as tls;
+pub mod github;
 pub mod tool_cap;
 mod tools;
 pub mod weather;

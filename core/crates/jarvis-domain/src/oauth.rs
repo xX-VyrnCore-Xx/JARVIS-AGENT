@@ -111,6 +111,22 @@ pub static GOOGLE: ConnectorManifest = ConnectorManifest {
             write: true,
             data_class: "sensitive",
         },
+        Operation {
+            name: "calendar.events.update",
+            scope: "https://www.googleapis.com/auth/calendar.events",
+            host: "www.googleapis.com",
+            path_prefix: "/calendar/v3/calendars/primary/events",
+            write: true,
+            data_class: "sensitive",
+        },
+        Operation {
+            name: "calendar.events.delete",
+            scope: "https://www.googleapis.com/auth/calendar.events",
+            host: "www.googleapis.com",
+            path_prefix: "/calendar/v3/calendars/primary/events",
+            write: true,
+            data_class: "sensitive",
+        },
     ],
     rate_limit_per_min: 60,
     verification: "authenticated read smoke test on a test account",
@@ -979,7 +995,7 @@ mod tests {
         );
         // Reconnect with changed scopes: the available set changes.
         let r2 = reconcile(&GOOGLE, &req, &GOOGLE.scopes.join(" "));
-        assert!(!r2.partial && GOOGLE.available(&r2.granted).len() == 4);
+        assert!(!r2.partial && GOOGLE.available(&r2.granted).len() == 6);
     }
 
     #[test]

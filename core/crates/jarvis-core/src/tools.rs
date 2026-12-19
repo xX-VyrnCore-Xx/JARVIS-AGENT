@@ -504,6 +504,11 @@ impl Daemon {
             diff = tool::cap(&tool::line_diff(&old, content), 64 * 1024).0;
             expect = Some(tool::sha256_hex(content.as_bytes()));
         }
+        if m.name.starts_with("github.") && !crate::github::args_valid(d, m.name, &args) {
+            return Err(Status::invalid_argument(
+                "GitHub is not connected, or the repository is not one of yours, or a field is not valid",
+            ));
+        }
         if m.side_effect == SideEffect::External {
             diff = external_preview(m, &args)?;
         }
@@ -649,7 +654,13 @@ impl Daemon {
             let grant = d.tool_caps.verify(token.as_deref(), &bind, at);
             let call = async {
                 grant.map_err(|_| Failure::Failed("capability_denied"))?;
-                let done = if m.name == "gmail.draft.create" {
+                let done = if m.name.starts_with("github.") {
+                    d.github_write(m.name, &args).await
+                } else if m.name == "calendar.event.delete" || m.name == "calendar.event.update" {
+                    d.change_calendar_event(&principal, m.name, &args).await
+                } else if m.name == "gmail.draft.reply" {
+                    d.create_gmail_reply(&principal, &args).await
+                } else if m.name == "gmail.draft.create" {
                     d.create_gmail_draft(&principal, &args).await
                 } else {
                     d.create_calendar_event(&principal, run, &args).await
@@ -676,7 +687,9 @@ impl Daemon {
             let grant = d.tool_caps.verify(token.as_deref(), &bind, at);
             let call = async {
                 grant.map_err(|_| Failure::Failed("capability_denied"))?;
-                let result = if m.name == "wiki.search" {
+                let result = if m.name.starts_with("github.") {
+                    d.github_read(m.name, &args).await
+                } else if m.name == "wiki.search" {
                     d.wiki_now(arg(&args, "query")).await
                 } else if m.name == "news.headlines" {
                     d.news_now().await
@@ -817,6 +830,74 @@ fn external_preview(m: &ToolManifest, args: &[(String, String)]) -> Result<Strin
             arg(args, "subject").trim(),
             arg(args, "body")
         ));
+    }
+    if m.name == "gmail.draft.reply" {
+        if !jarvis_domain::mail::valid_search_subject(arg(args, "subject"))
+            || arg(args, "body").trim().is_empty()
+        {
+            return Err(Status::invalid_argument(
+                "the reply needs the exact subject of the conversation (one line, no quotes) and a text",
+            ));
+        }
+        return Ok(format!(
+            "Bozza di risposta in Gmail (non viene inviata)\nConversazione: ultimo messaggio con oggetto \"{}\"\nDestinatario: il mittente di quel messaggio\nTesto:\n{}\n",
+            arg(args, "subject").trim(),
+            arg(args, "body")
+        ));
+    }
+    if m.name.starts_with("github.") {
+        return jarvis_domain::github::preview(m.name, &|n| arg(args, n).to_owned())
+            .ok_or_else(|| Status::invalid_argument("the GitHub fields are not valid"));
+    }
+    if m.name == "calendar.event.delete" || m.name == "calendar.event.update" {
+        let when = |n: &str| {
+            OffsetDateTime::parse(arg(args, n), &Rfc3339)
+                .map_err(|_| Status::invalid_argument("dates must be RFC 3339 date-times"))
+        };
+        if arg(args, "summary").trim().is_empty() {
+            return Err(Status::invalid_argument(
+                "name the event by its exact title",
+            ));
+        }
+        when("start")?;
+        if m.name == "calendar.event.delete" {
+            return Ok(format!(
+                "ELIMINA dal calendario principale l'evento\nTitolo: {}\nInizio: {}\n(deve esserci un solo evento con questi dati)\n",
+                arg(args, "summary"),
+                arg(args, "start")
+            ));
+        }
+        let (ns, nst, ne) = (
+            arg(args, "new_summary"),
+            arg(args, "new_start"),
+            arg(args, "new_end"),
+        );
+        if ns.is_empty() && nst.is_empty() && ne.is_empty() {
+            return Err(Status::invalid_argument("say what to change"));
+        }
+        if nst.is_empty() != ne.is_empty() {
+            return Err(Status::invalid_argument(
+                "a new start needs a new end, and the other way round",
+            ));
+        }
+        let mut out = format!(
+            "Modifica l'evento\nTitolo: {}\nInizio: {}\n",
+            arg(args, "summary"),
+            arg(args, "start")
+        );
+        if !ns.is_empty() {
+            out.push_str(&format!("Nuovo titolo: {ns}\n"));
+        }
+        if !nst.is_empty() {
+            let (a, b) = (when("new_start")?, when("new_end")?);
+            if b <= a {
+                return Err(Status::invalid_argument(
+                    "the event must end after it starts",
+                ));
+            }
+            out.push_str(&format!("Nuovo inizio: {nst}\nNuova fine: {ne}\n"));
+        }
+        return Ok(out);
     }
     if m.name != "calendar.event.create" {
         return Err(Status::invalid_argument("unknown external tool"));

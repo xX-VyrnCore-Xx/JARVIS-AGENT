@@ -29,6 +29,27 @@ public sealed partial class MainWindow : Window
     private GlobalHotKey? _hotKey;
     private bool _quitting;
 
+    /// <summary>First start without a pairing: asks for the Core's address and the one-time code instead of sending the owner to a command line.</summary>
+    private async Task OfferPairingAsync(string identityDir)
+    {
+        if (Content is not FrameworkElement root)
+        {
+            return;
+        }
+
+        if (!root.IsLoaded)
+        {
+            var loaded = new TaskCompletionSource();
+            root.Loaded += (_, _) => loaded.TrySetResult();
+            await loaded.Task;
+        }
+
+        if (await PairDialog.ShowAsync(root.XamlRoot, identityDir))
+        {
+            Chat.Attach(null, "Collegato al Core. Chiudi e riapri JARVIS per usare chat, dashboard e strumenti.");
+        }
+    }
+
     public MainWindow()
     {
         InitializeComponent();
@@ -95,6 +116,10 @@ public sealed partial class MainWindow : Window
                 : "Questo Windows non supporta TLS 1.3: serve Windows 11.");
             Dashboard.Attach(null, config is null ? "Nessun dato: dispositivo non associato al Core." : "Nessun dato: serve Windows 11 (TLS 1.3).");
             Tools.Attach(null, config is null ? "Dispositivo non associato al Core." : "Serve Windows 11 (TLS 1.3).");
+            if (config is null && PinnedChannel.Tls13Supported)
+            {
+                _ = OfferPairingAsync(identityDir);
+            }
         }
         else
         {

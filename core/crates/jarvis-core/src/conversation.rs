@@ -138,14 +138,33 @@ const PROPOSAL_NOTE: &str = "If the owner asks you to add an event to their cale
     (ask for what is missing, and for the end assume one hour when they gave only a start), finish your reply with exactly one line: \
     [[JARVIS-PROPOSAL calendar.event.create {\"summary\":\"...\",\"start\":\"2026-12-20T20:00:00+01:00\",\"end\":\"2026-12-20T21:00:00+01:00\"}]] \
     Dates are RFC 3339 with the UTC offset shown in the current local time; add \"description\" only if the owner gave one. \
-    This only proposes: the owner approves it afterwards, you cannot create the event yourself, and you must not say it was created.";
+    To change or delete an existing event, name it by its exact title and its start: \
+    [[JARVIS-PROPOSAL calendar.event.delete {\"summary\":\"...\",\"start\":\"2026-12-20T20:00:00+01:00\"}]] or \
+    [[JARVIS-PROPOSAL calendar.event.update {\"summary\":\"...\",\"start\":\"...\",\"new_summary\":\"...\",\"new_start\":\"...\",\"new_end\":\"...\"}]] \
+    (only the new_ fields that change; a new start needs a new end). \
+    This only proposes: the owner approves it afterwards, you cannot create, change or delete the event yourself, and you must not say it was done.";
 
 /// Told to the model only when the owner connected Gmail with the permission to store drafts (ADR-040).
 const MAIL_NOTE: &str = "If the owner asks you to write an email and you know the recipient's address, the subject and what to say \
     (ask for what is missing), finish your reply with exactly one line: \
     [[JARVIS-PROPOSAL gmail.draft.create {\"to\":\"name@example.com\",\"subject\":\"...\",\"body\":\"...\"}]] \
-    One plain address only, a one-line subject, the body in the owner's language. This only proposes a draft: nothing is sent, \
+    One plain address only, a one-line subject, the body in the owner's language. To answer an existing conversation instead, name it by \
+    the exact subject of its latest message: [[JARVIS-PROPOSAL gmail.draft.reply {\"subject\":\"...\",\"body\":\"...\"}]] (the draft goes to that \
+    sender, in the same thread). This only proposes a draft: nothing is sent, \
     the owner approves it first and sends it from Gmail themselves; you must not say it was sent.";
+
+/// Told to the model only when a GitHub token is configured (ADR-045). Every write is a proposal the owner approves.
+const GITHUB_NOTE: &str = "If the owner asks you to act on their GitHub, finish your reply with exactly one line: \
+    [[JARVIS-PROPOSAL <tool> {\"field\":\"value\"}]] where <tool> is one of: \
+    github.repo.create {\"name\",\"description\" (optional),\"visibility\" (\"private\" unless the owner said public)}; \
+    github.issue.create {\"repo\":\"owner/name\",\"title\",\"body\"}; \
+    github.issue.comment {\"repo\",\"number\",\"body\"}; \
+    github.issue.close {\"repo\",\"number\"} (marks it resolved); \
+    github.pull.close {\"repo\",\"number\"} (closes without merging); \
+    github.pull.merge {\"repo\",\"number\",\"method\" (\"merge\" unless the owner said squash or rebase)}. \
+    All values are strings and the repository must be one of the owner's own. Ask for what is missing. \
+    This only proposes: the owner approves it afterwards, you cannot do it yourself, and you must not say it was done. \
+    You cannot delete or push.";
 
 /// What the assistant is told about itself and the present moment, on every request: identity, local time, and the state of
 /// the Core and its network. Only facts the Core really holds; it never claims more.
@@ -665,9 +684,7 @@ impl Daemon {
         ),
         GrpcStatus,
     > {
-        let (text, status, path, who) = self
-            .answer_inner(principal, conv, class, user, restricted)
-            .await?;
+        let (text, status, path, who) = self.answer_inner(principal, conv, class, user).await?;
         if path != "model" || status != "final" {
             return Ok((text, status, path, who, None));
         }
@@ -683,7 +700,7 @@ impl Daemon {
         principal: &str,
         it: bool,
         reply: &str,
-        allowed: bool,
+        in_app: bool,
     ) -> (String, Option<Uuid>) {
         use jarvis_domain::{proposal, tool};
         let (mut text, found) = proposal::extract(reply);
@@ -710,9 +727,6 @@ impl Daemon {
             }
             return (text, None);
         };
-        if !allowed {
-            return (text, None);
-        }
         // Only tools that act outside the Core can be proposed this way, and each goes through policy and validation.
         let Some(m) =
             tool::manifest(&p.tool).filter(|m| m.side_effect == tool::SideEffect::External)
@@ -739,12 +753,24 @@ impl Daemon {
                     say(
                         it,
                         format!(
-                            "Proposta (rischio {}):\n{}Non ho creato nulla: serve la tua approvazione.",
-                            r.risk, r.diff
+                            "Proposta (rischio {}):\n{}Non ho fatto nulla: serve la tua approvazione{}",
+                            r.risk,
+                            r.diff,
+                            if in_app {
+                                "."
+                            } else {
+                                ", e da qui non si può dare: aprila nell'app JARVIS entro 15 minuti."
+                            }
                         ),
                         format!(
-                            "Proposal (risk {}):\n{}Nothing was created: your approval is required.",
-                            r.risk, r.diff
+                            "Proposal (risk {}):\n{}Nothing was done: your approval is required{}",
+                            r.risk,
+                            r.diff,
+                            if in_app {
+                                "."
+                            } else {
+                                ", and it cannot be given here: open it in the JARVIS app within 15 minutes."
+                            }
                         ),
                     ),
                 );
@@ -770,6 +796,9 @@ impl Daemon {
             Lookup::Weather(_) => ("tool.weather.now", "meteo"),
             Lookup::Wiki(_) => ("tool.wiki.search", "Wikipedia"),
             Lookup::News => ("tool.news.headlines", "le notizie"),
+            Lookup::GithubRepos => ("tool.github.repos.list", "GitHub"),
+            Lookup::GithubIssues(_) => ("tool.github.issues.list", "GitHub"),
+            Lookup::GithubPulls(_) => ("tool.github.pulls.list", "GitHub"),
         };
         let allowed = match self.store.authorize(principal, action).await {
             Ok(decision) => {
@@ -793,6 +822,9 @@ impl Daemon {
             Lookup::Weather(p) => self.weather_now(p).await,
             Lookup::Wiki(q) => self.wiki_now(q).await,
             Lookup::News => self.news_now().await,
+            Lookup::GithubRepos => self.github_read("github.repos.list", &[]).await,
+            Lookup::GithubIssues(r) => self.github_read_named("github.issues.list", r).await,
+            Lookup::GithubPulls(r) => self.github_read_named("github.pulls.list", r).await,
         };
         let text = match result {
             Ok(t) => t,
@@ -800,6 +832,16 @@ impl Daemon {
                 it,
                 format!("La consultazione di {label} non è attiva: abilitala nelle Impostazioni."),
                 format!("Looking up {label} is not enabled: turn it on in Settings."),
+            ),
+            Err("github_not_configured") => say(
+                it,
+                "GitHub non è collegato: collegalo nelle Impostazioni.".to_owned(),
+                "GitHub is not connected: connect it in Settings.".to_owned(),
+            ),
+            Err("invalid_arguments" | "github_not_found") => say(
+                it,
+                "Non trovo quel repository tra i tuoi.".to_owned(),
+                "I cannot find that repository among yours.".to_owned(),
             ),
             Err("place_not_found" | "no_results") => say(
                 it,
@@ -823,7 +865,6 @@ impl Daemon {
         conv: Uuid,
         class: &str,
         user: &StoredTurn,
-        restricted: bool,
     ) -> Result<(String, &'static str, &'static str, Option<(String, String)>), GrpcStatus> {
         let hist: Vec<StoredTurn> = self
             .store
@@ -921,13 +962,19 @@ impl Daemon {
                     role: "system",
                     content: self.situation(),
                 }];
-                if !restricted && self.calendar_write_enabled(principal).await {
+                if self.calendar_write_enabled(principal).await {
                     messages.push(Message {
                         role: "system",
                         content: PROPOSAL_NOTE.to_owned(),
                     });
                 }
-                if !restricted && self.mail_draft_enabled(principal).await {
+                if self.github_enabled() {
+                    messages.push(Message {
+                        role: "system",
+                        content: GITHUB_NOTE.to_owned(),
+                    });
+                }
+                if self.mail_draft_enabled(principal).await {
                     messages.push(Message {
                         role: "system",
                         content: MAIL_NOTE.to_owned(),

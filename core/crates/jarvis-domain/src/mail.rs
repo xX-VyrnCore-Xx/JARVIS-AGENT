@@ -51,6 +51,73 @@ pub fn encode_subject(subject: &str) -> String {
 /// (bad address, empty or multi-line subject, empty body).
 #[must_use]
 pub fn draft_raw(to: &str, subject: &str, body: &str) -> Option<String> {
+    build_raw(to, subject, body, None)
+}
+
+/// A message id as it appears in `Message-ID:` (`<...>`): one token, no control characters, at most 200 bytes.
+#[must_use]
+pub fn valid_message_id(id: &str) -> bool {
+    id.len() <= 200
+        && id.len() > 2
+        && id.starts_with('<')
+        && id.ends_with('>')
+        && id.bytes().all(|b| b.is_ascii_graphic())
+}
+
+/// The subject of a reply: `Re: ` is added once.
+#[must_use]
+pub fn reply_subject(original: &str) -> String {
+    let t = original.trim();
+    if t.len() >= 3 && t[..3].eq_ignore_ascii_case("re:") {
+        t.to_owned()
+    } else {
+        format!("Re: {t}")
+    }
+}
+
+/// The subject without a leading `Re:`/`R:`, for matching.
+#[must_use]
+pub fn base_subject(s: &str) -> String {
+    let mut t = s.trim();
+    while let Some(rest) = t
+        .strip_prefix("Re:")
+        .or_else(|| t.strip_prefix("RE:"))
+        .or_else(|| t.strip_prefix("re:"))
+        .or_else(|| t.strip_prefix("R:"))
+    {
+        t = rest.trim_start();
+    }
+    t.to_owned()
+}
+
+/// A subject acceptable for finding a conversation: one line, no quotes, at most 200 characters.
+#[must_use]
+pub fn valid_search_subject(s: &str) -> bool {
+    let t = s.trim();
+    !t.is_empty()
+        && t.chars().count() <= 200
+        && !t.chars().any(|c| c.is_control() || c == '"' || c == '\\')
+}
+
+/// The first plain address in a `From:` value (`Name <a@b.it>` or `a@b.it`).
+#[must_use]
+pub fn sender_address(from: &str) -> Option<String> {
+    let inner = match (from.rfind('<'), from.rfind('>')) {
+        (Some(a), Some(b)) if a < b => &from[a + 1..b],
+        _ => from,
+    };
+    valid_address(inner).then(|| inner.trim().to_owned())
+}
+
+/// A reply draft: like [`draft_raw`] plus the headers that keep it in the conversation. `None` when a field is not acceptable.
+#[must_use]
+pub fn reply_raw(to: &str, subject: &str, body: &str, message_id: &str) -> Option<String> {
+    valid_message_id(message_id)
+        .then(|| build_raw(to, subject, body, Some(message_id)))
+        .flatten()
+}
+
+fn build_raw(to: &str, subject: &str, body: &str, reply_to: Option<&str>) -> Option<String> {
     if !valid_address(to)
         || subject.trim().is_empty()
         || subject.contains(['\r', '\n'])
@@ -62,8 +129,11 @@ pub fn draft_raw(to: &str, subject: &str, body: &str) -> Option<String> {
         .replace("\r\n", "\n")
         .replace('\r', "\n")
         .replace('\n', "\r\n");
+    let threading = reply_to.map_or_else(String::new, |id| {
+        format!("In-Reply-To: {id}\r\nReferences: {id}\r\n")
+    });
     let msg = format!(
-        "To: {}\r\nSubject: {}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n{body}\r\n",
+        "To: {}\r\nSubject: {}\r\n{threading}MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n{body}\r\n",
         to.trim(),
         encode_subject(subject.trim())
     );
@@ -74,6 +144,34 @@ pub fn draft_raw(to: &str, subject: &str, body: &str) -> Option<String> {
 #[allow(clippy::unwrap_used, clippy::chunks_exact_to_as_chunks)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replies_keep_the_thread_and_cannot_smuggle_headers() {
+        assert_eq!(reply_subject("Cena"), "Re: Cena");
+        assert_eq!(reply_subject("RE: Cena"), "RE: Cena");
+        assert_eq!(base_subject("Re: R: Cena"), "Cena");
+        assert_eq!(
+            sender_address("Anna Rossi <anna@example.it>").as_deref(),
+            Some("anna@example.it")
+        );
+        assert_eq!(
+            sender_address("anna@example.it").as_deref(),
+            Some("anna@example.it")
+        );
+        assert!(sender_address("Anna <a@b.it\r\nBcc: x@y.it>").is_none());
+        assert!(
+            valid_message_id("<abc@mail.example>")
+                && !valid_message_id("<a b>")
+                && !valid_message_id("abc")
+        );
+        assert!(reply_raw("a@b.it", "Re: x", "testo", "<id@x>\r\nBcc: y@z.it").is_none());
+        assert!(reply_raw("a@b.it", "Re: x", "testo", "<id@x>").is_some());
+        assert!(
+            valid_search_subject("Cena di sabato")
+                && !valid_search_subject("a\"b")
+                && !valid_search_subject("")
+        );
+    }
 
     #[test]
     fn only_one_plain_address_is_accepted() {

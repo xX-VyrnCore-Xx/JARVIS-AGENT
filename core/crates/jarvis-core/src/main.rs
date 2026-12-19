@@ -2,7 +2,7 @@
 //!
 //! Usage: `jarvis-core --socket <path> --pg-socket-dir <dir> [--pg-user jarvis] [--pg-db postgres]
 //! [--lease-ttl-secs 30]
-//! [--worker-socket <path>] [--remote-listen ip:port|tailscale[:port] --identity-dir <dir>]   (opt-in; never a wildcard or public address; `tailscale` uses this machine's tailnet address; `init-identity <dir>` first)
+//! [--github-token-file <0600 file> --github-user <login> [--github-accept-notice]] [--worker-socket <path>] [--remote-listen ip:port|tailscale[:port] --identity-dir <dir>]   (opt-in; never a wildcard or public address; `tailscale` uses this machine's tailnet address; `init-identity <dir>` first)
 //! --key-file <path>   (keyring, mode 0600; create one with `jarvis-core init-keys <path>`)`
 //! No credentials are accepted on the command line; the database is reached over a Unix socket.
 
@@ -31,6 +31,8 @@ struct Args {
     nim: Option<Nim>,
     /// `Some(accepted)`: the weather connectors are registered, and enabled when the owner acknowledged the notice.
     weather: Option<bool>,
+    /// GitHub connector (ADR-045): token file, the login it acts for, and whether the owner acknowledged the notice.
+    github: Option<(PathBuf, String, bool, Option<u16>)>,
     remote: Option<(std::net::SocketAddr, PathBuf)>,
     worker_socket: Option<PathBuf>,
     telegram: Option<Telegram>,
@@ -75,6 +77,8 @@ fn parse() -> Result<Args, String> {
     let (mut brief_at, mut remind_min, mut proactive_tick) = (None, None, 60u64);
     let (mut proactive_security, mut proactive_learn) = (false, false);
     let mut weather = None;
+    let (mut gh_token_file, mut gh_user, mut gh_accept, mut gh_test_port) =
+        (None, None, false, None);
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -160,6 +164,11 @@ fn parse() -> Result<Args, String> {
             "--proactive-learn" => proactive_learn = true,
             "--weather" => weather = weather.or(Some(false)),
             "--weather-accept-notice" => weather = Some(true),
+            "--github-token-file" => gh_token_file = Some(PathBuf::from(val()?)),
+            "--github-user" => gh_user = Some(val()?),
+            "--github-accept-notice" => gh_accept = true,
+            // Test seam: a loopback port that stands in for api.github.com (plain HTTP).
+            "--github-test-port" => gh_test_port = Some(val()?.parse().map_err(|_| "bad port")?),
             // Test seam: seconds between decisions.
             "--proactive-tick-secs" => {
                 proactive_tick = val()?.parse().map_err(|_| "bad seconds")?
@@ -218,6 +227,11 @@ fn parse() -> Result<Args, String> {
         },
         owner_principal,
         weather,
+        github: match (gh_token_file, gh_user) {
+            (Some(f), Some(u)) => Some((f, u, gh_accept, gh_test_port)),
+            (None, None) if !gh_accept => None,
+            _ => return Err("--github-token-file and --github-user go together".into()),
+        },
         workspace,
         eval_dir,
         embed_model_dir,
@@ -303,6 +317,46 @@ async fn configure_weather(
         tracing::warn!(
             "weather connectors registered but NOT enabled: pass --weather-accept-notice"
         );
+    }
+    Ok(())
+}
+
+/// Installs the GitHub connector (ADR-045): reads the 0600 token file, registers `api.github.com` (disabled until the
+/// owner acknowledges the notice with `--github-accept-notice`). A disabled connector sends nothing.
+async fn configure_github(
+    daemon: &Arc<Daemon>,
+    (file, user, accept, test_port): &(PathBuf, String, bool, Option<u16>),
+    owner: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use jarvis_core::github::{Github, HOST, NOTICE, PURPOSE};
+    use jarvis_domain::DataClass;
+    let (host, port) = match test_port {
+        Some(p) => ("127.0.0.1", *p),
+        None => (HOST, 443),
+    };
+    let github = Github::from_file(file, user)?;
+    daemon.set_github(match test_port {
+        Some(p) => github.at("127.0.0.1", *p, false),
+        None => github,
+    });
+    let store = daemon.store();
+    let now = time::OffsetDateTime::now_utc();
+    let id = match store.find_connector(host, port).await? {
+        Some(c) => c.connector_id,
+        None => {
+            store
+                .register_connector(host, port, &[PURPOSE], DataClass::Internal, NOTICE, now)
+                .await?
+        }
+    };
+    if *accept {
+        let owner = owner.ok_or("--github-accept-notice needs --owner-principal")?;
+        store
+            .enable_connector(id, jarvis_store::notice_digest(NOTICE), owner, now)
+            .await?;
+        tracing::info!("github connector enabled: owner acknowledged the notice");
+    } else {
+        tracing::warn!("github connector registered but NOT enabled: pass --github-accept-notice");
     }
     Ok(())
 }
@@ -712,7 +766,19 @@ async fn main() -> std::process::ExitCode {
                         "tool.news.headlines",
                         "tool.fs.write",
                         "tool.calendar.event.create",
+                        "tool.calendar.event.update",
+                        "tool.calendar.event.delete",
                         "tool.gmail.draft.create",
+                        "tool.gmail.draft.reply",
+                        "tool.github.repos.list",
+                        "tool.github.issues.list",
+                        "tool.github.pulls.list",
+                        "tool.github.repo.create",
+                        "tool.github.issue.create",
+                        "tool.github.issue.comment",
+                        "tool.github.issue.close",
+                        "tool.github.pull.close",
+                        "tool.github.pull.merge",
                         "tool.approve",
                         "tool.cancel",
                         "tool.runs.read",
@@ -771,6 +837,9 @@ async fn main() -> std::process::ExitCode {
         }
         if let Some(nim) = &args.nim {
             configure_nim(&daemon, nim, args.owner_principal.as_deref()).await?;
+        }
+        if let Some(g) = &args.github {
+            configure_github(&daemon, g, args.owner_principal.as_deref()).await?;
         }
         if let Some(accept) = args.weather {
             configure_weather(&daemon, accept, args.owner_principal.as_deref()).await?;

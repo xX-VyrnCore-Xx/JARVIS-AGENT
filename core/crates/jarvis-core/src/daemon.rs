@@ -89,6 +89,8 @@ pub struct Daemon {
     /// Local embedding model for memory search; absent means lexical search only.
     pub(crate) memory_embed: std::sync::OnceLock<Arc<crate::memory_embed::MemoryEmbedder>>,
     pub(crate) device_tasks: crate::device_tool_svc::DeviceTasks,
+    /// GitHub connector (ADR-045): token, the one login it may act for, and where to reach the API. Absent: no GitHub tool runs.
+    pub(crate) github: std::sync::OnceLock<crate::github::Github>,
     pub(crate) proposals:
         std::sync::Mutex<std::collections::HashMap<uuid::Uuid, crate::tools::Proposal>>,
     model_in_flight: std::sync::atomic::AtomicU32,
@@ -236,6 +238,7 @@ impl Daemon {
             eval_dir: std::sync::OnceLock::new(),
             memory_embed: std::sync::OnceLock::new(),
             device_tasks: crate::device_tool_svc::DeviceTasks::default(),
+            github: std::sync::OnceLock::new(),
             model_in_flight: std::sync::atomic::AtomicU32::new(0),
             model_requests: std::sync::Mutex::default(),
         })
