@@ -166,6 +166,12 @@ const GITHUB_NOTE: &str = "If the owner asks you to act on their GitHub, finish 
     This only proposes: the owner approves it afterwards, you cannot do it yourself, and you must not say it was done. \
     You cannot delete or push.";
 
+/// Told to the model so it can propose folder work in the owner's workspace (ADR-047). Paths are relative to the workspace.
+const FOLDER_NOTE: &str = "If the owner asks you to create, move or remove a folder or file in their workspace, finish your reply with exactly one line: \
+    [[JARVIS-PROPOSAL <tool> {\"path\":\"relative/path\"}]] where <tool> is fs.mkdir {\"path\"}, fs.move {\"path\",\"to\"} or fs.delete {\"path\"} \
+    (delete moves to the workspace trash, it never erases). Paths are relative to the workspace and never start with / or contain ..; ask for what is missing. \
+    This only proposes: the owner approves it afterwards and you must not say it was done.";
+
 /// What the assistant is told about itself and the present moment, on every request: identity, local time, and the state of
 /// the Core and its network. Only facts the Core really holds; it never claims more.
 fn situation_text(now_local: &str, phase: &str, online: bool) -> String {
@@ -718,10 +724,11 @@ impl Daemon {
             }
             return (text, None);
         };
-        // Only tools that act outside the Core can be proposed this way, and each goes through policy and validation.
-        let Some(m) =
-            tool::manifest(&p.tool).filter(|m| m.side_effect == tool::SideEffect::External)
-        else {
+        // Only tools that act outside the Core (and the three workspace folder tools) can be proposed this way; each goes through policy and validation.
+        let Some(m) = tool::manifest(&p.tool).filter(|m| {
+            m.side_effect == tool::SideEffect::External
+                || matches!(m.name, "fs.mkdir" | "fs.move" | "fs.delete")
+        }) else {
             join(
                 &mut text,
                 note(say(
@@ -959,6 +966,10 @@ impl Daemon {
                         content: PROPOSAL_NOTE.to_owned(),
                     });
                 }
+                messages.push(Message {
+                    role: "system",
+                    content: FOLDER_NOTE.to_owned(),
+                });
                 if self.github_enabled() {
                     messages.push(Message {
                         role: "system",
