@@ -16,6 +16,7 @@ struct RuntimePaths: Sendable {
     var nimKey: URL { secrets.appendingPathComponent("nim.key") }
     var telegramToken: URL { secrets.appendingPathComponent("telegram.token") }
     var githubToken: URL { secrets.appendingPathComponent("github.token") }
+    var webSearchKey: URL { secrets.appendingPathComponent("websearch.key") }
     /// Where paired devices leave settings requests for the owner to approve (ADR-048); the Core creates it, owner-only.
     var settingsInbox: URL { support.appendingPathComponent("settings-inbox") }
     var identity: URL { support.appendingPathComponent("identity") }
@@ -57,6 +58,7 @@ struct SetupState: Codable, Sendable, Equatable {
     /// GitHub (ADR-045): the token lives only in a 0600 file under `secrets`; this holds the one login JARVIS may act for.
     var githubEnabled = false
     var githubUser = ""
+    var webSearchEnabled = false
     /// Folder JARVIS may work in (create, move, trash, write). nil means the default workspace under the support folder.
     var workspacePath: String?
 
@@ -83,13 +85,14 @@ struct SetupState: Codable, Sendable, Equatable {
         weatherEnabled = try c.decodeIfPresent(Bool.self, forKey: .weatherEnabled) ?? false
         githubEnabled = try c.decodeIfPresent(Bool.self, forKey: .githubEnabled) ?? false
         githubUser = try c.decodeIfPresent(String.self, forKey: .githubUser) ?? ""
+        webSearchEnabled = try c.decodeIfPresent(Bool.self, forKey: .webSearchEnabled) ?? false
         workspacePath = try c.decodeIfPresent(String.self, forKey: .workspacePath)
     }
 
     private enum Keys: String, CodingKey {
         case completed, version, nimEnabled, nimModel, database, remoteEnabled, remoteAddress, remotePort
         case telegramEnabled, telegramIDs, briefAt, remindMinutes, securityWatch, learnWatch, weatherEnabled
-        case githubEnabled, githubUser, workspacePath
+        case githubEnabled, githubUser, webSearchEnabled, workspacePath
     }
 }
 
@@ -229,6 +232,9 @@ struct LocalRuntime: Sendable {
         if state.githubEnabled, !state.githubUser.isEmpty, FileManager.default.fileExists(atPath: paths.githubToken.path) {
             args += ["--github-token-file", paths.githubToken.path, "--github-user", state.githubUser, "--github-accept-notice"]
         }
+        if state.webSearchEnabled, FileManager.default.fileExists(atPath: paths.webSearchKey.path) {
+            args += ["--web-search-key-file", paths.webSearchKey.path, "--web-search-accept-notice"]
+        }
         let core = Process()
         core.executableURL = coreBin; core.arguments = args
         core.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin", "LC_ALL": "en_US.UTF-8"]
@@ -283,6 +289,15 @@ struct LocalRuntime: Sendable {
         try ensure(paths.secrets)
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
         FileManager.default.createFile(atPath: paths.telegramToken.path, contents: Data(trimmed.utf8), attributes: [.posixPermissions: 0o600])
+    }
+
+    func removeWebSearchKey() { try? FileManager.default.removeItem(at: paths.webSearchKey) }
+    var hasWebSearchKey: Bool { FileManager.default.fileExists(atPath: paths.webSearchKey.path) }
+
+    func storeWebSearchKey(_ key: String) throws {
+        try ensure(paths.secrets)
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        FileManager.default.createFile(atPath: paths.webSearchKey.path, contents: Data(trimmed.utf8), attributes: [.posixPermissions: 0o600])
     }
 
     func removeGithubToken() { try? FileManager.default.removeItem(at: paths.githubToken) }

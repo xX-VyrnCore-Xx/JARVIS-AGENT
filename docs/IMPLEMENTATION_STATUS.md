@@ -643,3 +643,7 @@ Owner request: publish only the signed `.exe` for Windows. `release.yml` job `wi
 - Slices 3-5 code: DPAPI key (compiled only), `pg_local` (tested on Linux, run on Windows by the CI job), peer sync (tested with two real Cores over mTLS on Linux).
 - Not done / unverified: worker sockets on Windows, delta cursor for sync, running the Windows Core end to end (the client wiring is in the Windows app and is only compiled in CI).
 
+## Keyed web search (ADR-050)
+- Done: `web.search` (domain parser, Core connector, tool manifest, policy action `tool.web.search`, `forecaster` sub-agent, flags). Tested on Linux with a real loopback server: nothing sent unless enabled, bad phrase refused, key sent once as bearer, 401 and 429 give stable reasons (`web_search` 2/2, domain 2 unit tests).
+- Chat and Telegram: "cerca sul web …" / `/web …` is recognised by a deterministic rule (`intent::web_query`, unit-tested), then goes through the policy gate (`tool.web.search`) and the egress policy like the other lookups; the chat path itself has no integration test yet. Windows has a "Ricerca web" card that saves the key in the profile and passes it to the Core (compiled in CI only).
+- Not done / unverified: Tavily was never called (no real key here); the macOS and Windows cards are only compiled in CI; news with a key and the generic key list; paid model providers (blocked by the budget decision).

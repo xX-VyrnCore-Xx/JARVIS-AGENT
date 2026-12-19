@@ -2,7 +2,7 @@
 //!
 //! Usage: `jarvis-core --socket <path> --pg-socket-dir <dir> [--pg-user jarvis] [--pg-db postgres]
 //! [--lease-ttl-secs 30]
-//! [--github-token-file <0600 file> --github-user <login> [--github-accept-notice]] [--worker-socket <path>] [--remote-listen ip:port|tailscale[:port] --identity-dir <dir>]   (opt-in; never a wildcard or public address; `tailscale` uses this machine's tailnet address; `init-identity <dir>` first)
+//! [--web-search-key-file <0600 file> [--web-search-accept-notice]] [--github-token-file <0600 file> --github-user <login> [--github-accept-notice]] [--worker-socket <path>] [--remote-listen ip:port|tailscale[:port] --identity-dir <dir>]   (opt-in; never a wildcard or public address; `tailscale` uses this machine's tailnet address; `init-identity <dir>` first)
 //! --key-file <path>   (keyring, mode 0600; create one with `jarvis-core init-keys <path>`)`
 //! No credentials are accepted on the command line; the database is reached over a Unix socket.
 
@@ -115,6 +115,7 @@ struct Args {
     weather: Option<bool>,
     /// GitHub connector (ADR-045): token file, the login it acts for, and whether the owner acknowledged the notice.
     github: Option<(PathBuf, String, bool, Option<u16>)>,
+    web_search: Option<(PathBuf, bool, Option<u16>)>,
     remote: Option<(std::net::SocketAddr, PathBuf)>,
     #[cfg_attr(not(unix), allow(dead_code))]
     worker_socket: Option<PathBuf>,
@@ -169,6 +170,7 @@ fn parse() -> Result<Args, String> {
     let (mut brief_at, mut remind_min, mut proactive_tick) = (None, None, 60u64);
     let (mut proactive_security, mut proactive_learn) = (false, false);
     let mut weather = None;
+    let (mut ws_key_file, mut ws_accept, mut ws_test_port) = (None, false, None);
     let (mut gh_token_file, mut gh_user, mut gh_accept, mut gh_test_port) =
         (None, None, false, None);
     let mut it = std::env::args().skip(1);
@@ -268,6 +270,12 @@ fn parse() -> Result<Args, String> {
             "--proactive-learn" => proactive_learn = true,
             "--weather" => weather = weather.or(Some(false)),
             "--weather-accept-notice" => weather = Some(true),
+            "--web-search-key-file" => ws_key_file = Some(PathBuf::from(val()?)),
+            "--web-search-accept-notice" => ws_accept = true,
+            // Test seam: a loopback port that stands in for the search provider (plain HTTP).
+            "--web-search-test-port" => {
+                ws_test_port = Some(val()?.parse().map_err(|_| "bad port")?)
+            }
             "--github-token-file" => gh_token_file = Some(PathBuf::from(val()?)),
             "--github-user" => gh_user = Some(val()?),
             "--github-accept-notice" => gh_accept = true,
@@ -342,6 +350,11 @@ fn parse() -> Result<Args, String> {
             (Some(f), Some(u)) => Some((f, u, gh_accept, gh_test_port)),
             (None, None) if !gh_accept => None,
             _ => return Err("--github-token-file and --github-user go together".into()),
+        },
+        web_search: match ws_key_file {
+            Some(f) => Some((f, ws_accept, ws_test_port)),
+            None if !ws_accept => None,
+            None => return Err("--web-search-accept-notice needs --web-search-key-file".into()),
         },
         workspace,
         settings_inbox,
@@ -469,6 +482,44 @@ async fn configure_github(
         tracing::info!("github connector enabled: owner acknowledged the notice");
     } else {
         tracing::warn!("github connector registered but NOT enabled: pass --github-accept-notice");
+    }
+    Ok(())
+}
+
+/// Installs the keyed web search (ADR-050): reads the owner-only key file, registers the provider host (disabled until the
+/// owner acknowledges the notice with `--web-search-accept-notice`). A disabled connector sends nothing.
+async fn configure_web_search(
+    daemon: &Arc<Daemon>,
+    (file, accept, test_port): &(PathBuf, bool, Option<u16>),
+    owner: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use jarvis_core::websearch::{NOTICE, PURPOSE, WebSearch};
+    use jarvis_domain::DataClass;
+    let search = WebSearch::from_file(file)?;
+    let search = match test_port {
+        Some(p) => search.at("127.0.0.1", *p, false),
+        None => search,
+    };
+    let (host, port) = (search.host().to_owned(), search.port());
+    daemon.set_web_search(search);
+    let store = daemon.store();
+    let now = time::OffsetDateTime::now_utc();
+    let id = match store.find_connector(&host, port).await? {
+        Some(c) => c.connector_id,
+        None => {
+            store
+                .register_connector(&host, port, &[PURPOSE], DataClass::Internal, NOTICE, now)
+                .await?
+        }
+    };
+    if *accept {
+        let owner = owner.ok_or("--web-search-accept-notice needs --owner-principal")?;
+        store
+            .enable_connector(id, jarvis_store::notice_digest(NOTICE), owner, now)
+            .await?;
+        tracing::info!("web search enabled: owner acknowledged the notice");
+    } else {
+        tracing::warn!("web search registered but NOT enabled: pass --web-search-accept-notice");
     }
     Ok(())
 }
@@ -1023,6 +1074,7 @@ async fn main() -> std::process::ExitCode {
                         "tool.fs.search",
                         "tool.weather.now",
                         "tool.wiki.search",
+                        "tool.web.search",
                         "tool.news.headlines",
                         "tool.fs.write",
                         "tool.fs.mkdir",
@@ -1122,6 +1174,9 @@ async fn main() -> std::process::ExitCode {
         }
         if let Some(g) = &args.github {
             configure_github(&daemon, g, args.owner_principal.as_deref()).await?;
+        }
+        if let Some(w) = &args.web_search {
+            configure_web_search(&daemon, w, args.owner_principal.as_deref()).await?;
         }
         if let Some(accept) = args.weather {
             configure_weather(&daemon, accept, args.owner_principal.as_deref()).await?;

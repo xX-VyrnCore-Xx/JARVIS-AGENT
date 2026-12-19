@@ -793,6 +793,7 @@ impl Daemon {
         let (action, label) = match &lookup {
             Lookup::Weather(_) => ("tool.weather.now", "meteo"),
             Lookup::Wiki(_) => ("tool.wiki.search", "Wikipedia"),
+            Lookup::Web(_) => ("tool.web.search", "la ricerca web"),
             Lookup::News => ("tool.news.headlines", "le notizie"),
             Lookup::GithubRepos => ("tool.github.repos.list", "GitHub"),
             Lookup::GithubIssues(_) => ("tool.github.issues.list", "GitHub"),
@@ -819,6 +820,7 @@ impl Daemon {
         let result = match &lookup {
             Lookup::Weather(p) => self.weather_now(p).await,
             Lookup::Wiki(q) => self.wiki_now(q).await,
+            Lookup::Web(q) => self.web_search_now(q).await,
             Lookup::News => self.news_now().await,
             Lookup::GithubRepos => self.github_read("github.repos.list", &[]).await,
             Lookup::GithubIssues(r) => self.github_read_named("github.issues.list", r).await,
@@ -830,6 +832,23 @@ impl Daemon {
                 it,
                 format!("La consultazione di {label} non è attiva: abilitala nelle Impostazioni."),
                 format!("Looking up {label} is not enabled: turn it on in Settings."),
+            ),
+            Err("web_search_not_configured") => say(
+                it,
+                "La ricerca web non è configurata: inserisci la chiave nelle Impostazioni."
+                    .to_owned(),
+                "Web search is not configured: add the key in Settings.".to_owned(),
+            ),
+            Err("web_search_key_rejected") => say(
+                it,
+                "Il servizio di ricerca ha rifiutato la chiave: controllala nelle Impostazioni."
+                    .to_owned(),
+                "The search service rejected the key: check it in Settings.".to_owned(),
+            ),
+            Err("web_search_quota") => say(
+                it,
+                "Il servizio di ricerca ha esaurito la quota: riprova più tardi.".to_owned(),
+                "The search service quota is used up: try again later.".to_owned(),
             ),
             Err("github_not_configured") => say(
                 it,

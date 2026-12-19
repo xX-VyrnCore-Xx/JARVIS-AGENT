@@ -29,6 +29,8 @@ pub enum Lookup {
     Weather(String),
     /// A Wikipedia search.
     Wiki(String),
+    /// A web search through the keyed provider (ADR-050).
+    Web(String),
     /// Front-page headlines.
     News,
     /// The owner's most recent GitHub repositories (ADR-045).
@@ -107,6 +109,34 @@ fn clean_phrase(s: &str) -> String {
     words.join(" ")
 }
 
+/// "cerca sul web Alan Turing", "cerca su internet …", "cerca online …", "search the web for …": the phrase after the marker.
+fn web_query(text: &str) -> Option<String> {
+    let l = text.to_lowercase();
+    let (pos, len) = [
+        "cerca sul web",
+        "cerca su internet",
+        "cerca in rete",
+        "cerca online",
+        "cercami sul web",
+        "ricerca web",
+        "search the web for",
+        "search the web",
+        "web search",
+    ]
+    .iter()
+    .filter_map(|m| l.find(m).map(|p| (p, m.len())))
+    .min_by_key(|(p, _)| *p)?;
+    let after = clean_phrase(text.get(pos + len..)?);
+    let after = after
+        .strip_prefix("di ")
+        .or_else(|| after.strip_prefix("per "))
+        .or_else(|| after.strip_prefix(": "))
+        .unwrap_or(&after)
+        .trim()
+        .to_owned();
+    (crate::wiki::valid_query(&after) && after.split_whitespace().count() <= 12).then_some(after)
+}
+
 /// Recognises "che tempo fa a Roma?", "meteo Milano", "cerca su Wikipedia Alan Turing". Deterministic: the
 /// model never chooses to run a lookup. Returns the phrase only when it is a plausible place or query.
 #[must_use]
@@ -139,6 +169,9 @@ pub fn lookup_request(text: &str) -> Option<Lookup> {
         };
         return (crate::wiki::valid_query(&q) && q.split_whitespace().count() <= 8)
             .then_some(Lookup::Wiki(q));
+    }
+    if let Some(q) = web_query(text) {
+        return Some(Lookup::Web(q));
     }
     if let Some(g) = github_lookup(text) {
         return Some(g);
@@ -611,6 +644,12 @@ mod tests {
             w("cerca Alan Turing su wikipedia"),
             Some(Lookup::Wiki("Alan Turing".into()))
         );
+        assert_eq!(
+            w("cerca sul web la ricetta della carbonara"),
+            Some(Lookup::Web("la ricetta della carbonara".into()))
+        );
+        assert_eq!(w("cerca sul web"), None);
+        assert_eq!(w("cerca sul web <script>"), None);
         assert_eq!(w("Ultime notizie?"), Some(Lookup::News));
         assert_eq!(w("notizie sul mio progetto di fisica"), None);
         assert_eq!(w("meteo"), None);

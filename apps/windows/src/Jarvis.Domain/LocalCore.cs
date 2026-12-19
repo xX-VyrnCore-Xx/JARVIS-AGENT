@@ -35,6 +35,9 @@ public sealed record LocalCorePaths(string InstallDir, string DataDir)
 
     public string SyncFile => Path.Combine(DataDir, "sync.json");
 
+    /// <summary>The web search key (ADR-050): a file in the user's profile, read by the Core itself, never on a command line.</summary>
+    public string WebSearchKey => Path.Combine(DataDir, "secrets", "websearch.key");
+
     /// <summary>Whether this installation carries a Core and a database (a developer run from the build folder does not).</summary>
     public bool IsInstalled => File.Exists(CoreExe) && File.Exists(Path.Combine(PgBin, "initdb.exe"));
 }
@@ -149,7 +152,7 @@ public static class LocalCoreArgs
     }
 
     /// <summary>The arguments of the running Core. Nothing secret is on the command line: the database password and the keyring are files the Core reads itself.</summary>
-    public static string[] Serve(LocalCorePaths p, PgEndpoint pg, string? syncPeer)
+    public static string[] Serve(LocalCorePaths p, PgEndpoint pg, string? syncPeer, bool webSearch = false)
     {
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(pg);
@@ -170,6 +173,11 @@ public static class LocalCoreArgs
         if (!string.IsNullOrWhiteSpace(syncPeer))
         {
             args.AddRange(["--sync-peer", syncPeer.Trim(), "--sync-identity-dir", p.SyncIdentity, "--sync-peer-principal", LocalCorePaths.SyncPrincipal]);
+        }
+
+        if (webSearch)
+        {
+            args.AddRange(["--web-search-key-file", p.WebSearchKey, "--web-search-accept-notice"]);
         }
 
         return [.. args];

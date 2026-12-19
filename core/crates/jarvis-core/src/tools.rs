@@ -798,6 +798,8 @@ impl Daemon {
                     d.github_read(m.name, &args).await
                 } else if m.name == "wiki.search" {
                     d.wiki_now(arg(&args, "query")).await
+                } else if m.name == "web.search" {
+                    d.web_search_now(arg(&args, "query")).await
                 } else if m.name == "news.headlines" {
                     d.news_now().await
                 } else {
