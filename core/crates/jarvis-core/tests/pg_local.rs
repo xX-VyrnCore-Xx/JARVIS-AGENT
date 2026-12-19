@@ -5,8 +5,22 @@ use std::path::PathBuf;
 
 use jarvis_core::pg_local::{ensure_running, stop};
 
+/// Same discovery as the test kit: `JARVIS_PG_BIN`, else Homebrew `postgresql@17`, else Debian/Ubuntu paths.
 fn bin() -> PathBuf {
-    PathBuf::from(std::env::var("JARVIS_PG_BIN").expect("JARVIS_PG_BIN"))
+    if let Ok(p) = std::env::var("JARVIS_PG_BIN") {
+        return PathBuf::from(p);
+    }
+    for c in [
+        "/opt/homebrew/opt/postgresql@17/bin",
+        "/usr/local/opt/postgresql@17/bin",
+        "/usr/lib/postgresql/17/bin",
+        "/usr/lib/postgresql/16/bin",
+    ] {
+        if std::path::Path::new(c).join("initdb").exists() {
+            return PathBuf::from(c);
+        }
+    }
+    panic!("PostgreSQL binaries not found: install postgresql@17 or set JARVIS_PG_BIN");
 }
 
 async fn connect(
