@@ -13,6 +13,7 @@ pub mod device_tool;
 mod egress;
 mod error;
 pub mod extension;
+pub mod github;
 pub mod graph;
 pub mod identity;
 pub mod inference;

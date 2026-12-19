@@ -147,6 +147,18 @@ const MAIL_NOTE: &str = "If the owner asks you to write an email and you know th
     One plain address only, a one-line subject, the body in the owner's language. This only proposes a draft: nothing is sent, \
     the owner approves it first and sends it from Gmail themselves; you must not say it was sent.";
 
+/// Told to the model only when a GitHub token is configured (ADR-045). Every write is a proposal the owner approves.
+const GITHUB_NOTE: &str = "If the owner asks you to act on their GitHub, finish your reply with exactly one line: \
+    [[JARVIS-PROPOSAL <tool> {\"field\":\"value\"}]] where <tool> is one of: \
+    github.repo.create {\"name\",\"description\" (optional),\"visibility\" (\"private\" unless the owner said public)}; \
+    github.issue.create {\"repo\":\"owner/name\",\"title\",\"body\"}; \
+    github.issue.comment {\"repo\",\"number\",\"body\"}; \
+    github.issue.close {\"repo\",\"number\"} (marks it resolved); \
+    github.pull.close {\"repo\",\"number\"} (closes without merging). \
+    All values are strings and the repository must be one of the owner's own. Ask for what is missing. \
+    This only proposes: the owner approves it afterwards, you cannot do it yourself, and you must not say it was done. \
+    You cannot delete, merge or push.";
+
 /// What the assistant is told about itself and the present moment, on every request: identity, local time, and the state of
 /// the Core and its network. Only facts the Core really holds; it never claims more.
 fn situation_text(now_local: &str, phase: &str, online: bool) -> String {
@@ -925,6 +937,12 @@ impl Daemon {
                     messages.push(Message {
                         role: "system",
                         content: PROPOSAL_NOTE.to_owned(),
+                    });
+                }
+                if !restricted && self.github_enabled() {
+                    messages.push(Message {
+                        role: "system",
+                        content: GITHUB_NOTE.to_owned(),
                     });
                 }
                 if !restricted && self.mail_draft_enabled(principal).await {

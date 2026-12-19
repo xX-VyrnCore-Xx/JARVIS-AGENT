@@ -504,6 +504,11 @@ impl Daemon {
             diff = tool::cap(&tool::line_diff(&old, content), 64 * 1024).0;
             expect = Some(tool::sha256_hex(content.as_bytes()));
         }
+        if m.name.starts_with("github.") && !crate::github::args_valid(d, m.name, &args) {
+            return Err(Status::invalid_argument(
+                "GitHub is not connected, or the repository is not one of yours, or a field is not valid",
+            ));
+        }
         if m.side_effect == SideEffect::External {
             diff = external_preview(m, &args)?;
         }
@@ -649,7 +654,9 @@ impl Daemon {
             let grant = d.tool_caps.verify(token.as_deref(), &bind, at);
             let call = async {
                 grant.map_err(|_| Failure::Failed("capability_denied"))?;
-                let done = if m.name == "gmail.draft.create" {
+                let done = if m.name.starts_with("github.") {
+                    d.github_write(m.name, &args).await
+                } else if m.name == "gmail.draft.create" {
                     d.create_gmail_draft(&principal, &args).await
                 } else {
                     d.create_calendar_event(&principal, run, &args).await
@@ -676,7 +683,9 @@ impl Daemon {
             let grant = d.tool_caps.verify(token.as_deref(), &bind, at);
             let call = async {
                 grant.map_err(|_| Failure::Failed("capability_denied"))?;
-                let result = if m.name == "wiki.search" {
+                let result = if m.name.starts_with("github.") {
+                    d.github_read(m.name, &args).await
+                } else if m.name == "wiki.search" {
                     d.wiki_now(arg(&args, "query")).await
                 } else if m.name == "news.headlines" {
                     d.news_now().await
@@ -817,6 +826,10 @@ fn external_preview(m: &ToolManifest, args: &[(String, String)]) -> Result<Strin
             arg(args, "subject").trim(),
             arg(args, "body")
         ));
+    }
+    if m.name.starts_with("github.") {
+        return jarvis_domain::github::preview(m.name, &|n| arg(args, n).to_owned())
+            .ok_or_else(|| Status::invalid_argument("the GitHub fields are not valid"));
     }
     if m.name != "calendar.event.create" {
         return Err(Status::invalid_argument("unknown external tool"));
