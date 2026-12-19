@@ -1,4 +1,5 @@
 import AppKit
+import JarvisClientKit
 import JarvisCoreAPI
 import ServiceManagement
 import SwiftUI
@@ -182,6 +183,18 @@ private struct GeneralPane: View {
         Card(title: "Aspetto", footer: "Se «Riduci movimento» è attivo in macOS, le animazioni sono ridotte comunque.") {
             Toggle("Riduci animazioni del nucleo", isOn: $model.reduceMotionOverride)
         }
+        Card(
+            title: "Workspace",
+            footer: "La cartella in cui JARVIS può lavorare sui progetti: creare, spostare e cestinare cartelle e file. Fuori da qui non tocca nulla; ogni modifica chiede la tua approvazione e «elimina» sposta nel cestino della cartella. Cambiandola il Core viene riavviato."
+        ) {
+            Line(label: "Cartella", value: setup.workspaceLabel, tone: .ok)
+            HStack {
+                Button("Scegli cartella…") { pickWorkspace() }
+                    .disabled(setup.engineBusy || !setup.runtime.isBundled)
+                Button("Ripristina predefinita") { Task { await setup.chooseWorkspace(nil); model.reconnect() } }
+                    .disabled(setup.engineBusy || !setup.runtime.isBundled || setup.state.workspacePath == nil)
+            }
+        }
         Card(title: "Avvio") {
             Toggle("Apri JARVIS all'accesso", isOn: Binding(get: { login }, set: { setLogin($0) }))
             Note(text: loginNote)
@@ -192,6 +205,19 @@ private struct GeneralPane: View {
             Toggle("Tieni il Mac sveglio finché JARVIS è aperto", isOn: Binding(get: { awake }, set: { setAwake($0) }))
             Toggle("Riavvia JARVIS se si chiude per un errore e aprilo all'accesso", isOn: Binding(get: { restart }, set: { setRestart($0) }))
             Note(text: alwaysNote)
+        }
+    }
+
+    private func pickWorkspace() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Usa come workspace"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            await setup.chooseWorkspace(url)
+            model.reconnect()
         }
     }
 
@@ -461,16 +487,33 @@ private struct PermissionsPane: View {
             Line(label: "Rete", value: model.core?.connectivityOnline == false ? "isolata" : "solo verso i servizi dichiarati", tone: model.core?.connectivityOnline == false ? .warning : .ok)
             Line(label: "Approvazioni in attesa", value: "\(model.overview?.pendingApprovals ?? 0)")
         }
-        Card(title: "Cartella di lavoro", footer: "È l'unico posto in cui gli strumenti possono leggere e scrivere. Si trova nei dati di JARVIS, non nelle tue cartelle personali.") {
-            Line(label: "Percorso", value: RuntimePaths.standard().workspace.path)
-            Button("Mostra nel Finder") { NSWorkspace.shared.activateFileViewerSelecting([RuntimePaths.standard().workspace]) }
+        Card(title: "Cartella di lavoro", footer: "È l'unico posto in cui gli strumenti possono leggere e scrivere. Si cambia in Generale → Workspace.") {
+            Line(label: "Percorso", value: setup.workspaceLabel)
+            Button("Mostra nel Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: setup.workspaceLabel)]) }
         }
     }
 }
 
 private struct VoicePane: View {
     @Bindable var model: DashboardViewModel
+    @State private var xttsToken = ""
+    @State private var xttsPort = "8765"
+    @State private var xttsNote: String?
     var body: some View {
+        Card(
+            title: "Voce XTTS v2 (locale)",
+            footer: "Facoltativa. Avvia sul Mac il server in services/xtts con un token e una registrazione di riferimento scelta da te (resta sul tuo Mac, mai nel repository). "
+                + "Qui salvi solo porta e token (file privato 0600); se il server non risponde JARVIS usa la voce di sistema."
+        ) {
+            Line(label: "Configurata", value: LocalSpeech.xttsConfig == nil ? "no" : "sì", tone: LocalSpeech.xttsConfig == nil ? .unavailable : .ok)
+            TextField("Porta (default 8765)", text: $xttsPort).textFieldStyle(.roundedBorder).frame(maxWidth: 200)
+            SecureField("Token del server XTTS", text: $xttsToken).textFieldStyle(.roundedBorder)
+            HStack {
+                Button("Salva") { saveXtts() }.disabled(xttsToken.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button("Rimuovi", role: .destructive) { removeXtts() }.disabled(LocalSpeech.xttsConfig == nil)
+            }
+            Note(text: xttsNote)
+        }
         Card(
             title: "Microfono",
             footer:
@@ -744,5 +787,32 @@ private struct UpdateCard: View {
                 }.disabled(token.count < 20)
             }
         }
+    }
+}
+
+extension VoicePane {
+    private var xttsFile: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("JARVIS/xtts.json")
+    }
+
+    fileprivate func saveXtts() {
+        let token = xttsToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let port = Int(xttsPort.trimmingCharacters(in: .whitespaces)), (1024...65535).contains(port) else {
+            xttsNote = "La porta deve essere tra 1024 e 65535."; return
+        }
+        do {
+            try FileManager.default.createDirectory(at: xttsFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let data = try JSONSerialization.data(withJSONObject: ["token": token, "port": port])
+            FileManager.default.createFile(atPath: xttsFile.path, contents: data, attributes: [.posixPermissions: 0o600])
+            xttsToken = ""
+            xttsNote = "Salvato. Da ora JARVIS prova XTTS e, se non risponde, usa la voce di sistema."
+        } catch {
+            xttsNote = "Non riuscito: \(error.localizedDescription)"
+        }
+    }
+
+    fileprivate func removeXtts() {
+        try? FileManager.default.removeItem(at: xttsFile)
+        xttsNote = "Configurazione XTTS rimossa."
     }
 }

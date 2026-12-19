@@ -55,6 +55,8 @@ struct SetupState: Codable, Sendable, Equatable {
     /// GitHub (ADR-045): the token lives only in a 0600 file under `secrets`; this holds the one login JARVIS may act for.
     var githubEnabled = false
     var githubUser = ""
+    /// Folder JARVIS may work in (create, move, trash, write). nil means the default workspace under the support folder.
+    var workspacePath: String?
 
     init() {}
 
@@ -79,12 +81,13 @@ struct SetupState: Codable, Sendable, Equatable {
         weatherEnabled = try c.decodeIfPresent(Bool.self, forKey: .weatherEnabled) ?? false
         githubEnabled = try c.decodeIfPresent(Bool.self, forKey: .githubEnabled) ?? false
         githubUser = try c.decodeIfPresent(String.self, forKey: .githubUser) ?? ""
+        workspacePath = try c.decodeIfPresent(String.self, forKey: .workspacePath)
     }
 
     private enum Keys: String, CodingKey {
         case completed, version, nimEnabled, nimModel, database, remoteEnabled, remoteAddress, remotePort
         case telegramEnabled, telegramIDs, briefAt, remindMinutes, securityWatch, learnWatch, weatherEnabled
-        case githubEnabled, githubUser
+        case githubEnabled, githubUser, workspacePath
     }
 }
 
@@ -200,7 +203,7 @@ struct LocalRuntime: Sendable {
         try? FileManager.default.removeItem(at: paths.coreSocket)
         var args = [
             "--socket", paths.coreSocket.path, "--pg-socket-dir", paths.pgSocketDir.path, "--pg-user", "jarvis",
-            "--key-file", paths.keys.path, "--owner-principal", "local-owner", "--workspace-root", paths.workspace.path,
+            "--key-file", paths.keys.path, "--owner-principal", "local-owner", "--workspace-root", state.workspacePath ?? paths.workspace.path,
         ]
         if let db = state.database { args += ["--pg-db", db] }
         if state.remoteEnabled, let ip = state.remoteAddress, !ip.isEmpty {

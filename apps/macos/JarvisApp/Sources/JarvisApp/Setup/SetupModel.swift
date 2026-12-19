@@ -223,6 +223,23 @@ final class SetupModel {
             })
     }
 
+    /// The folder JARVIS works in. An existing, writable directory outside the app's own state; the Core restarts to use it.
+    func chooseWorkspace(_ url: URL?) async {
+        if let url {
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue, FileManager.default.isWritableFile(atPath: url.path),
+                url.path != NSHomeDirectory(), url.path != "/"
+            else { settingsNote = "Scegli una cartella di lavoro esistente e scrivibile (non la cartella Home)."; return }
+        }
+        let path = url?.standardizedFileURL.path
+        await withEngineRestart(
+            path.map { "Workspace impostato: \($0). JARVIS può creare, spostare e cestinare lì, sempre con la tua approvazione." } ?? "Workspace riportato a quello predefinito.",
+            { _, _ in },
+            mutate: { $0.workspacePath = path })
+    }
+
+    var workspaceLabel: String { state.workspacePath ?? runtime.paths.workspace.path }
+
     /// Turns an already configured bot on or off without touching the token: on restarts the Core with the saved ids and notices.
     func setTelegramActive(_ on: Bool) async {
         guard !on || (runtime.hasTelegramToken && !state.telegramIDs.isEmpty) else {
