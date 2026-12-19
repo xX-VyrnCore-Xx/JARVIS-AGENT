@@ -118,6 +118,7 @@ pub async fn run(daemon: Arc<Daemon>, cfg: Config, stop: impl std::future::Futur
     let mut offset = 0i64;
     let mut conversations: HashMap<i64, Uuid> = HashMap::new();
     let mut failures = 0u32;
+    register_commands(&cfg).await;
     loop {
         let body = serde_json::json!({
             "offset": offset, "timeout": cfg.poll_secs, "allowed_updates": ["message"]
@@ -151,16 +152,104 @@ pub async fn run(daemon: Arc<Daemon>, cfg: Config, stop: impl std::future::Futur
     }
 }
 
+/// The commands the bot offers (name, what it does): shown by `/aiuto` and registered with Telegram so they appear in its menu.
+pub(crate) const COMMANDS: &[(&str, &str)] = &[
+    ("aiuto", "Elenco dei comandi"),
+    ("stato", "Stato del Core e della rete"),
+    ("nuova", "Inizia una nuova conversazione"),
+    ("ora", "Data e ora"),
+    ("meteo", "Meteo: /meteo Roma"),
+    ("notizie", "Ultime notizie"),
+    ("wiki", "Cerca su Wikipedia: /wiki Alan Turing"),
+    ("repo", "I tuoi repository GitHub"),
+    ("issue", "Issue aperte: /issue nome-repo"),
+    ("pr", "Pull request aperte: /pr nome-repo"),
+    ("proposte", "Azioni in attesa della tua approvazione"),
+];
+
+/// What a slash command asks for.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Command {
+    /// Not a command: the text goes to the conversation as written.
+    None,
+    /// An answer needing no model: the text is the reply.
+    Reply(String),
+    /// A plain-words request handed to the conversation (the same deterministic lookups as typed text).
+    Ask(String),
+    /// Needs the Core (state of the Core, pending proposals, a new conversation).
+    Core(&'static str),
+}
+
+/// Reads a slash command (`/meteo Roma`, `/meteo@MioBot Roma`). Pure.
+pub(crate) fn command(text: &str) -> Command {
+    let t = text.trim();
+    let Some(rest) = t.strip_prefix('/') else {
+        return Command::None;
+    };
+    let (head, arg) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+    let name = head.split('@').next().unwrap_or(head).to_lowercase();
+    let arg = arg.trim();
+    let need = |what: &str, make: &dyn Fn(&str) -> String| {
+        if arg.is_empty() {
+            Command::Reply(format!("Manca {what}. Esempio: /{name} …"))
+        } else {
+            Command::Ask(make(arg))
+        }
+    };
+    match name.as_str() {
+        "start" | "aiuto" | "help" => {
+            let list: Vec<String> = COMMANDS
+                .iter()
+                .map(|(n, d)| format!("/{n} — {d}"))
+                .collect();
+            Command::Reply(format!(
+                "Sono JARVIS. Scrivimi come nell'app, oppure usa:\n{}\n\nMail, calendario e file non si vedono qui, e le approvazioni restano nell'app.",
+                list.join("\n")
+            ))
+        }
+        "stato" => Command::Core("stato"),
+        "nuova" => Command::Core("nuova"),
+        "proposte" => Command::Core("proposte"),
+        "ora" => Command::Ask("che ore sono".into()),
+        "notizie" => Command::Ask("ultime notizie".into()),
+        "meteo" => need("il luogo", &|a| format!("che tempo fa a {a}")),
+        "wiki" => need("cosa cercare", &|a| format!("cerca su Wikipedia {a}")),
+        "repo" => Command::Ask("mostra i miei repository".into()),
+        "issue" => need("il nome del repository", &|a| {
+            format!("le mie issue aperte su {a}")
+        }),
+        "pr" => need("il nome del repository", &|a| {
+            format!("pull request aperte di {a}")
+        }),
+        _ => Command::Reply("Comando sconosciuto. Scrivi /aiuto per l'elenco.".into()),
+    }
+}
+
+/// Registers the command list with Telegram so it shows in the bot's menu. Best effort: a failure changes nothing.
+pub(crate) async fn register_commands(cfg: &Config) {
+    let list: Vec<serde_json::Value> = COMMANDS
+        .iter()
+        .map(|(c, d)| serde_json::json!({"command": c, "description": d}))
+        .collect();
+    let body = serde_json::json!({"commands": list}).to_string();
+    let _ = post_json_text(&endpoint(cfg, "setMyCommands"), &body, 16 * 1024).await;
+}
+
 async fn answer(
     daemon: &Arc<Daemon>,
     cfg: &Config,
     conversations: &mut HashMap<i64, Uuid>,
     m: &Incoming,
 ) -> String {
-    let cmd = m.text.trim();
-    if cmd == "/start" || cmd == "/aiuto" {
-        return "Sono JARVIS. Scrivimi come nell'app. Comandi: /stato, /nuova (nuova conversazione). Mail, calendario e file non si vedono qui, e le approvazioni restano nell'app.".into();
+    let mut text = m.text.clone();
+    match command(&m.text) {
+        Command::None => {}
+        Command::Reply(r) => return r,
+        Command::Ask(t) => text = t,
+        Command::Core("proposte") => return pending_proposals(daemon, cfg).await,
+        Command::Core(_) => {}
     }
+    let cmd = m.text.trim().split('@').next().unwrap_or("");
     if cmd == "/stato" {
         let s = daemon.status();
         return format!("Core: {:?}. Rete: {:?}.", s.phase, s.connectivity);
@@ -195,7 +284,7 @@ async fn answer(
             &cfg.principal,
             conv,
             &format!("tg-{}", m.update_id),
-            &m.text,
+            &text,
             true,
         )
         .await
@@ -205,10 +294,87 @@ async fn answer(
     }
 }
 
+/// The actions waiting in the app for the owner's approval. Names only: no field of a proposal is sent here.
+async fn pending_proposals(daemon: &Arc<Daemon>, cfg: &Config) -> String {
+    let Ok(runs) = daemon.store.list_tool_runs(&cfg.principal, 20).await else {
+        return "Archivio non disponibile.".into();
+    };
+    let waiting: Vec<String> = runs
+        .iter()
+        .filter(|r| r.state == "WAITING_APPROVAL")
+        .map(|r| format!("• {}", r.tool))
+        .collect();
+    if waiting.is_empty() {
+        "Nessuna azione in attesa.".into()
+    } else {
+        format!(
+            "In attesa della tua approvazione nell'app (entro 15 minuti):\n{}",
+            waiting.join("\n")
+        )
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn commands_expand_to_plain_requests_and_ask_for_what_is_missing() {
+        assert_eq!(command("ciao"), Command::None);
+        assert_eq!(
+            command("/meteo Roma"),
+            Command::Ask("che tempo fa a Roma".into())
+        );
+        assert_eq!(
+            command("/meteo@MioBot  Reggio Emilia"),
+            Command::Ask("che tempo fa a Reggio Emilia".into())
+        );
+        assert!(matches!(command("/meteo"), Command::Reply(r) if r.contains("Manca il luogo")));
+        assert_eq!(
+            command("/issue demo"),
+            Command::Ask("le mie issue aperte su demo".into())
+        );
+        assert_eq!(
+            command("/pr me/demo"),
+            Command::Ask("pull request aperte di me/demo".into())
+        );
+        assert_eq!(command("/Stato"), Command::Core("stato"));
+        assert!(
+            matches!(command("/aiuto"), Command::Reply(r) if r.contains("/meteo") && r.contains("/proposte"))
+        );
+        assert!(matches!(command("/boh"), Command::Reply(r) if r.contains("sconosciuto")));
+        // Every registered command is understood.
+        for (n, _) in COMMANDS {
+            assert!(!matches!(command(&format!("/{n} x")), Command::None), "{n}");
+        }
+        // The expanded requests are the ones the deterministic lookups recognise.
+        use jarvis_domain::intent::{Lookup, lookup_request};
+        assert!(matches!(
+            lookup_request("che tempo fa a Roma"),
+            Some(Lookup::Weather(_))
+        ));
+        assert!(matches!(
+            lookup_request("ultime notizie"),
+            Some(Lookup::News)
+        ));
+        assert!(matches!(
+            lookup_request("cerca su Wikipedia Alan Turing"),
+            Some(Lookup::Wiki(_))
+        ));
+        assert!(matches!(
+            lookup_request("mostra i miei repository"),
+            Some(Lookup::GithubRepos)
+        ));
+        assert!(matches!(
+            lookup_request("le mie issue aperte su demo"),
+            Some(Lookup::GithubIssues(_))
+        ));
+        assert!(matches!(
+            lookup_request("pull request aperte di me/demo"),
+            Some(Lookup::GithubPulls(_))
+        ));
+    }
 
     #[test]
     fn only_allowed_people_in_private_chats_get_through_and_the_offset_moves_past_everything() {
