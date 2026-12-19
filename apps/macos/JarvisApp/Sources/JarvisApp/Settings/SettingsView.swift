@@ -295,6 +295,20 @@ private struct ModelPane: View {
     @Bindable var setup: SetupModel
     @Bindable var model: DashboardViewModel
 
+    private func applyGithub() {
+        Task {
+            await setup.applyGithub()
+            model.reconnect()
+        }
+    }
+
+    private func removeGithub() {
+        Task {
+            await setup.removeGithub()
+            model.reconnect()
+        }
+    }
+
     private func applyWeather(_ on: Bool) {
         Task {
             await setup.setWeather(on)
@@ -346,6 +360,29 @@ private struct ModelPane: View {
         ) {
             Toggle("Consenti a JARVIS di leggere il meteo", isOn: Binding(get: { setup.state.weatherEnabled }, set: { applyWeather($0) }))
                 .disabled(setup.engineBusy || !setup.runtime.isBundled)
+        }
+        Card(
+            title: "GitHub",
+            footer: "Il token resta in un file privato (0600) su questo Mac. JARVIS agisce solo sui repository del tuo utente, può creare repository (privati se non dici diversamente), "
+                + "aprire, commentare e chiudere issue e chiudere pull request, sempre dopo la tua approvazione. Non può cancellare, unire né fare push. "
+                + "Usa un token con permessi minimi (fine-grained: Issues, Pull requests e, per creare repository, Administration). Salvando, il Core viene riavviato."
+        ) {
+            Line(label: "Token salvato", value: setup.hasGithubToken ? "sì" : "no", tone: setup.hasGithubToken ? .ok : .unavailable)
+            SecureField(setup.hasGithubToken ? "Nuovo token (lascia vuoto per tenere quello attuale)" : "Token di accesso GitHub", text: $setup.githubToken).textFieldStyle(.roundedBorder)
+            TextField("Il tuo nome utente GitHub", text: $setup.githubUser).textFieldStyle(.roundedBorder)
+            HStack {
+                Button {
+                    applyGithub()
+                } label: {
+                    if setup.engineBusy { ProgressView().controlSize(.small) } else { Text("Collega GitHub") }
+                }
+                .buttonStyle(.borderedProminent).tint(DS.Palette.blue)
+                .disabled(setup.engineBusy || !setup.runtime.isBundled)
+                Button("Scollega e cancella il token", role: .destructive) {
+                    removeGithub()
+                }
+                .disabled(setup.engineBusy || !setup.hasGithubToken)
+            }
         }
         Card(
             title: "Telegram",

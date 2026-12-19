@@ -109,11 +109,15 @@ final class SetupModel {
     var securityOn = false
     var learnOn = false
     var hasTelegramToken: Bool { runtime.hasTelegramToken }
+    var githubToken = ""
+    var githubUser = ""
+    var hasGithubToken: Bool { runtime.hasGithubToken }
 
     func loadSettings() {
         if runtime.isBundled { state = runtime.loadState() }
         providerModel = state.nimModel
         telegramIDs = state.telegramIDs
+        githubUser = state.githubUser
         briefOn = !state.briefAt.isEmpty
         if briefOn { briefAt = state.briefAt }
         remindOn = state.remindMinutes > 0
@@ -221,6 +225,28 @@ final class SetupModel {
 
     func removeTelegram() async {
         await withEngineRestart("Bot Telegram scollegato e token eliminato.", { rt, _ in rt.removeTelegramToken() }, mutate: { $0.telegramEnabled = false })
+    }
+
+    /// Connects GitHub. The token goes straight from the field into a private file; it is never logged or sent anywhere but GitHub.
+    func applyGithub() async {
+        let token = githubToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        let user = githubUser.trimmingCharacters(in: .whitespacesAndNewlines)
+        let valid = !user.isEmpty && user.count <= 39 && user.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+        guard valid else { settingsNote = "Inserisci il tuo nome utente GitHub (lettere, numeri e trattini)."; return }
+        guard token.count >= 20 || runtime.hasGithubToken else { settingsNote = "Inserisci il token di accesso GitHub."; return }
+        githubToken = ""
+        await withEngineRestart(
+            "GitHub collegato: ogni modifica ti sarà chiesta prima di essere eseguita.",
+            { rt, _ in
+                if token.count >= 20 { try rt.storeGithubToken(token) }
+            },
+            mutate: {
+                $0.githubEnabled = true; $0.githubUser = user
+            })
+    }
+
+    func removeGithub() async {
+        await withEngineRestart("GitHub scollegato e token eliminato.", { rt, _ in rt.removeGithubToken() }, mutate: { $0.githubEnabled = false })
     }
 
     /// Turns the weather lookups on or off (the Core is restarted). Only the place and approximate coordinates are sent to Open-Meteo.

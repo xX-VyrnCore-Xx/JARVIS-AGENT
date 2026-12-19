@@ -15,6 +15,7 @@ struct RuntimePaths: Sendable {
     var pgSocketDir: URL { run.appendingPathComponent("pg") }
     var nimKey: URL { secrets.appendingPathComponent("nim.key") }
     var telegramToken: URL { secrets.appendingPathComponent("telegram.token") }
+    var githubToken: URL { secrets.appendingPathComponent("github.token") }
     var identity: URL { support.appendingPathComponent("identity") }
     var corePID: URL { support.appendingPathComponent("core.pid") }
 
@@ -51,6 +52,9 @@ struct SetupState: Codable, Sendable, Equatable {
     var learnWatch = false
     /// Weather lookups (Open-Meteo, ADR-044): the Core registers and enables the two destinations when this is on.
     var weatherEnabled = false
+    /// GitHub (ADR-045): the token lives only in a 0600 file under `secrets`; this holds the one login JARVIS may act for.
+    var githubEnabled = false
+    var githubUser = ""
 
     init() {}
 
@@ -73,11 +77,14 @@ struct SetupState: Codable, Sendable, Equatable {
         securityWatch = try c.decodeIfPresent(Bool.self, forKey: .securityWatch) ?? false
         learnWatch = try c.decodeIfPresent(Bool.self, forKey: .learnWatch) ?? false
         weatherEnabled = try c.decodeIfPresent(Bool.self, forKey: .weatherEnabled) ?? false
+        githubEnabled = try c.decodeIfPresent(Bool.self, forKey: .githubEnabled) ?? false
+        githubUser = try c.decodeIfPresent(String.self, forKey: .githubUser) ?? ""
     }
 
     private enum Keys: String, CodingKey {
         case completed, version, nimEnabled, nimModel, database, remoteEnabled, remoteAddress, remotePort
         case telegramEnabled, telegramIDs, briefAt, remindMinutes, securityWatch, learnWatch, weatherEnabled
+        case githubEnabled, githubUser
     }
 }
 
@@ -211,6 +218,9 @@ struct LocalRuntime: Sendable {
             if state.learnWatch { args += ["--proactive-learn"] }
         }
         if state.weatherEnabled { args += ["--weather-accept-notice"] }
+        if state.githubEnabled, !state.githubUser.isEmpty, FileManager.default.fileExists(atPath: paths.githubToken.path) {
+            args += ["--github-token-file", paths.githubToken.path, "--github-user", state.githubUser, "--github-accept-notice"]
+        }
         let core = Process()
         core.executableURL = coreBin; core.arguments = args
         core.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin", "LC_ALL": "en_US.UTF-8"]
@@ -265,6 +275,15 @@ struct LocalRuntime: Sendable {
         try ensure(paths.secrets)
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
         FileManager.default.createFile(atPath: paths.telegramToken.path, contents: Data(trimmed.utf8), attributes: [.posixPermissions: 0o600])
+    }
+
+    func removeGithubToken() { try? FileManager.default.removeItem(at: paths.githubToken) }
+    var hasGithubToken: Bool { FileManager.default.fileExists(atPath: paths.githubToken.path) }
+
+    func storeGithubToken(_ token: String) throws {
+        try ensure(paths.secrets)
+        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        FileManager.default.createFile(atPath: paths.githubToken.path, contents: Data(trimmed.utf8), attributes: [.posixPermissions: 0o600])
     }
 
     func storeNIMKey(_ key: String) throws {
