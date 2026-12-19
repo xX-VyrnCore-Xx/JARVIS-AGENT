@@ -11,6 +11,7 @@ use jarvis_contracts::v1::{
 };
 use jarvis_domain::{DomainError, validate_command};
 use jarvis_store::{AuditEvent, CommandOutcome, PrincipalKind, StoreError};
+#[cfg(unix)]
 use tonic::transport::server::UdsConnectInfo;
 use tonic::{Request, Response, Status};
 use tracing::{error, info, warn};
@@ -71,11 +72,18 @@ impl Svc {
 
     /// Authenticates the local peer by Unix credentials: only the owner's uid may talk to the Core.
     pub(crate) fn check_peer<T>(&self, req: &Request<T>) -> Result<(), Status> {
+        // Loopback TCP (Windows): the bearer-token interceptor vouched for the owner.
+        if req.extensions().get::<LocalOwner>().is_some() {
+            return Ok(());
+        }
+        #[cfg(unix)]
         let uid = req
             .extensions()
             .get::<UdsConnectInfo>()
             .and_then(|i| i.peer_cred)
             .map(|c| c.uid());
+        #[cfg(not(unix))]
+        let uid: Option<u32> = None;
         match (uid, self.0.expected_peer_uid()) {
             (Some(got), Some(want)) if got == want => Ok(()),
             _ => Err(Status::unauthenticated(
@@ -83,6 +91,40 @@ impl Svc {
             )),
         }
     }
+}
+
+/// Request extension set only by [`local_auth`] after a valid bearer token on the loopback listener.
+#[derive(Clone, Copy)]
+pub(crate) struct LocalOwner;
+
+/// Interceptor for the loopback listener. With `Some(token)` a call must carry `authorization: Bearer <token>` (compared in
+/// constant time) to be marked [`LocalOwner`]; a missing or wrong token passes through unmarked, so `check_peer` refuses it.
+/// With `None` (Unix socket) it does nothing: the peer credential decides.
+pub(crate) fn local_auth(
+    token: Option<std::sync::Arc<str>>,
+) -> impl FnMut(Request<()>) -> Result<Request<()>, Status> + Clone {
+    move |mut req: Request<()>| {
+        if let Some(t) = &token {
+            let ok = req
+                .metadata()
+                .get("authorization")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.strip_prefix("Bearer "))
+                .is_some_and(|got| constant_time_eq(got.as_bytes(), t.as_bytes()));
+            if ok {
+                req.extensions_mut().insert(LocalOwner);
+            }
+        }
+        Ok(req)
+    }
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    let mut diff = u8::from(a.len() != b.len());
+    for (i, x) in b.iter().enumerate() {
+        diff |= a.get(i).copied().unwrap_or(0) ^ x;
+    }
+    diff == 0
 }
 
 /// Who is calling: the local owner (Unix peer credential) or a paired remote device.

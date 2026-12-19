@@ -12,12 +12,63 @@ use std::sync::Arc;
 use jarvis_core::Daemon;
 use jarvis_domain::SystemClock;
 use jarvis_store::Store;
+#[cfg(unix)]
 use tokio::signal::unix::{SignalKind, signal};
 use tracing::error;
 
+/// Where the Core reaches PostgreSQL: a socket directory, or (Windows, ADR-049) a loopback address, port and password file.
+struct PgEndpoint {
+    dir: Option<PathBuf>,
+    host: Option<String>,
+    #[cfg_attr(unix, allow(dead_code))]
+    port: Option<u16>,
+    #[cfg_attr(unix, allow(dead_code))]
+    password_file: Option<PathBuf>,
+}
+
+impl PgEndpoint {
+    fn config(&self, user: &str, db: &str) -> Result<tokio_postgres::Config, String> {
+        let mut cfg = tokio_postgres::Config::new();
+        match (&self.dir, &self.host) {
+            #[cfg(unix)]
+            (Some(dir), None) => {
+                cfg.host_path(dir);
+            }
+            #[cfg(windows)]
+            (None, Some(host)) => {
+                if !matches!(host.as_str(), "127.0.0.1" | "::1") {
+                    return Err("--pg-host must be 127.0.0.1 or ::1".into());
+                }
+                let port = self.port.ok_or("--pg-host needs --pg-port")?;
+                let file = self
+                    .password_file
+                    .as_ref()
+                    .ok_or("--pg-host needs --pg-password-file")?;
+                if jarvis_crypto::fsperm::is_exposed(file).map_err(|e| e.to_string())? {
+                    return Err("the database password file must be owner-only".into());
+                }
+                let pw = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
+                cfg.host(host).port(port).password(pw.trim());
+            }
+            _ => {
+                return Err(
+                    "use --pg-socket-dir (Unix) or --pg-host/--pg-port/--pg-password-file (Windows)"
+                        .into(),
+                );
+            }
+        }
+        cfg.user(user).dbname(db);
+        Ok(cfg)
+    }
+}
+
 struct Args {
-    socket: PathBuf,
-    pg_dir: PathBuf,
+    #[cfg_attr(not(unix), allow(dead_code))]
+    socket: Option<PathBuf>,
+    /// Windows: file where the Core publishes `{"port","token"}` of its owner-only loopback listener (ADR-049).
+    #[cfg_attr(unix, allow(dead_code))]
+    endpoint_file: Option<PathBuf>,
+    pg: PgEndpoint,
     pg_user: String,
     pg_db: String,
     lease_ttl_secs: i64,
@@ -35,6 +86,7 @@ struct Args {
     /// GitHub connector (ADR-045): token file, the login it acts for, and whether the owner acknowledged the notice.
     github: Option<(PathBuf, String, bool, Option<u16>)>,
     remote: Option<(std::net::SocketAddr, PathBuf)>,
+    #[cfg_attr(not(unix), allow(dead_code))]
     worker_socket: Option<PathBuf>,
     telegram: Option<Telegram>,
     proactive: Option<jarvis_core::proactive::Config>,
@@ -62,6 +114,8 @@ const NIM_NOTICE: &str =
 fn parse() -> Result<Args, String> {
     let (mut socket, mut pg_dir, mut pg_user, mut pg_db) =
         (None, None, "jarvis".to_owned(), "postgres".to_owned());
+    let (mut pg_host, mut pg_port, mut pg_password_file, mut endpoint_file) =
+        (None, None, None, None);
     let mut lease_ttl_secs = 30i64;
     let mut key_file = None;
     let mut worker_socket = None;
@@ -87,6 +141,10 @@ fn parse() -> Result<Args, String> {
         match flag.as_str() {
             "--socket" => socket = Some(PathBuf::from(val()?)),
             "--pg-socket-dir" => pg_dir = Some(PathBuf::from(val()?)),
+            "--pg-host" => pg_host = Some(val()?),
+            "--pg-port" => pg_port = Some(val()?.parse::<u16>().map_err(|e| e.to_string())?),
+            "--pg-password-file" => pg_password_file = Some(PathBuf::from(val()?)),
+            "--owner-endpoint-file" => endpoint_file = Some(PathBuf::from(val()?)),
             "--pg-user" => pg_user = val()?,
             "--pg-db" => pg_db = val()?,
             "--key-file" => key_file = Some(PathBuf::from(val()?)),
@@ -189,8 +247,14 @@ fn parse() -> Result<Args, String> {
         }
     }
     Ok(Args {
-        socket: socket.ok_or("--socket is required")?,
-        pg_dir: pg_dir.ok_or("--pg-socket-dir is required")?,
+        socket,
+        endpoint_file,
+        pg: PgEndpoint {
+            dir: pg_dir,
+            host: pg_host,
+            port: pg_port,
+            password_file: pg_password_file,
+        },
         pg_user,
         pg_db,
         lease_ttl_secs,
@@ -531,6 +595,20 @@ fn init_keys(path: &std::path::Path) -> std::process::ExitCode {
     }
 }
 
+/// Publishes the loopback port and bearer token to the owner's clients (owner-only file, replaced atomically).
+#[cfg(not(unix))]
+fn write_endpoint_file(path: &std::path::Path, port: u16, token: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let tmp = path.with_extension("tmp");
+    let _ = std::fs::remove_file(&tmp);
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    let mut f = jarvis_crypto::fsperm::owner_only(&mut opts).open(&tmp)?;
+    f.write_all(format!("{{\"port\":{port},\"token\":\"{token}\"}}").as_bytes())?;
+    f.sync_all()?;
+    std::fs::rename(&tmp, path)
+}
+
 /// `backup <out>` / `restore <in> --target-db <name> [--tombstones <newer backup>]`; flags:
 /// `--backup-keys <keyring> --pg-bin <dir> --pg-socket-dir <dir> [--pg-user u] [--pg-db db]`.
 async fn backup_cli(argv: &[String]) -> std::process::ExitCode {
@@ -570,8 +648,19 @@ async fn backup_cli(argv: &[String]) -> std::process::ExitCode {
     let (Some(keys), Some(bin), Some(dir)) = (keys, bin, dir) else {
         return usage();
     };
-    let mut cfg = tokio_postgres::Config::new();
-    cfg.host_path(&dir).user(&user).dbname(&db);
+    let pg = PgEndpoint {
+        dir: Some(dir),
+        host: None,
+        port: None,
+        password_file: None,
+    };
+    let cfg = match pg.config(&user, &db) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return std::process::ExitCode::from(2);
+        }
+    };
     let tools = PgTools {
         bin,
         config: cfg.clone(),
@@ -713,10 +802,13 @@ async fn main() -> std::process::ExitCode {
             return std::process::ExitCode::from(2);
         }
     };
-    let mut cfg = tokio_postgres::Config::new();
-    cfg.host_path(&args.pg_dir)
-        .user(&args.pg_user)
-        .dbname(&args.pg_db);
+    let cfg = match args.pg.config(&args.pg_user, &args.pg_db) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return std::process::ExitCode::from(2);
+        }
+    };
     let run = async {
         let ring = load_ring(&args.key_file)?;
         let store = Store::connect_runtime(&cfg, 16)?
@@ -857,12 +949,16 @@ async fn main() -> std::process::ExitCode {
         if let Some(accept) = args.weather {
             configure_weather(&daemon, accept, args.owner_principal.as_deref()).await?;
         }
+        #[cfg(unix)]
         let mut term = signal(SignalKind::terminate())?;
         let stop = async move {
+            #[cfg(unix)]
             tokio::select! {
                 _ = tokio::signal::ctrl_c() => {}
                 _ = term.recv() => {}
             }
+            #[cfg(not(unix))]
+            let _ = tokio::signal::ctrl_c().await;
         };
         let remote = match &args.remote {
             None => None,
@@ -929,11 +1025,33 @@ async fn main() -> std::process::ExitCode {
                 }))
             }
         };
+        #[cfg(unix)]
         let workers = args.worker_socket.as_ref().map(|p| {
             let (d, p) = (daemon.clone(), p.clone());
             tokio::spawn(async move { d.serve_workers(&p, std::future::pending::<()>()).await })
         });
-        let served = daemon.serve(&args.socket, stop).await;
+        #[cfg(not(unix))]
+        let workers: Option<tokio::task::JoinHandle<Result<(), jarvis_core::ServeError>>> = None;
+        #[cfg(unix)]
+        let served = daemon
+            .serve(args.socket.as_ref().ok_or("--socket is required")?, stop)
+            .await;
+        #[cfg(not(unix))]
+        let served = {
+            let file = args
+                .endpoint_file
+                .as_ref()
+                .ok_or("--owner-endpoint-file is required")?;
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+            let port = listener.local_addr()?.port();
+            let mut raw = [0u8; 32];
+            getrandom::fill(&mut raw).map_err(|_| "random generator unavailable")?;
+            let token: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+            write_endpoint_file(file, port, &token)?;
+            let r = daemon.serve_loopback(listener, &token, stop).await;
+            let _ = std::fs::remove_file(file);
+            r
+        };
         daemon.request_stop();
         if let Some(r) = remote {
             let _ = r.await;

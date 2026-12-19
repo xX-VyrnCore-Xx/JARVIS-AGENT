@@ -54,18 +54,33 @@ pub struct PgTools {
 }
 
 impl PgTools {
-    fn socket_dir(&self) -> Result<PathBuf, BackupError> {
+    /// The `-h` value (socket directory, or a loopback address on Windows) and, for TCP, the `-p` port.
+    fn endpoint(&self) -> Result<(std::ffi::OsString, Option<u16>), BackupError> {
         match self.config.get_hosts().first() {
-            Some(tokio_postgres::config::Host::Unix(p)) => Ok(p.clone()),
+            #[cfg(unix)]
+            Some(tokio_postgres::config::Host::Unix(p)) => Ok((p.as_os_str().to_owned(), None)),
+            #[cfg(windows)]
+            Some(tokio_postgres::config::Host::Tcp(h))
+                if matches!(h.as_str(), "127.0.0.1" | "::1") =>
+            {
+                Ok((h.into(), self.config.get_ports().first().copied()))
+            }
             _ => Err(BackupError::Config(
-                "a Unix-socket PostgreSQL host is required",
+                "a Unix-socket PostgreSQL host (loopback address on Windows) is required",
             )),
         }
     }
 
     fn cmd(&self, tool: &str) -> Result<Command, BackupError> {
         let mut c = Command::new(self.bin.join(tool));
-        c.arg("-h").arg(self.socket_dir()?);
+        let (host, port) = self.endpoint()?;
+        c.arg("-h").arg(host);
+        if let Some(p) = port {
+            c.arg("-p").arg(p.to_string());
+        }
+        if let Some(pw) = self.config.get_password() {
+            c.env("PGPASSWORD", String::from_utf8_lossy(pw).into_owned());
+        }
         if let Some(u) = self.config.get_user() {
             c.arg("-U").arg(u);
         }
