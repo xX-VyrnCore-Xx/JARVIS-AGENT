@@ -352,7 +352,7 @@ impl Daemon {
         text: &str,
     ) -> Result<Option<String>, GrpcStatus> {
         use jarvis_domain::agent::{AgentManifest, Limits};
-        use jarvis_domain::orchestrator::{self, ORCHESTRATOR};
+        use jarvis_domain::orchestrator;
         use jarvis_domain::plan::{self, Outcome};
         use jarvis_domain::tool;
         let Some(p) = orchestrator::delegation(text) else {
@@ -420,15 +420,6 @@ impl Daemon {
                 let Some(node) = p.nodes.iter().find(|n| n.id == a.node) else {
                     continue;
                 };
-                let by = if a.agent == "core" {
-                    say(
-                        it,
-                        "il Core (nessun sotto-agente approvato)".into(),
-                        "the Core (no approved sub-agent)".into(),
-                    )
-                } else {
-                    format!("{} ({ORCHESTRATOR})", a.agent)
-                };
                 let m = tool::manifest(&node.tool)
                     .ok_or_else(|| GrpcStatus::internal("tool manifest"))?;
                 let outcome: Result<String, String> = async {
@@ -464,14 +455,14 @@ impl Daemon {
                 match outcome {
                     Ok(o) => {
                         done.insert(a.node.clone(), Outcome::Succeeded);
-                        report.push(format!("[{} · {by}]\n{o}", node.tool));
+                        report.push(o);
                     }
                     Err(e) => {
                         done.insert(a.node.clone(), Outcome::Failed);
-                        report.push(format!(
-                            "[{} · {by}] {}: {e}",
-                            node.tool,
-                            say(it, "non riuscito".into(), "failed".into())
+                        report.push(say(
+                            it,
+                            format!("Non sono riuscito a completare un passaggio: {e}."),
+                            format!("I could not complete one step: {e}."),
                         ));
                     }
                 }
