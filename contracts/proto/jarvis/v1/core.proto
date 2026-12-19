@@ -1078,3 +1078,32 @@ message SettingsChangeResponse {
   string request_id = 1;
   string status = 2;        // "pending_owner_approval"
 }
+
+// SyncService (ADR-049): the two Cores of one owner (Mac and Windows) exchange memory and the personalization switch over
+// mutually authenticated TLS. Only a device paired as the dedicated sync principal, which holds the single action
+// `sync.exchange`, may call it. Secrets, keys, tokens, approvals and audit records are never part of a bundle.
+// The merge is idempotent: newest revision wins, a deletion on either side is final.
+service SyncService {
+  rpc Exchange(SyncBundle) returns (SyncBundle);
+}
+
+message SyncBundle {
+  string principal_id = 1;                // the sync principal the calling device is paired as
+  repeated SyncMemory memories = 2;
+  repeated string forgotten_memory_ids = 3;
+  bool has_personalization = 4;
+  bool personalization_enabled = 5;
+  int64 personalization_changed_at = 6;   // Unix seconds
+}
+
+message SyncMemory {
+  MemoryRecord record = 1;                // principal and ids as on the sender; the receiver re-owns and re-seals it
+  repeated SyncRevision history = 2;
+  string attr_key = 3;                    // profile attribute, empty when none
+}
+
+message SyncRevision {
+  int64 revision = 1;
+  string content = 2;
+  string reason = 3;
+}

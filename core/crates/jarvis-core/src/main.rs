@@ -62,6 +62,36 @@ impl PgEndpoint {
     }
 }
 
+/// Two-Core sync (ADR-049): serving the peer, calling the peer, or both.
+#[derive(Default)]
+struct SyncArgs {
+    /// The dedicated principal a peer Core pairs as (holds only `sync.exchange`); enables serving.
+    serve_principal: Option<String>,
+    /// The other Core: its remote listener and pinned certificate fingerprint.
+    peer: Option<(std::net::SocketAddr, [u8; 32])>,
+    /// Where this Core's own device identity (`sync`) lives.
+    identity_dir: Option<PathBuf>,
+    /// The principal the peer bound to this Core.
+    peer_principal: String,
+    interval_secs: u64,
+}
+
+/// Parses `ip:port@<64 hex>` (the peer's address and certificate fingerprint).
+fn parse_peer(v: &str) -> Result<(std::net::SocketAddr, [u8; 32]), String> {
+    let (addr, fp) = v.split_once('@').ok_or("expected ip:port@<fingerprint>")?;
+    let addr = addr
+        .parse::<std::net::SocketAddr>()
+        .map_err(|_| "bad peer address")?;
+    if fp.len() != 64 || !fp.is_ascii() {
+        return Err("the fingerprint must be 64 hex characters".into());
+    }
+    let mut out = [0u8; 32];
+    for (i, b) in out.iter_mut().enumerate() {
+        *b = u8::from_str_radix(&fp[2 * i..2 * i + 2], 16).map_err(|_| "bad fingerprint")?;
+    }
+    Ok((addr, out))
+}
+
 struct Args {
     #[cfg_attr(not(unix), allow(dead_code))]
     socket: Option<PathBuf>,
@@ -88,6 +118,7 @@ struct Args {
     remote: Option<(std::net::SocketAddr, PathBuf)>,
     #[cfg_attr(not(unix), allow(dead_code))]
     worker_socket: Option<PathBuf>,
+    sync: SyncArgs,
     telegram: Option<Telegram>,
     proactive: Option<jarvis_core::proactive::Config>,
 }
@@ -116,6 +147,11 @@ fn parse() -> Result<Args, String> {
         (None, None, "jarvis".to_owned(), "postgres".to_owned());
     let (mut pg_host, mut pg_port, mut pg_password_file, mut endpoint_file) =
         (None, None, None, None);
+    let mut sync = SyncArgs {
+        peer_principal: "sync-peer".to_owned(),
+        interval_secs: 300,
+        ..SyncArgs::default()
+    };
     let mut lease_ttl_secs = 30i64;
     let mut key_file = None;
     let mut worker_socket = None;
@@ -145,6 +181,13 @@ fn parse() -> Result<Args, String> {
             "--pg-port" => pg_port = Some(val()?.parse::<u16>().map_err(|e| e.to_string())?),
             "--pg-password-file" => pg_password_file = Some(PathBuf::from(val()?)),
             "--owner-endpoint-file" => endpoint_file = Some(PathBuf::from(val()?)),
+            "--sync-serve-principal" => sync.serve_principal = Some(val()?),
+            "--sync-peer" => sync.peer = Some(parse_peer(&val()?)?),
+            "--sync-identity-dir" => sync.identity_dir = Some(PathBuf::from(val()?)),
+            "--sync-peer-principal" => sync.peer_principal = val()?,
+            "--sync-interval-secs" => {
+                sync.interval_secs = val()?.parse::<u64>().map_err(|e| e.to_string())?.max(30);
+            }
             "--pg-user" => pg_user = val()?,
             "--pg-db" => pg_db = val()?,
             "--key-file" => key_file = Some(PathBuf::from(val()?)),
@@ -259,6 +302,7 @@ fn parse() -> Result<Args, String> {
         pg_db,
         lease_ttl_secs,
         worker_socket,
+        sync,
         remote: match (remote_addr, identity_dir) {
             (Some(a), Some(d)) => Some((a, d)),
             (None, _) => None,
@@ -595,6 +639,119 @@ fn init_keys(path: &std::path::Path) -> std::process::ExitCode {
     }
 }
 
+/// `sync-pair --peer <ip:port>@<fingerprint> --identity-dir <dir> --code <code> [--principal sync-peer]`: redeems the pairing
+/// code the peer Core created for its sync principal, for this Core's own device identity (made on first use). ADR-049.
+async fn sync_pair_cli(argv: &[String]) -> std::process::ExitCode {
+    let (mut peer, mut dir, mut code, mut principal) = (None, None, None, "sync-peer".to_owned());
+    let mut it = argv.iter().skip(1);
+    while let Some(k) = it.next() {
+        let Some(v) = it.next() else {
+            eprintln!("error: {k} needs a value");
+            return std::process::ExitCode::from(2);
+        };
+        match k.as_str() {
+            "--peer" => match parse_peer(v) {
+                Ok(p) => peer = Some(p),
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return std::process::ExitCode::from(2);
+                }
+            },
+            "--identity-dir" => dir = Some(PathBuf::from(v)),
+            "--code" => code = Some(v.clone()),
+            "--principal" => principal.clone_from(v),
+            other => {
+                eprintln!("error: unknown argument {other}");
+                return std::process::ExitCode::from(2);
+            }
+        }
+    }
+    let (Some((addr, fingerprint)), Some(dir), Some(code)) = (peer, dir, code) else {
+        eprintln!(
+            "usage: jarvis-core sync-pair --peer <ip:port>@<fingerprint> --identity-dir <dir> --code <code> [--principal <id>]"
+        );
+        return std::process::ExitCode::from(2);
+    };
+    let run = async {
+        std::fs::create_dir_all(&dir)?;
+        jarvis_crypto::fsperm::restrict_dir(&dir)?;
+        let identity = if dir.join("sync.key.der").exists() {
+            jarvis_core::tls::Identity::load(&dir, "sync")?
+        } else {
+            let id = jarvis_core::tls::Identity::generate("jarvis-core-sync")?;
+            id.save(&dir, "sync")?;
+            id
+        };
+        let peer = jarvis_core::sync_svc::Peer {
+            addr,
+            fingerprint,
+            identity: Arc::new(identity),
+            principal,
+        };
+        let bound = jarvis_core::sync_svc::pair(&peer, &code).await?;
+        println!("paired as {bound}");
+        Ok::<(), Box<dyn std::error::Error>>(())
+    };
+    match run.await {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+/// `pg-start --pg-bin <dir> --data-dir <dir> --state-dir <dir>` prepares and starts the Core's private loopback database
+/// and prints `{"port":N,"password_file":"..."}`; `pg-stop --pg-bin <dir> --data-dir <dir>` stops it (ADR-049).
+fn pg_local_cli(argv: &[String]) -> std::process::ExitCode {
+    let (mut bin, mut data, mut state) = (None, None, None);
+    let mut it = argv.iter().skip(1);
+    while let Some(k) = it.next() {
+        let Some(v) = it.next() else {
+            eprintln!("error: {k} needs a value");
+            return std::process::ExitCode::from(2);
+        };
+        match k.as_str() {
+            "--pg-bin" => bin = Some(PathBuf::from(v)),
+            "--data-dir" => data = Some(PathBuf::from(v)),
+            "--state-dir" => state = Some(PathBuf::from(v)),
+            other => {
+                eprintln!("error: unknown argument {other}");
+                return std::process::ExitCode::from(2);
+            }
+        }
+    }
+    let starting = argv[0] == "pg-start";
+    let (Some(bin), Some(data)) = (bin, data) else {
+        eprintln!(
+            "usage: jarvis-core pg-start|pg-stop --pg-bin <dir> --data-dir <dir> [--state-dir <dir>]"
+        );
+        return std::process::ExitCode::from(2);
+    };
+    let result = if starting {
+        let Some(state) = state else {
+            eprintln!("error: pg-start needs --state-dir");
+            return std::process::ExitCode::from(2);
+        };
+        jarvis_core::pg_local::ensure_running(&bin, &data, &state).map(|pg| {
+            println!(
+                "{{\"port\":{},\"password_file\":{:?}}}",
+                pg.port,
+                pg.password_file.display().to_string()
+            );
+        })
+    } else {
+        jarvis_core::pg_local::stop(&bin, &data)
+    };
+    match result {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
 /// Publishes the loopback port and bearer token to the owner's clients (owner-only file, replaced atomically).
 #[cfg(not(unix))]
 fn write_endpoint_file(path: &std::path::Path, port: u16, token: &str) -> std::io::Result<()> {
@@ -776,6 +933,15 @@ async fn main() -> std::process::ExitCode {
     if matches!(argv.first().map(String::as_str), Some("backup" | "restore")) {
         return backup_cli(&argv).await;
     }
+    if argv.first().map(String::as_str) == Some("sync-pair") {
+        return sync_pair_cli(&argv).await;
+    }
+    if matches!(
+        argv.first().map(String::as_str),
+        Some("pg-start" | "pg-stop")
+    ) {
+        return pg_local_cli(&argv);
+    }
     if argv.first().map(String::as_str) == Some("wrap-keys") {
         return match argv.get(1) {
             Some(p) => wrap_keys(std::path::Path::new(p)),
@@ -907,6 +1073,17 @@ async fn main() -> std::process::ExitCode {
                 )
                 .await?;
             tracing::info!(principal = %owner, "owner principal ready (conversation, memory and file-tool actions)");
+            if args.sync.serve_principal.is_some() || args.sync.peer.is_some() {
+                daemon.set_sync_owner(owner)?;
+            }
+            if let Some(p) = &args.sync.serve_principal {
+                // The peer Core is a principal of its own: it may exchange memory and do nothing else.
+                daemon
+                    .store()
+                    .ensure_owner(p, &["sync.exchange"], time::OffsetDateTime::now_utc())
+                    .await?;
+                tracing::info!(principal = %p, "sync enabled: a peer Core paired as this principal may exchange memory");
+            }
             let proposed = daemon.register_builtin_agents(owner).await?;
             tracing::info!(
                 proposed,
@@ -973,6 +1150,25 @@ async fn main() -> std::process::ExitCode {
                         .await
                 }))
             }
+        };
+        let sync_task = match (&args.sync.peer, &args.sync.identity_dir) {
+            (Some((addr, fp)), Some(dir)) => {
+                let identity = jarvis_core::tls::Identity::load(dir, "sync")?;
+                let peer = jarvis_core::sync_svc::Peer {
+                    addr: *addr,
+                    fingerprint: *fp,
+                    identity: Arc::new(identity),
+                    principal: args.sync.peer_principal.clone(),
+                };
+                let every = std::time::Duration::from_secs(args.sync.interval_secs);
+                tracing::info!(%addr, "sync with the peer Core enabled");
+                let d = daemon.clone();
+                Some(tokio::spawn(async move {
+                    jarvis_core::sync_svc::run(d, peer, every, std::future::pending::<()>()).await;
+                }))
+            }
+            (Some(_), None) => return Err("--sync-peer needs --sync-identity-dir".into()),
+            _ => None,
         };
         let mut proactive_task = None;
         if args.proactive.is_some() && args.telegram.is_none() {
@@ -1060,6 +1256,9 @@ async fn main() -> std::process::ExitCode {
             let _ = w.await;
         }
         if let Some(t) = telegram {
+            t.abort();
+        }
+        if let Some(t) = sync_task {
             t.abort();
         }
         if let Some(p) = proactive_task {

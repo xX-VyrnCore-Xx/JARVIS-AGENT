@@ -640,5 +640,6 @@ Owner request: publish only the signed `.exe` for Windows. `release.yml` job `wi
 ## Windows Core (ADR-049, slices 1-2, 2026-12-19)
 - Done and tested on Linux/PG16: `jarvis-crypto::fsperm`, store host rule, `Daemon::serve_loopback` + `tests/loopback.rs`, `--pg-host/--pg-port/--pg-password-file/--owner-endpoint-file` flags. Unix behaviour unchanged (daemon 28/28, remote 13/13, backup 9/9, settings 1/1).
 - Compiled only: `cargo check --target x86_64-pc-windows-gnu -p jarvis-core` clean (lib and binary). Never executed on Windows.
-- Not done: DPAPI key-encryption key, PostgreSQL bundled in the installer, worker sockets on Windows, peer sync (settings and memory), client wiring.
+- Slices 3-5 code: DPAPI key (compiled only), `pg_local` (tested on Linux, run on Windows by the CI job), peer sync (tested with two real Cores over mTLS on Linux).
+- Not done / unverified: worker sockets on Windows, delta cursor for sync, running the Windows Core end to end (the client wiring is in the Windows app and is only compiled in CI).
 

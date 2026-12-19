@@ -118,6 +118,11 @@ begin
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM {#AppExe}', '', SW_HIDE, ewWaitUntilTerminated, code);
     WaitForExit(8);
   end;
+  // The Core's private database outlives the app on purpose (pg_ctl detaches it): stop it before files are replaced.
+  if FileExists(installDir + '\core\jarvis-core.exe') then
+    Exec(installDir + '\core\jarvis-core.exe',
+      'pg-stop --pg-bin "' + installDir + '\postgres\bin" --data-dir "' + ExpandConstant('{localappdata}') + '\Jarvis\pgdata"',
+      '', SW_HIDE, ewWaitUntilTerminated, code);
   Result := not IsAppRunning();
 end;
 

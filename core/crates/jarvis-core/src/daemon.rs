@@ -98,6 +98,8 @@ pub struct Daemon {
     pub(crate) github: std::sync::OnceLock<crate::github::Github>,
     /// Where paired devices leave settings requests for the host app (ADR-048).
     pub(crate) settings_inbox: std::sync::OnceLock<std::path::PathBuf>,
+    /// Owner principal whose memory is exchanged with the peer Core (ADR-049); sync is off while unset.
+    pub(crate) sync_owner: std::sync::OnceLock<String>,
     pub(crate) proposals:
         std::sync::Mutex<std::collections::HashMap<uuid::Uuid, crate::tools::Proposal>>,
     model_in_flight: std::sync::atomic::AtomicU32,
@@ -247,6 +249,7 @@ impl Daemon {
             device_tasks: crate::device_tool_svc::DeviceTasks::default(),
             github: std::sync::OnceLock::new(),
             settings_inbox: std::sync::OnceLock::new(),
+            sync_owner: std::sync::OnceLock::new(),
             model_in_flight: std::sync::atomic::AtomicU32::new(0),
             model_requests: std::sync::Mutex::default(),
         })
@@ -488,6 +491,9 @@ impl Daemon {
                 jarvis_contracts::v1::settings_service_server::SettingsServiceServer::new(
                     svc.clone(),
                 ),
+            )
+            .add_service(
+                jarvis_contracts::v1::sync_service_server::SyncServiceServer::new(svc.clone()),
             )
             .add_service(PairingServiceServer::new(svc))
             .serve_with_incoming_shutdown(crate::remote::incoming(listener, tls), async move {

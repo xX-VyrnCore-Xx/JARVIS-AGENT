@@ -30,12 +30,12 @@ jobs:
       - run: just ci
   windows-gate:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with: { global-json-file: global.json }
-      - run: choco install just -y --no-progress
+      - run: choco install just protoc -y --no-progress
       - run: just dotnet
       - run: just windows-app
       - name: Build the setup wizard and run a silent install / uninstall
@@ -53,6 +53,16 @@ jobs:
           if ($u.ExitCode -ne 0) { throw "uninstaller exit code $($u.ExitCode)" }
           Start-Sleep -Seconds 3
           if (Test-Path "$dir/Jarvis.App.exe") { throw 'Jarvis.App.exe still present after uninstall' }
+      - name: The Core on Windows - private loopback PostgreSQL (ADR-049)
+        shell: pwsh
+        run: |
+          $pg = Join-Path ([IO.Path]::GetTempPath()) 'jarvis-pg-cache/pgsql/bin'
+          if (-not (Test-Path "$pg/initdb.exe")) { throw 'PostgreSQL binaries missing from the installer cache' }
+          $env:JARVIS_PG_BIN = $pg
+          Push-Location core
+          cargo test --release -p jarvis-core --test pg_local
+          if ($LASTEXITCODE -ne 0) { throw 'pg_local test failed on Windows' }
+          Pop-Location
       - name: Vulnerability audit of the Windows-only test projects
         shell: bash
         run: |

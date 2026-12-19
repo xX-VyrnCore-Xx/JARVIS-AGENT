@@ -26,6 +26,8 @@ tokio-postgres.workspace = true
 tokio-stream.workspace = true
 rustls.workspace = true
 tokio-rustls.workspace = true
+hyper-util.workspace = true
+tower.workspace = true
 rcgen.workspace = true
 sha2.workspace = true
 hmac.workspace = true
@@ -42,12 +44,14 @@ tracing-subscriber.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "=3.7.0"
 
+# Windows DPAPI (user scope) for the same key-encryption key; a safe wrapper, since this workspace forbids `unsafe`.
+[target.'cfg(windows)'.dependencies]
+windows-dpapi = "=0.2.0"
+
 [dev-dependencies]
-hyper-util.workspace = true
 jarvis-testkit = { path = "../jarvis-testkit" }
 jarvis-worker = { path = "../jarvis-worker" }
 tempfile.workspace = true
-tower.workspace = true
 
 [lints]
 workspace = true
