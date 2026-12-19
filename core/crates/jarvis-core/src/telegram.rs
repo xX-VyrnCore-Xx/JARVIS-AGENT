@@ -3,7 +3,7 @@
 //! path as the apps, as the owner principal, under the same policy.
 //!
 //! Limits by design: the channel leaves the machine, so mail, calendar and file contents are never shown on it
-//! (`restricted`), and approvals stay in the app (a remote channel can neither grant nor forward an approval).
+//! (`restricted`), and approvals stay in the app (a remote channel can neither grant nor forward an approval). The bot may show a proposal read-only (C-019): the owner opens the app to approve it.
 //! Telegram sees the text exchanged: bots have no end-to-end encryption.
 
 use std::collections::HashMap;

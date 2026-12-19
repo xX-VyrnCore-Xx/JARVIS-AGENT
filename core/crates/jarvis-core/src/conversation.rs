@@ -684,9 +684,7 @@ impl Daemon {
         ),
         GrpcStatus,
     > {
-        let (text, status, path, who) = self
-            .answer_inner(principal, conv, class, user, restricted)
-            .await?;
+        let (text, status, path, who) = self.answer_inner(principal, conv, class, user).await?;
         if path != "model" || status != "final" {
             return Ok((text, status, path, who, None));
         }
@@ -702,7 +700,7 @@ impl Daemon {
         principal: &str,
         it: bool,
         reply: &str,
-        allowed: bool,
+        in_app: bool,
     ) -> (String, Option<Uuid>) {
         use jarvis_domain::{proposal, tool};
         let (mut text, found) = proposal::extract(reply);
@@ -729,9 +727,6 @@ impl Daemon {
             }
             return (text, None);
         };
-        if !allowed {
-            return (text, None);
-        }
         // Only tools that act outside the Core can be proposed this way, and each goes through policy and validation.
         let Some(m) =
             tool::manifest(&p.tool).filter(|m| m.side_effect == tool::SideEffect::External)
@@ -758,12 +753,24 @@ impl Daemon {
                     say(
                         it,
                         format!(
-                            "Proposta (rischio {}):\n{}Non ho creato nulla: serve la tua approvazione.",
-                            r.risk, r.diff
+                            "Proposta (rischio {}):\n{}Non ho fatto nulla: serve la tua approvazione{}",
+                            r.risk,
+                            r.diff,
+                            if in_app {
+                                "."
+                            } else {
+                                ", e da qui non si può dare: aprila nell'app JARVIS entro 15 minuti."
+                            }
                         ),
                         format!(
-                            "Proposal (risk {}):\n{}Nothing was created: your approval is required.",
-                            r.risk, r.diff
+                            "Proposal (risk {}):\n{}Nothing was done: your approval is required{}",
+                            r.risk,
+                            r.diff,
+                            if in_app {
+                                "."
+                            } else {
+                                ", and it cannot be given here: open it in the JARVIS app within 15 minutes."
+                            }
                         ),
                     ),
                 );
@@ -858,7 +865,6 @@ impl Daemon {
         conv: Uuid,
         class: &str,
         user: &StoredTurn,
-        restricted: bool,
     ) -> Result<(String, &'static str, &'static str, Option<(String, String)>), GrpcStatus> {
         let hist: Vec<StoredTurn> = self
             .store
@@ -956,19 +962,19 @@ impl Daemon {
                     role: "system",
                     content: self.situation(),
                 }];
-                if !restricted && self.calendar_write_enabled(principal).await {
+                if self.calendar_write_enabled(principal).await {
                     messages.push(Message {
                         role: "system",
                         content: PROPOSAL_NOTE.to_owned(),
                     });
                 }
-                if !restricted && self.github_enabled() {
+                if self.github_enabled() {
                     messages.push(Message {
                         role: "system",
                         content: GITHUB_NOTE.to_owned(),
                     });
                 }
-                if !restricted && self.mail_draft_enabled(principal).await {
+                if self.mail_draft_enabled(principal).await {
                     messages.push(Message {
                         role: "system",
                         content: MAIL_NOTE.to_owned(),

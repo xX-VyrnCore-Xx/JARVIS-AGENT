@@ -75,10 +75,13 @@ async fn only_a_valid_allowed_external_proposal_becomes_a_run_that_waits_for_app
         "{text}"
     );
 
-    // A channel that leaves the machine never gets proposals; the marker is still hidden.
+    // A channel that leaves the machine (Telegram) still shows the proposal read-only: the marker is hidden and the text
+    // says the approval can only be given in the app (conflict C-019, owner chose read-only).
     let (text, run) = d.proposal_from_reply("owner", true, GOOD, false).await;
     assert!(
-        run.is_none() && !text.contains("JARVIS-PROPOSAL") && text == "Va bene.",
+        run.is_some()
+            && !text.contains("JARVIS-PROPOSAL")
+            && text.contains("aprila nell'app JARVIS"),
         "{text}"
     );
 
@@ -127,8 +130,8 @@ async fn only_a_valid_allowed_external_proposal_becomes_a_run_that_waits_for_app
         "WAITING_APPROVAL"
     );
 
-    // Nothing but the two valid proposals was recorded.
+    // Nothing but the valid proposals was recorded: two from the app, one from the remote channel (read-only there).
     let runs = store.list_tool_runs("owner", 50).await.unwrap();
-    assert_eq!(runs.len(), 2, "{runs:?}");
+    assert_eq!(runs.len(), 3, "{runs:?}");
     assert!(runs.iter().any(|r| r.run_id == first));
 }
