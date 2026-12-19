@@ -16,6 +16,8 @@ struct RuntimePaths: Sendable {
     var nimKey: URL { secrets.appendingPathComponent("nim.key") }
     var telegramToken: URL { secrets.appendingPathComponent("telegram.token") }
     var githubToken: URL { secrets.appendingPathComponent("github.token") }
+    /// Where paired devices leave settings requests for the owner to approve (ADR-048); the Core creates it, owner-only.
+    var settingsInbox: URL { support.appendingPathComponent("settings-inbox") }
     var identity: URL { support.appendingPathComponent("identity") }
     var corePID: URL { support.appendingPathComponent("core.pid") }
 
@@ -205,6 +207,7 @@ struct LocalRuntime: Sendable {
             "--socket", paths.coreSocket.path, "--pg-socket-dir", paths.pgSocketDir.path, "--pg-user", "jarvis",
             "--key-file", paths.keys.path, "--owner-principal", "local-owner", "--workspace-root", state.workspacePath ?? paths.workspace.path,
         ]
+        args += ["--settings-inbox", paths.settingsInbox.path]
         if let db = state.database { args += ["--pg-db", db] }
         if state.remoteEnabled, let ip = state.remoteAddress, !ip.isEmpty {
             _ = try run(coreBin, ["ensure-identity", paths.identity.path], step: "Identità del Core")

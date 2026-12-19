@@ -26,6 +26,7 @@ pub mod proactive;
 pub mod remote;
 mod security_svc;
 mod service;
+mod settings_svc;
 mod stream;
 mod system;
 pub mod telegram;

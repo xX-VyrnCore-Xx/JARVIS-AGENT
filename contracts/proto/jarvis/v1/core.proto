@@ -1037,3 +1037,44 @@ message EvaluationLatestResponse {
   repeated EvaluationDomain domains = 9;
   repeated EvaluationRegression regressions = 10;
 }
+
+// SettingsService (ADR-048): a paired device (the Windows client) asks the Core's host to change a setting that lives on that
+// machine. The Core applies nothing: it validates the request and leaves it for the owner's approval in the host's app
+// (`status` is always "pending_owner_approval"). Tokens are write-only: no response ever carries one.
+service SettingsService {
+  rpc Get(SettingsGetRequest) returns (SettingsSnapshot);
+  rpc Request(SettingsChangeRequest) returns (SettingsChangeResponse);
+}
+
+message SettingsGetRequest {
+  string principal_id = 1;
+}
+
+// What the host app published about itself; empty/false when the host app has not published anything.
+message SettingsSnapshot {
+  bool published = 1;
+  string workspace = 2;
+  bool telegram_active = 3;
+  bool telegram_has_token = 4;
+  string telegram_ids = 5;
+  bool github_active = 6;
+  bool github_has_token = 7;
+  string github_user = 8;
+  bool weather_enabled = 9;
+  uint32 pending_requests = 10;
+}
+
+message SettingsChangeRequest {
+  string principal_id = 1;
+  string kind = 2;          // "workspace" | "telegram" | "github" | "weather"
+  string workspace = 3;     // workspace: an absolute path on the host
+  string token = 4;         // telegram / github: write-only secret, optional when one is already saved
+  string telegram_ids = 5;  // telegram: numeric ids separated by commas
+  string github_user = 6;   // github: the one login JARVIS may act for
+  bool enabled = 7;         // telegram / github / weather: on or off
+}
+
+message SettingsChangeResponse {
+  string request_id = 1;
+  string status = 2;        // "pending_owner_approval"
+}

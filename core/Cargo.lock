@@ -1402,6 +1402,7 @@ dependencies = [
 name = "jarvis-tls"
 version = "0.0.0"
 dependencies = [
+ "jarvis-crypto",
  "rcgen",
  "rustls",
  "sha2",

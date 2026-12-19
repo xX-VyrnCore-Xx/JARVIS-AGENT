@@ -758,6 +758,7 @@ private struct RemotePane: View {
                 }
             }
             if let note = setup.settingsNote { Text(note).font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary) }
+            deviceRequests
             if setup.state.remoteEnabled, let fp = setup.remoteFingerprint {
                 Text("Impronta del Core (confrontala sul nuovo dispositivo prima di fidarti)").font(DS.Typeface.title).padding(.top, DS.Space.s)
                 Text(fp).font(DS.Typeface.metric).textSelection(.enabled)
@@ -782,6 +783,26 @@ private struct RemotePane: View {
             address = setup.state.remoteAddress ?? addresses.first ?? ""
             port = setup.state.remotePort
             setup.loadRemoteFingerprint()
+        }
+    }
+}
+
+extension RemotePane {
+    /// Settings that a paired device (Windows) asked for. Nothing is applied until the owner approves it here.
+    @ViewBuilder fileprivate var deviceRequests: some View {
+        if !setup.deviceRequests.isEmpty {
+            Text("Richieste dai dispositivi abbinati").font(DS.Typeface.title).padding(.top, DS.Space.s)
+            ForEach(setup.deviceRequests) { r in
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    Text(r.summary).font(DS.Typeface.body)
+                    HStack {
+                        Button("Approva") { Task { await setup.approve(r) } }.disabled(setup.engineBusy)
+                        Button("Rifiuta", role: .destructive) { setup.reject(r) }
+                    }
+                }
+            }
+            Text("Il Core non applica nulla da solo: ogni richiesta resta qui finché non decidi.")
+                .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
         }
     }
 }

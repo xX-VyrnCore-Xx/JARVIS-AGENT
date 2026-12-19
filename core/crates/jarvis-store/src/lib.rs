@@ -95,6 +95,19 @@ pub enum StoreError {
     MigrationChecksum(&'static str),
 }
 
+/// True for the only database endpoints the Core accepts: a Unix socket, or on Windows (no Unix sockets in PostgreSQL)
+/// a literal loopback address. Names such as `localhost` are refused, since resolution could be redirected (ADR-049).
+fn host_is_private(h: &Host) -> bool {
+    match h {
+        #[cfg(unix)]
+        Host::Unix(_) => true,
+        #[cfg(windows)]
+        Host::Tcp(name) => matches!(name.as_str(), "127.0.0.1" | "::1"),
+        #[allow(unreachable_patterns)]
+        _ => false,
+    }
+}
+
 /// Handle to the PostgreSQL-backed Core store.
 #[derive(Clone)]
 pub struct Store {
@@ -108,14 +121,9 @@ impl Store {
     /// Connects over a Unix socket only. Plaintext TCP is refused: TLS support is added with the
     /// private-server profile (REQ-PRV-001, REQ-DEP-002), until then no network path exists.
     pub fn connect(config: &Config, max_connections: usize) -> Result<Self, StoreError> {
-        if config.get_hosts().is_empty()
-            || config
-                .get_hosts()
-                .iter()
-                .any(|h| !matches!(h, Host::Unix(_)))
-        {
+        if config.get_hosts().is_empty() || config.get_hosts().iter().any(|h| !host_is_private(h)) {
             return Err(StoreError::Insecure(
-                "only Unix-socket connections are supported",
+                "only Unix-socket connections (loopback TCP on Windows, ADR-049) are supported",
             ));
         }
         let mgr = Manager::from_config(
@@ -240,5 +248,22 @@ impl Store {
 
     pub(crate) fn pool(&self) -> &Pool {
         &self.pool
+    }
+}
+
+#[cfg(test)]
+mod host_tests {
+    use super::*;
+
+    #[test]
+    fn a_remote_or_named_database_host_is_refused() {
+        for host in ["10.0.0.5", "db.example.com", "localhost"] {
+            let mut cfg = Config::new();
+            cfg.host(host);
+            assert!(
+                matches!(Store::connect(&cfg, 1), Err(StoreError::Insecure(_))),
+                "accepted {host}"
+            );
+        }
     }
 }

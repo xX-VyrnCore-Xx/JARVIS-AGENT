@@ -8174,3 +8174,306 @@ extension Jarvis_V1_EvaluationService.ClientProtocol {
         )
     }
 }
+
+// MARK: - jarvis.v1.SettingsService
+
+/// Namespace containing generated types for the "jarvis.v1.SettingsService" service.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+public enum Jarvis_V1_SettingsService: Sendable {
+    /// Service descriptor for the "jarvis.v1.SettingsService" service.
+    public static let descriptor = GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.SettingsService")
+    /// Namespace for method metadata.
+    public enum Method: Sendable {
+        /// Namespace for "Get" metadata.
+        public enum Get: Sendable {
+            /// Request type for "Get".
+            public typealias Input = Jarvis_V1_SettingsGetRequest
+            /// Response type for "Get".
+            public typealias Output = Jarvis_V1_SettingsSnapshot
+            /// Descriptor for "Get".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.SettingsService"),
+                method: "Get",
+                type: .unary
+            )
+        }
+        /// Namespace for "Request" metadata.
+        public enum Request: Sendable {
+            /// Request type for "Request".
+            public typealias Input = Jarvis_V1_SettingsChangeRequest
+            /// Response type for "Request".
+            public typealias Output = Jarvis_V1_SettingsChangeResponse
+            /// Descriptor for "Request".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.SettingsService"),
+                method: "Request",
+                type: .unary
+            )
+        }
+        /// Descriptors for all methods in the "jarvis.v1.SettingsService" service.
+        public static let descriptors: [GRPCCore.MethodDescriptor] = [
+            Get.descriptor,
+            Request.descriptor
+        ]
+    }
+}
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension GRPCCore.ServiceDescriptor {
+    /// Service descriptor for the "jarvis.v1.SettingsService" service.
+    public static let jarvis_v1_SettingsService = GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.SettingsService")
+}
+
+// MARK: jarvis.v1.SettingsService (client)
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_SettingsService {
+    /// Generated client protocol for the "jarvis.v1.SettingsService" service.
+    ///
+    /// You don't need to implement this protocol directly, use the generated
+    /// implementation, ``Client``.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > SettingsService (ADR-048): a paired device (the Windows client) asks the Core's host to change a setting that lives on that
+    /// > machine. The Core applies nothing: it validates the request and leaves it for the owner's approval in the host's app
+    /// > (`status` is always "pending_owner_approval"). Tokens are write-only: no response ever carries one.
+    public protocol ClientProtocol: Sendable {
+        /// Call the "Get" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_SettingsGetRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_SettingsGetRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_SettingsSnapshot` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func get<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_SettingsGetRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_SettingsGetRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_SettingsSnapshot>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SettingsSnapshot>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "Request" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_SettingsChangeRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_SettingsChangeRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_SettingsChangeResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func request<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_SettingsChangeRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_SettingsChangeRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_SettingsChangeResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SettingsChangeResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+    }
+
+    /// Generated client for the "jarvis.v1.SettingsService" service.
+    ///
+    /// The ``Client`` provides an implementation of ``ClientProtocol`` which wraps
+    /// a `GRPCCore.GRPCCClient`. The underlying `GRPCClient` provides the long-lived
+    /// means of communication with the remote peer.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > SettingsService (ADR-048): a paired device (the Windows client) asks the Core's host to change a setting that lives on that
+    /// > machine. The Core applies nothing: it validates the request and leaves it for the owner's approval in the host's app
+    /// > (`status` is always "pending_owner_approval"). Tokens are write-only: no response ever carries one.
+    public struct Client<Transport>: ClientProtocol where Transport: GRPCCore.ClientTransport {
+        private let client: GRPCCore.GRPCClient<Transport>
+
+        /// Creates a new client wrapping the provided `GRPCCore.GRPCClient`.
+        ///
+        /// - Parameters:
+        ///   - client: A `GRPCCore.GRPCClient` providing a communication channel to the service.
+        public init(wrapping client: GRPCCore.GRPCClient<Transport>) {
+            self.client = client
+        }
+
+        /// Call the "Get" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_SettingsGetRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_SettingsGetRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_SettingsSnapshot` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func get<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_SettingsGetRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_SettingsGetRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_SettingsSnapshot>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SettingsSnapshot>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_SettingsService.Method.Get.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "Request" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_SettingsChangeRequest` message.
+        ///   - serializer: A serializer for `Jarvis_V1_SettingsChangeRequest` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_SettingsChangeResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func request<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_SettingsChangeRequest>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_SettingsChangeRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_SettingsChangeResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SettingsChangeResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_SettingsService.Method.Request.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+    }
+}
+
+// Helpers providing default arguments to 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_SettingsService.ClientProtocol {
+    /// Call the "Get" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_SettingsGetRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func get<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_SettingsGetRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SettingsSnapshot>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.get(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_SettingsGetRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_SettingsSnapshot>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Request" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_SettingsChangeRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func request<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_SettingsChangeRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SettingsChangeResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.request(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_SettingsChangeRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_SettingsChangeResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}
+
+// Helpers providing sugared APIs for 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_SettingsService.ClientProtocol {
+    /// Call the "Get" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func get<Result>(
+        _ message: Jarvis_V1_SettingsGetRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SettingsSnapshot>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_SettingsGetRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.get(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Request" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func request<Result>(
+        _ message: Jarvis_V1_SettingsChangeRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SettingsChangeResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_SettingsChangeRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.request(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}

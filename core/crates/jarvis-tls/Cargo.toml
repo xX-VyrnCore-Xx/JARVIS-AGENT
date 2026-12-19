@@ -8,6 +8,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+jarvis-crypto = { path = "../jarvis-crypto" }
 rustls.workspace = true
 rcgen.workspace = true
 sha2.workspace = true

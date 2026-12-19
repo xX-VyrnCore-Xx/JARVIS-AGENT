@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 use std::io::Write;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
@@ -118,7 +117,7 @@ impl Keyring {
 
     /// Loads a plaintext keyring, refusing files accessible to group or others.
     pub fn load(path: &Path) -> Result<Self, CryptoError> {
-        if std::fs::metadata(path)?.permissions().mode() & 0o077 != 0 {
+        if crate::fsperm::is_exposed(path)? {
             return Err(CryptoError::Permissions);
         }
         let text = Zeroizing::new(std::fs::read_to_string(path)?);
@@ -158,7 +157,7 @@ impl Keyring {
 
     /// Loads a keyring written by [`Keyring::save_wrapped`]. A wrong `kek` or a modified file is [`CryptoError::Authentication`].
     pub fn load_wrapped(path: &Path, kek: &[u8; 32]) -> Result<Self, CryptoError> {
-        if std::fs::metadata(path)?.permissions().mode() & 0o077 != 0 {
+        if crate::fsperm::is_exposed(path)? {
             return Err(CryptoError::Permissions);
         }
         let raw = std::fs::read(path)?;
@@ -192,20 +191,19 @@ const WRAP_AAD: &[u8] = b"jarvis-keyring-v1";
 /// Atomic write (temp file, fsync, rename) with mode 0600.
 fn write_private(path: &Path, bytes: &[u8]) -> Result<(), CryptoError> {
     let tmp = path.with_extension("tmp");
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&tmp)?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    let mut f = crate::fsperm::owner_only(&mut opts).open(&tmp)?;
     f.write_all(bytes)?;
     f.sync_all()?;
     std::fs::rename(&tmp, path)?;
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn save_load_round_trip_and_permission_gate() {

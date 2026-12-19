@@ -2869,6 +2869,94 @@ public nonisolated struct Jarvis_V1_EvaluationLatestResponse: Sendable {
   public init() {}
 }
 
+public nonisolated struct Jarvis_V1_SettingsGetRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var principalID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// What the host app published about itself; empty/false when the host app has not published anything.
+public nonisolated struct Jarvis_V1_SettingsSnapshot: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var published: Bool = false
+
+  public var workspace: String = String()
+
+  public var telegramActive: Bool = false
+
+  public var telegramHasToken: Bool = false
+
+  public var telegramIds: String = String()
+
+  public var githubActive: Bool = false
+
+  public var githubHasToken: Bool = false
+
+  public var githubUser: String = String()
+
+  public var weatherEnabled: Bool = false
+
+  public var pendingRequests: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_SettingsChangeRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var principalID: String = String()
+
+  /// "workspace" | "telegram" | "github" | "weather"
+  public var kind: String = String()
+
+  /// workspace: an absolute path on the host
+  public var workspace: String = String()
+
+  /// telegram / github: write-only secret, optional when one is already saved
+  public var token: String = String()
+
+  /// telegram: numeric ids separated by commas
+  public var telegramIds: String = String()
+
+  /// github: the one login JARVIS may act for
+  public var githubUser: String = String()
+
+  /// telegram / github / weather: on or off
+  public var enabled: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Jarvis_V1_SettingsChangeResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: String = String()
+
+  /// "pending_owner_approval"
+  public var status: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "jarvis.v1"
@@ -8954,6 +9042,206 @@ nonisolated extension Jarvis_V1_EvaluationLatestResponse: SwiftProtobuf.Message,
     if lhs.fineTuning != rhs.fineTuning {return false}
     if lhs.domains != rhs.domains {return false}
     if lhs.regressions != rhs.regressions {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_SettingsGetRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SettingsGetRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}principal_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.principalID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.principalID.isEmpty {
+      try visitor.visitSingularStringField(value: self.principalID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_SettingsGetRequest, rhs: Jarvis_V1_SettingsGetRequest) -> Bool {
+    if lhs.principalID != rhs.principalID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_SettingsSnapshot: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SettingsSnapshot"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}published\0\u{1}workspace\0\u{3}telegram_active\0\u{3}telegram_has_token\0\u{3}telegram_ids\0\u{3}github_active\0\u{3}github_has_token\0\u{3}github_user\0\u{3}weather_enabled\0\u{3}pending_requests\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.published) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.workspace) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.telegramActive) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.telegramHasToken) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.telegramIds) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.githubActive) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.githubHasToken) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.githubUser) }()
+      case 9: try { try decoder.decodeSingularBoolField(value: &self.weatherEnabled) }()
+      case 10: try { try decoder.decodeSingularUInt32Field(value: &self.pendingRequests) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.published != false {
+      try visitor.visitSingularBoolField(value: self.published, fieldNumber: 1)
+    }
+    if !self.workspace.isEmpty {
+      try visitor.visitSingularStringField(value: self.workspace, fieldNumber: 2)
+    }
+    if self.telegramActive != false {
+      try visitor.visitSingularBoolField(value: self.telegramActive, fieldNumber: 3)
+    }
+    if self.telegramHasToken != false {
+      try visitor.visitSingularBoolField(value: self.telegramHasToken, fieldNumber: 4)
+    }
+    if !self.telegramIds.isEmpty {
+      try visitor.visitSingularStringField(value: self.telegramIds, fieldNumber: 5)
+    }
+    if self.githubActive != false {
+      try visitor.visitSingularBoolField(value: self.githubActive, fieldNumber: 6)
+    }
+    if self.githubHasToken != false {
+      try visitor.visitSingularBoolField(value: self.githubHasToken, fieldNumber: 7)
+    }
+    if !self.githubUser.isEmpty {
+      try visitor.visitSingularStringField(value: self.githubUser, fieldNumber: 8)
+    }
+    if self.weatherEnabled != false {
+      try visitor.visitSingularBoolField(value: self.weatherEnabled, fieldNumber: 9)
+    }
+    if self.pendingRequests != 0 {
+      try visitor.visitSingularUInt32Field(value: self.pendingRequests, fieldNumber: 10)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_SettingsSnapshot, rhs: Jarvis_V1_SettingsSnapshot) -> Bool {
+    if lhs.published != rhs.published {return false}
+    if lhs.workspace != rhs.workspace {return false}
+    if lhs.telegramActive != rhs.telegramActive {return false}
+    if lhs.telegramHasToken != rhs.telegramHasToken {return false}
+    if lhs.telegramIds != rhs.telegramIds {return false}
+    if lhs.githubActive != rhs.githubActive {return false}
+    if lhs.githubHasToken != rhs.githubHasToken {return false}
+    if lhs.githubUser != rhs.githubUser {return false}
+    if lhs.weatherEnabled != rhs.weatherEnabled {return false}
+    if lhs.pendingRequests != rhs.pendingRequests {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_SettingsChangeRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SettingsChangeRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}principal_id\0\u{1}kind\0\u{1}workspace\0\u{1}token\0\u{3}telegram_ids\0\u{3}github_user\0\u{1}enabled\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.principalID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.kind) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.workspace) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.token) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.telegramIds) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.githubUser) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.enabled) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.principalID.isEmpty {
+      try visitor.visitSingularStringField(value: self.principalID, fieldNumber: 1)
+    }
+    if !self.kind.isEmpty {
+      try visitor.visitSingularStringField(value: self.kind, fieldNumber: 2)
+    }
+    if !self.workspace.isEmpty {
+      try visitor.visitSingularStringField(value: self.workspace, fieldNumber: 3)
+    }
+    if !self.token.isEmpty {
+      try visitor.visitSingularStringField(value: self.token, fieldNumber: 4)
+    }
+    if !self.telegramIds.isEmpty {
+      try visitor.visitSingularStringField(value: self.telegramIds, fieldNumber: 5)
+    }
+    if !self.githubUser.isEmpty {
+      try visitor.visitSingularStringField(value: self.githubUser, fieldNumber: 6)
+    }
+    if self.enabled != false {
+      try visitor.visitSingularBoolField(value: self.enabled, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_SettingsChangeRequest, rhs: Jarvis_V1_SettingsChangeRequest) -> Bool {
+    if lhs.principalID != rhs.principalID {return false}
+    if lhs.kind != rhs.kind {return false}
+    if lhs.workspace != rhs.workspace {return false}
+    if lhs.token != rhs.token {return false}
+    if lhs.telegramIds != rhs.telegramIds {return false}
+    if lhs.githubUser != rhs.githubUser {return false}
+    if lhs.enabled != rhs.enabled {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Jarvis_V1_SettingsChangeResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SettingsChangeResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}status\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.status) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.requestID.isEmpty {
+      try visitor.visitSingularStringField(value: self.requestID, fieldNumber: 1)
+    }
+    if !self.status.isEmpty {
+      try visitor.visitSingularStringField(value: self.status, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Jarvis_V1_SettingsChangeResponse, rhs: Jarvis_V1_SettingsChangeResponse) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.status != rhs.status {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

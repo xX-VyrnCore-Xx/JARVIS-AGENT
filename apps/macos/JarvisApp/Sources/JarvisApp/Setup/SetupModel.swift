@@ -28,7 +28,11 @@ final class SetupModel {
     func boot() async {
         let rt = runtime
         // A development build (no bundled engine) or an already running Core goes straight to the dashboard.
-        if !rt.isBundled || rt.coreIsUp() { mode = .running; return }
+        if !rt.isBundled || rt.coreIsUp() {
+            mode = .running
+            startInboxWatcher()
+            return
+        }
         state = rt.loadState()
         // No wizard on install or update: the engine is prepared with safe defaults, silently. Voice permission and the
         // optional provider key are asked in Settings when the owner wants them. The wizard stays reachable from there.
@@ -44,7 +48,9 @@ final class SetupModel {
         let rt = runtime, st = state
         let r = await Task.detached { Result { try rt.start(st) } }.value
         switch r {
-        case .success: mode = .running
+        case .success:
+            mode = .running
+            startInboxWatcher()
         case .failure(let e): mode = .failed(e.localizedDescription)
         }
     }
@@ -94,6 +100,8 @@ final class SetupModel {
 
     private(set) var engineBusy = false
     private(set) var settingsNote: String?
+    private(set) var deviceRequests: [SettingsRequest] = []
+    @ObservationIgnored fileprivate var inboxTask: Task<Void, Never>?
     private(set) var remoteFingerprint: String?
     var providerKey = ""
     var providerModel = ""
@@ -373,4 +381,81 @@ final class SetupModel {
     }
 
     func shutdown() { if runtime.isBundled { runtime.stop() } }
+}
+
+// MARK: - Requests from paired devices (ADR-048)
+
+extension SetupModel {
+    /// Reads the inbox every few seconds and publishes what a device may read (never a secret). Idempotent.
+    func startInboxWatcher() {
+        guard runtime.isBundled, inboxTask == nil else { return }
+        inboxTask = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.refreshInbox()
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
+    }
+
+    func refreshInbox() {
+        let dir = runtime.paths.settingsInbox
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir.appendingPathComponent("requests"), includingPropertiesForKeys: nil)) ?? []
+        let found = files.filter { $0.pathExtension == "json" }.compactMap { f in (try? Data(contentsOf: f)).flatMap(SettingsRequest.parse) }
+        if found != deviceRequests { deviceRequests = found.sorted { $0.id < $1.id } }
+        publishInboxState(dir)
+    }
+
+    private func publishInboxState(_ dir: URL) {
+        guard FileManager.default.fileExists(atPath: dir.path) else { return }
+        let snapshot: [String: Any] = [
+            "workspace": workspaceLabel, "telegram_active": telegramActive, "telegram_has_token": runtime.hasTelegramToken,
+            "telegram_ids": state.telegramIDs, "github_active": state.githubEnabled && runtime.hasGithubToken,
+            "github_has_token": runtime.hasGithubToken, "github_user": state.githubUser, "weather_enabled": state.weatherEnabled,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys]) else { return }
+        let file = dir.appendingPathComponent("state.json")
+        if (try? Data(contentsOf: file)) != data {
+            FileManager.default.createFile(atPath: file.path, contents: data, attributes: [.posixPermissions: 0o600])
+        }
+    }
+
+    private func discard(_ r: SettingsRequest) {
+        try? FileManager.default.removeItem(at: runtime.paths.settingsInbox.appendingPathComponent("requests/\(r.id).json"))
+        deviceRequests.removeAll { $0.id == r.id }
+    }
+
+    func reject(_ r: SettingsRequest) {
+        discard(r)
+        settingsNote = "Richiesta rifiutata: non è cambiato nulla."
+    }
+
+    /// Applies an approved request through the same code the Settings screens use (so the same checks run), then removes the file.
+    func approve(_ r: SettingsRequest) async {
+        discard(r)
+        switch r.kind {
+        case "workspace": await chooseWorkspace(URL(fileURLWithPath: r.workspace))
+        case "telegram":
+            if r.enabled {
+                telegramIDs = r.telegramIDs
+                telegramToken = r.token
+                await applyTelegram()
+            } else {
+                await setTelegramActive(false)
+            }
+        case "github":
+            if r.enabled {
+                githubUser = r.githubUser
+                githubToken = r.token
+                await applyGithub()
+            } else {
+                await setGithubActive(false)
+            }
+        default: await setWeather(r.enabled)
+        }
+    }
+
+    /// Turns GitHub off without deleting the saved token.
+    func setGithubActive(_ on: Bool) async {
+        await withEngineRestart(on ? "GitHub attivo." : "GitHub in pausa: il token resta salvato.", { _, _ in }, mutate: { $0.githubEnabled = on })
+    }
 }

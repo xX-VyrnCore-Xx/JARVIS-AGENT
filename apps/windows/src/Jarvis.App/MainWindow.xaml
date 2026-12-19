@@ -82,6 +82,7 @@
             <local:DashboardView x:Name="Dashboard" />
             <local:ChatView x:Name="Chat" Visibility="Collapsed" />
             <local:ToolsView x:Name="Tools" Visibility="Collapsed" />
+            <local:SettingsView x:Name="SettingsPage" Visibility="Collapsed" />
         </Grid>
         <!-- Status bar, as on macOS: a hairline of cyan above the link state on the left and the app version on the right. -->
         <Border Grid.Row="2" Height="30" Padding="16,0" Background="#B3050F1C" BorderBrush="#4040C7F4" BorderThickness="0,1,0,0"

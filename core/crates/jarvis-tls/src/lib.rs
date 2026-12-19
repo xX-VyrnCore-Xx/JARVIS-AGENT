@@ -7,7 +7,6 @@
 //!   fingerprint bound by a redeemed pairing code may call anything but `PairingService.Pair`.
 
 use std::io::Write;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -86,10 +85,9 @@ impl Identity {
     /// Writes `<dir>/<name>.cert.der` (0644) and `<dir>/<name>.key.der` (0600).
     pub fn save(&self, dir: &Path, name: &str) -> Result<(), TlsError> {
         std::fs::write(dir.join(format!("{name}.cert.der")), &self.cert_der)?;
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        let mut f = jarvis_crypto::fsperm::owner_only(&mut opts)
             .open(dir.join(format!("{name}.key.der")))?;
         f.write_all(&self.key_der)?;
         f.sync_all()?;
@@ -99,7 +97,7 @@ impl Identity {
     /// Loads an identity, refusing a key file readable by group or others.
     pub fn load(dir: &Path, name: &str) -> Result<Self, TlsError> {
         let key_path = dir.join(format!("{name}.key.der"));
-        if std::fs::metadata(&key_path)?.permissions().mode() & 0o077 != 0 {
+        if jarvis_crypto::fsperm::is_exposed(&key_path)? {
             return Err(TlsError::Permissions);
         }
         Ok(Self {
