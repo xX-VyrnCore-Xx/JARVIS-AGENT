@@ -13,23 +13,28 @@ import json
 import os
 import sys
 import wave
+from functools import cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_TEXT = 1200
 LANGS = {"it", "en"}
-_tts = None
+
+
+@cache
+def _model():
+    """The XTTS model, loaded on first use (the import is heavy)."""
+    from TTS.api import TTS  # noqa: PLC0415
+
+    return TTS("tts_models/multilingual/multi-dataset/xtts_v2")
 
 
 def synth(text: str, language: str) -> bytes:
-    """Returns a mono 16-bit WAV. The model loads on first use."""
-    global _tts
-    if _tts is None:
-        from TTS.api import TTS  # heavy import: only when speaking
-
-        _tts = TTS("tts_models/multilingual/multi-dataset/xtts_v2")
+    """Returns a mono 16-bit WAV."""
     ref = os.environ["JARVIS_XTTS_REFERENCE"]
-    samples = _tts.tts(text=text, speaker_wav=ref, language=language)
-    pcm = b"".join(int(max(-1.0, min(1.0, s)) * 32767).to_bytes(2, "little", signed=True) for s in samples)
+    samples = _model().tts(text=text, speaker_wav=ref, language=language)
+    pcm = b"".join(
+        int(max(-1.0, min(1.0, s)) * 32767).to_bytes(2, "little", signed=True) for s in samples
+    )
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:
         w.setnchannels(1)
