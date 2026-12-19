@@ -364,9 +364,9 @@ final class DashboardViewModel {
     }
 
     /// Asks the Core for a one-time pairing code; the code lives only in memory and is cleared by the caller.
-    func createPairingCode(device: String) async -> String? {
+    func createPairingCode(device: String, principal: String? = nil) async -> String? {
         guard let connection else { return nil }
-        do { return try await connection.createPairing(device: device) } catch { panelNote = friendlyPanel(error); return nil }
+        do { return try await connection.createPairing(device: device, principal: principal) } catch { panelNote = friendlyPanel(error); return nil }
     }
 
     func setPolicy(_ p: AutonomyInfo) async {

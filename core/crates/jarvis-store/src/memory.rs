@@ -109,7 +109,12 @@ fn ctx(id: Uuid, revision: i64) -> Vec<u8> {
 }
 
 impl Store {
-    fn seal_memory(&self, id: Uuid, revision: i64, text: &str) -> Result<Vec<u8>, StoreError> {
+    pub(crate) fn seal_memory(
+        &self,
+        id: Uuid,
+        revision: i64,
+        text: &str,
+    ) -> Result<Vec<u8>, StoreError> {
         match &self.cipher {
             None => Ok(text.as_bytes().to_vec()),
             Some(c) => c

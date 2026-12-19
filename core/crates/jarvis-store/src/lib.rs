@@ -31,6 +31,7 @@ mod security;
 mod skills;
 mod snapshot;
 mod stream;
+mod sync;
 mod tombstone;
 mod tool_run;
 
@@ -59,6 +60,7 @@ pub use security::PrincipalKind;
 pub use skills::{Proposal, Source};
 pub use snapshot::{SnapRun, SnapTask, Snapshot};
 pub use stream::{StreamBounds, StreamEvent};
+pub use sync::{SyncApplied, SyncMemory, SyncSnapshot};
 pub use tombstone::Tombstone;
 pub use tool_run::{NewRun, RunRow};
 

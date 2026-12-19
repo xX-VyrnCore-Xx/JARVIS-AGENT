@@ -369,8 +369,8 @@ actor CoreConnection {
     }
 
     /// A one-time pairing code (valid five minutes) for a new remote device. Shown once; the Core never logs it.
-    func createPairing(device: String) async throws -> String {
-        var req = Jarvis_V1_ControlRequest(); req.action = .createPairing; req.principalID = ownerPrincipal; req.reason = "owner pairs the device \(device.prefix(60))"
+    func createPairing(device: String, principal: String? = nil) async throws -> String {
+        var req = Jarvis_V1_ControlRequest(); req.action = .createPairing; req.principalID = principal ?? ownerPrincipal; req.reason = "owner pairs the device \(device.prefix(60))"
         var options = CallOptions.defaults; options.timeout = .seconds(5)
         return try await Jarvis_V1_ControlService.Client(wrapping: client).apply(req, options: options).pairingCode
     }

@@ -212,6 +212,8 @@ struct LocalRuntime: Sendable {
         if state.remoteEnabled, let ip = state.remoteAddress, !ip.isEmpty {
             _ = try run(coreBin, ["ensure-identity", paths.identity.path], step: "Identità del Core")
             args += ["--remote-listen", "\(ip):\(state.remotePort)", "--identity-dir", paths.identity.path]
+            // The owner's Windows Core may exchange memory with this one (ADR-049): it pairs as this principal, which can do nothing else.
+            args += ["--sync-serve-principal", "sync-peer"]
         }
         if state.nimEnabled, FileManager.default.fileExists(atPath: paths.nimKey.path) {
             args += ["--nim-key-file", paths.nimKey.path, "--nim-model", state.nimModel, "--nim-accept-notice"]

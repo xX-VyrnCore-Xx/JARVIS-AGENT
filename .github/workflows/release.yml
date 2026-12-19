@@ -46,7 +46,7 @@ jobs:
           PFX_BASE64: ${{ secrets.JARVIS_PFX_BASE64 }}
           JARVIS_PFX_PASSWORD: ${{ secrets.JARVIS_PFX_PASSWORD }}
         run: |
-          choco install innosetup -y --no-progress
+          choco install innosetup protoc -y --no-progress
           $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
           if ($env:PFX_BASE64) {
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_BASE64))

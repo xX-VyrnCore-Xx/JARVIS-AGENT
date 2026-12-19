@@ -16,12 +16,13 @@ public sealed partial class MainWindow : Window
     private readonly ShellModel _shell;
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _sync = new() { Interval = TimeSpan.FromSeconds(5) };
-    private readonly DeviceIdentity? _identity;
-    private readonly GrpcChannel? _channel;
-    private readonly ChatSession? _chat;
-    private readonly DashboardSession? _dashboard;
-    private readonly ToolSession? _tools;
-    private readonly DeviceWorker? _deviceWorker;
+    private DeviceIdentity? _identity;
+    private LocalCore? _localCore;
+    private GrpcChannel? _channel;
+    private ChatSession? _chat;
+    private DashboardSession? _dashboard;
+    private ToolSession? _tools;
+    private DeviceWorker? _deviceWorker;
     private readonly OwnerLock _lock;
     private readonly string _lockMarker;
     private bool _updatingLock;
@@ -109,7 +110,18 @@ public sealed partial class MainWindow : Window
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jarvis");
         var identityDir = Path.Combine(dir, "identity");
         var config = ConnectionConfig.Load(identityDir);
-        if (config is null || !PinnedChannel.Tls13Supported)
+        _localCore = PinnedChannel.Tls13Supported ? LocalCore.TryCreate(dir) : null;
+        if (_localCore is not null)
+        {
+            const string starting = "Avvio del Core locale…";
+            Chat.Attach(null, starting);
+            Dashboard.Attach(null, starting);
+            Tools.Attach(null, starting);
+            SettingsPage.Attach(null, "", starting);
+            SettingsPage.LocalCore = _localCore;
+            _ = StartLocalCoreAsync(_localCore, dir, identityDir);
+        }
+        else if (config is null || !PinnedChannel.Tls13Supported)
         {
             Chat.Attach(null, config is null
                 ? "Dispositivo non associato al Core. Esegui: jarvis-device pair --host <ip> --port 7443 --fingerprint <sha256> --code <codice> --identity-dir \"" + identityDir + "\""
@@ -124,29 +136,7 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            _identity = new IdentityStore(identityDir).LoadOrCreate("jarvis-windows");
-            _channel = PinnedChannel.Create(config.Host, config.Port, config.ServerFingerprint, _identity);
-            var dpapi = new DpapiProtector();
-            var store = new JsonReplicaStore(Path.Combine(dir, "chat-cache.bin"), dpapi.Protect, dpapi.Unprotect);
-            _chat = new ChatSession(new CoreChatBackend(new ConversationClient(_channel, config.PrincipalId)), _link, store);
-            Chat.Attach(_chat, null, dir);
-            _dashboard = new DashboardSession(new CoreDashboardBackend(new SystemReader(_channel, config.PrincipalId)), _link);
-            Dashboard.Attach(_dashboard, null);
-            _tools = new ToolSession(new CoreToolBackend(_channel, config.PrincipalId), _link);
-            Tools.Attach(_tools, null);
-            SettingsPage.Attach(_channel, config.PrincipalId, null);
-            _deviceWorker = new DeviceWorker(new DeviceTaskLoop(
-                new CoreDeviceTaskBackend(_channel, _identity.FingerprintHex),
-                new DeviceTaskExecutor([new VolumeGetAdapter(), new VolumeSetAdapter(), new VolumeMuteAdapter(), new WindowLayoutAdapter()])));
-            _ = StartChatAsync();
-            _sync.Tick += async (_, _) =>
-            {
-                await _chat.RefreshAsync();
-                await _chat.RefreshHistoryAsync();
-                Chat.Render();
-                await Dashboard.RefreshAsync();
-            };
-            _sync.Start();
+            AttachConnected(config, dir, identityDir);
         }
 
         // Closing the window keeps JARVIS running (background listening) in the notification area; "Esci" really quits.
@@ -190,9 +180,57 @@ public sealed partial class MainWindow : Window
             _deviceWorker?.Dispose();
             _channel?.Dispose();
             _identity?.Dispose();
+            _localCore?.Dispose();
             Chat.Shutdown();
             _chat?.Dispose();
         };
+    }
+
+    /// <summary>Connects every page to the Core described by <paramref name="config"/>.</summary>
+    private void AttachConnected(ConnectionConfig config, string dir, string identityDir)
+    {
+        _identity = new IdentityStore(identityDir).LoadOrCreate("jarvis-windows");
+        _channel = PinnedChannel.Create(config.Host, config.Port, config.ServerFingerprint, _identity);
+        var dpapi = new DpapiProtector();
+        var store = new JsonReplicaStore(Path.Combine(dir, "chat-cache.bin"), dpapi.Protect, dpapi.Unprotect);
+        _chat = new ChatSession(new CoreChatBackend(new ConversationClient(_channel, config.PrincipalId)), _link, store);
+        Chat.Attach(_chat, null, dir);
+        _dashboard = new DashboardSession(new CoreDashboardBackend(new SystemReader(_channel, config.PrincipalId)), _link);
+        Dashboard.Attach(_dashboard, null);
+        _tools = new ToolSession(new CoreToolBackend(_channel, config.PrincipalId), _link);
+        Tools.Attach(_tools, null);
+        SettingsPage.Attach(_channel, config.PrincipalId, null);
+        _deviceWorker = new DeviceWorker(new DeviceTaskLoop(
+            new CoreDeviceTaskBackend(_channel, _identity.FingerprintHex),
+            new DeviceTaskExecutor([new VolumeGetAdapter(), new VolumeSetAdapter(), new VolumeMuteAdapter(), new WindowLayoutAdapter()])));
+        _ = StartChatAsync();
+        _sync.Tick += async (_, _) =>
+        {
+            await _chat.RefreshAsync();
+            await _chat.RefreshHistoryAsync();
+            Chat.Render();
+            await Dashboard.RefreshAsync();
+        };
+        _sync.Start();
+    }
+
+    /// <summary>Starts this PC's own Core (ADR-049) in the background and connects the pages once it answers.</summary>
+    private async Task StartLocalCoreAsync(LocalCore core, string dir, string identityDir)
+    {
+        try
+        {
+            var config = await Task.Run(() => core.StartAsync(identityDir));
+            AttachConnected(config, dir, identityDir);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("LocalCore.StartAsync", ex);
+            var why = "Core locale non avviato: " + ex.Message;
+            Chat.Attach(null, why);
+            Dashboard.Attach(null, why);
+            Tools.Attach(null, why);
+            SettingsPage.Attach(null, "", why);
+        }
     }
 
     /// <summary>Brings the window back from the notification area (also used by a second launch).</summary>

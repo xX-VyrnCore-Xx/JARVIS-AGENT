@@ -10,7 +10,9 @@ The icon and the wizard images are generated here, so the repository holds no bi
 param(
     [string] $Output = (Join-Path ([IO.Path]::GetTempPath()) 'jarvis-installer'),
     [string] $Version = '0.1.0',
-    [string] $PfxPath
+    [string] $PfxPath,
+    # Where the PostgreSQL binaries are downloaded and kept between builds (not deleted with $Output).
+    [string] $PostgresCache = (Join-Path ([IO.Path]::GetTempPath()) 'jarvis-pg-cache')
 )
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
@@ -68,6 +70,40 @@ dotnet publish (Join-Path $root 'src/Jarvis.App/Jarvis.App.csproj') -c Release -
 if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
 if (Test-Path (Join-Path $root '../../.git')) { git -C $root checkout -- '*packages.lock.json' 2>$null }
 if (-not (Test-Path (Join-Path $publish 'Jarvis.App.exe'))) { throw 'Jarvis.App.exe missing from the publish output' }
+
+# --- the Core and its private PostgreSQL (ADR-049): the Windows client runs its own Core, no Mac needed -------------------
+# PostgreSQL binaries: EnterpriseDB's official zip, pinned by SHA-256. Only bin, lib and share are shipped.
+$pgUrl = 'https://get.enterprisedb.com/postgresql/postgresql-16.9-1-windows-x64-binaries.zip'
+$pgSha256 = '304eb7dab70717015c4fd09986122e470d53a57a3a2b443d31e2c1d83d88db88'
+$pgRoot = Join-Path $PostgresCache 'pgsql'
+$pgStamp = Join-Path $PostgresCache "extracted-$pgSha256"
+if (-not ((Test-Path (Join-Path $pgRoot 'bin/initdb.exe')) -and (Test-Path $pgStamp))) {
+    if (Test-Path $PostgresCache) { Remove-Item $PostgresCache -Recurse -Force }
+    New-Item -ItemType Directory -Force $PostgresCache | Out-Null
+    $zip = Join-Path $PostgresCache 'postgresql.zip'
+    Invoke-WebRequest -Uri $pgUrl -OutFile $zip -UseBasicParsing
+    $got = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($got -ne $pgSha256) { throw "PostgreSQL archive hash mismatch: $got" }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+    try {
+        foreach ($e in $archive.Entries) {
+            if ($e.FullName -notmatch '^pgsql/(bin|lib|share)/' -or $e.FullName.EndsWith('/')) { continue }
+            $dest = Join-Path $PostgresCache $e.FullName
+            New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $dest, $true)
+        }
+    } finally { $archive.Dispose() }
+    Remove-Item $zip -Force
+    New-Item -ItemType File $pgStamp | Out-Null
+}
+Copy-Item $pgRoot (Join-Path $publish 'postgres') -Recurse
+$coreDir = Resolve-Path (Join-Path $root '../../core')
+Push-Location $coreDir
+try { cargo build --release -p jarvis-core; if ($LASTEXITCODE -ne 0) { throw 'cargo build of the Core failed' } } finally { Pop-Location }
+New-Item -ItemType Directory -Force (Join-Path $publish 'core') | Out-Null
+Copy-Item (Join-Path $coreDir 'target/release/jarvis-core.exe') (Join-Path $publish 'core/jarvis-core.exe')
+if (-not (Test-Path (Join-Path $publish 'postgres/bin/initdb.exe'))) { throw 'PostgreSQL missing from the publish output' }
 
 # --- the setup wizard ---------------------------------------------------------------------------------------------------
 $iscc = @("$env:ProgramFiles\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1

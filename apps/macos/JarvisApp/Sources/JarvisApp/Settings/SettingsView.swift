@@ -770,6 +770,13 @@ private struct RemotePane: View {
                         Task { code = await model.createPairingCode(device: name) }
                     }.disabled(deviceName.trimmingCharacters(in: .whitespaces).range(of: "^[A-Za-z0-9._-]{2,64}$", options: .regularExpression) == nil)
                 }
+                HStack {
+                    Button("Codice per sincronizzare il Core Windows") {
+                        Task { code = await model.createPairingCode(device: "sync", principal: "sync-peer") }
+                    }
+                    Text("Memoria e personalizzazione si allineano tra i due Core; segreti e approvazioni restano su ciascuna macchina.")
+                        .font(DS.Typeface.caption).foregroundStyle(DS.Palette.textSecondary)
+                }
                 if let code {
                     Text(code).font(.system(size: 22, weight: .medium, design: .monospaced)).textSelection(.enabled)
                     Text("Vale 5 minuti e una sola volta. Inseriscilo sul nuovo dispositivo insieme all'impronta qui sopra; poi lo trovi in Sicurezza, dove puoi revocarlo.")

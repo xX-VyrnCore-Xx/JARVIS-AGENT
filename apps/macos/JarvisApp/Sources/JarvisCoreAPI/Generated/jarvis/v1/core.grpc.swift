@@ -8477,3 +8477,191 @@ extension Jarvis_V1_SettingsService.ClientProtocol {
         )
     }
 }
+
+// MARK: - jarvis.v1.SyncService
+
+/// Namespace containing generated types for the "jarvis.v1.SyncService" service.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+public enum Jarvis_V1_SyncService: Sendable {
+    /// Service descriptor for the "jarvis.v1.SyncService" service.
+    public static let descriptor = GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.SyncService")
+    /// Namespace for method metadata.
+    public enum Method: Sendable {
+        /// Namespace for "Exchange" metadata.
+        public enum Exchange: Sendable {
+            /// Request type for "Exchange".
+            public typealias Input = Jarvis_V1_SyncBundle
+            /// Response type for "Exchange".
+            public typealias Output = Jarvis_V1_SyncBundle
+            /// Descriptor for "Exchange".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.SyncService"),
+                method: "Exchange",
+                type: .unary
+            )
+        }
+        /// Descriptors for all methods in the "jarvis.v1.SyncService" service.
+        public static let descriptors: [GRPCCore.MethodDescriptor] = [
+            Exchange.descriptor
+        ]
+    }
+}
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension GRPCCore.ServiceDescriptor {
+    /// Service descriptor for the "jarvis.v1.SyncService" service.
+    public static let jarvis_v1_SyncService = GRPCCore.ServiceDescriptor(fullyQualifiedService: "jarvis.v1.SyncService")
+}
+
+// MARK: jarvis.v1.SyncService (client)
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_SyncService {
+    /// Generated client protocol for the "jarvis.v1.SyncService" service.
+    ///
+    /// You don't need to implement this protocol directly, use the generated
+    /// implementation, ``Client``.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > SyncService (ADR-049): the two Cores of one owner (Mac and Windows) exchange memory and the personalization switch over
+    /// > mutually authenticated TLS. Only a device paired as the dedicated sync principal, which holds the single action
+    /// > `sync.exchange`, may call it. Secrets, keys, tokens, approvals and audit records are never part of a bundle.
+    /// > The merge is idempotent: newest revision wins, a deletion on either side is final.
+    public protocol ClientProtocol: Sendable {
+        /// Call the "Exchange" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_SyncBundle` message.
+        ///   - serializer: A serializer for `Jarvis_V1_SyncBundle` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_SyncBundle` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func exchange<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_SyncBundle>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_SyncBundle>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_SyncBundle>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SyncBundle>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+    }
+
+    /// Generated client for the "jarvis.v1.SyncService" service.
+    ///
+    /// The ``Client`` provides an implementation of ``ClientProtocol`` which wraps
+    /// a `GRPCCore.GRPCCClient`. The underlying `GRPCClient` provides the long-lived
+    /// means of communication with the remote peer.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > SyncService (ADR-049): the two Cores of one owner (Mac and Windows) exchange memory and the personalization switch over
+    /// > mutually authenticated TLS. Only a device paired as the dedicated sync principal, which holds the single action
+    /// > `sync.exchange`, may call it. Secrets, keys, tokens, approvals and audit records are never part of a bundle.
+    /// > The merge is idempotent: newest revision wins, a deletion on either side is final.
+    public struct Client<Transport>: ClientProtocol where Transport: GRPCCore.ClientTransport {
+        private let client: GRPCCore.GRPCClient<Transport>
+
+        /// Creates a new client wrapping the provided `GRPCCore.GRPCClient`.
+        ///
+        /// - Parameters:
+        ///   - client: A `GRPCCore.GRPCClient` providing a communication channel to the service.
+        public init(wrapping client: GRPCCore.GRPCClient<Transport>) {
+            self.client = client
+        }
+
+        /// Call the "Exchange" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Jarvis_V1_SyncBundle` message.
+        ///   - serializer: A serializer for `Jarvis_V1_SyncBundle` messages.
+        ///   - deserializer: A deserializer for `Jarvis_V1_SyncBundle` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func exchange<Result>(
+            request: GRPCCore.ClientRequest<Jarvis_V1_SyncBundle>,
+            serializer: some GRPCCore.MessageSerializer<Jarvis_V1_SyncBundle>,
+            deserializer: some GRPCCore.MessageDeserializer<Jarvis_V1_SyncBundle>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SyncBundle>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Jarvis_V1_SyncService.Method.Exchange.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+    }
+}
+
+// Helpers providing default arguments to 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_SyncService.ClientProtocol {
+    /// Call the "Exchange" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Jarvis_V1_SyncBundle` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func exchange<Result>(
+        request: GRPCCore.ClientRequest<Jarvis_V1_SyncBundle>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SyncBundle>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.exchange(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Jarvis_V1_SyncBundle>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Jarvis_V1_SyncBundle>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}
+
+// Helpers providing sugared APIs for 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Jarvis_V1_SyncService.ClientProtocol {
+    /// Call the "Exchange" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func exchange<Result>(
+        _ message: Jarvis_V1_SyncBundle,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Jarvis_V1_SyncBundle>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Jarvis_V1_SyncBundle>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.exchange(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}

@@ -22,12 +22,14 @@ pub mod kek;
 mod memory;
 mod memory_embed;
 pub mod news;
+pub mod pg_local;
 pub mod proactive;
 pub mod remote;
 mod security_svc;
 mod service;
 mod settings_svc;
 mod stream;
+pub mod sync_svc;
 mod system;
 pub mod telegram;
 /// Mutually authenticated TLS with pinning; the code lives in `jarvis-tls` so clients can share it without the Core.
