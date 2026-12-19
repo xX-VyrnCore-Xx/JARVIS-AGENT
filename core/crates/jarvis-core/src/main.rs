@@ -775,6 +775,7 @@ async fn main() -> std::process::ExitCode {
                         "tool.github.issue.comment",
                         "tool.github.issue.close",
                         "tool.github.pull.close",
+                        "tool.github.pull.merge",
                         "tool.approve",
                         "tool.cancel",
                         "tool.runs.read",

@@ -68,6 +68,26 @@ pub fn valid_text(s: &str) -> bool {
             .any(|c| c.is_control() && !matches!(c, '\n' | '\t' | '\r'))
 }
 
+/// `merge` (default), `squash` or `rebase`.
+#[must_use]
+pub fn merge_method(s: &str) -> Option<&'static str> {
+    match s.trim() {
+        "" | "merge" => Some("merge"),
+        "squash" => Some("squash"),
+        "rebase" => Some("rebase"),
+        _ => None,
+    }
+}
+
+/// Whether GitHub says the pull request was merged.
+#[must_use]
+pub fn merged(json: &str) -> bool {
+    serde_json::from_str::<Value>(json)
+        .ok()
+        .and_then(|v| v.get("merged").and_then(Value::as_bool))
+        .unwrap_or(false)
+}
+
 /// `private` (default) or `public`.
 #[must_use]
 pub fn visibility_is_public(s: &str) -> Option<bool> {
@@ -124,6 +144,14 @@ pub fn preview(tool: &str, a: &dyn Fn(&str) -> String) -> Option<String> {
             a("repo"),
             a("number")
         ),
+        "github.pull.merge" => {
+            let method = merge_method(&a("method"))?;
+            format!(
+                "UNISCE la pull request {}#{} nel ramo di destinazione ({method}). Non si annulla da JARVIS (si può solo ripristinare da GitHub)\n",
+                a("repo"),
+                a("number")
+            )
+        }
         "github.pull.close" => format!(
             "Chiude senza unire la pull request {}#{} (si può riaprire da GitHub)\n",
             a("repo"),
@@ -155,6 +183,9 @@ pub fn args_ok(tool: &str, owner: &str, a: &dyn Fn(&str) -> String) -> bool {
                 && valid_text(&a("body"))
         }
         "github.issue.close" | "github.pull.close" => repo(a) && valid_number(&a("number")),
+        "github.pull.merge" => {
+            repo(a) && valid_number(&a("number")) && merge_method(&a("method")).is_some()
+        }
         _ => false,
     }
 }

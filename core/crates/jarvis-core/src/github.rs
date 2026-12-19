@@ -1,6 +1,6 @@
 //! GitHub connector (ADR-045): reads (`github.repos.list`, `github.issues.list`, `github.pulls.list`) and writes the owner
 //! approves one by one (`github.repo.create`, `github.issue.create`, `github.issue.comment`, `github.issue.close`,
-//! `github.pull.close`). There is deliberately no delete, merge or push tool.
+//! `github.pull.close`, `github.pull.merge`). There is deliberately no delete, push or settings tool.
 //!
 //! Rules that hold for every call:
 //! - the destination `api.github.com` must be registered and enabled by the owner, and every call is decided and audited by
@@ -299,6 +299,11 @@ impl Daemon {
                 format!("/repos/{repo}/issues/{number}"),
                 serde_json::json!({"state": "closed", "state_reason": "completed"}),
             ),
+            "github.pull.merge" => (
+                "PUT",
+                format!("/repos/{repo}/pulls/{number}/merge"),
+                serde_json::json!({"merge_method": gh::merge_method(&arg(args, "method")).unwrap_or("merge")}),
+            ),
             "github.pull.close" => (
                 "PATCH",
                 format!("/repos/{repo}/pulls/{number}"),
@@ -320,12 +325,20 @@ impl Daemon {
             401 => return Err((false, "github_token_rejected")),
             403 => return Err((false, "github_denied")),
             404 => return Err((false, "github_not_found")),
+            405 | 409 => return Err((false, "github_not_mergeable")),
             410 => return Err((false, "github_gone")),
             422 => return Err((false, "github_rejected_the_fields")),
             s if s >= 500 => return Err((true, "github_error_not_confirmed")),
             _ => return Err((false, "github_refused")),
         }
         let url = gh::html_url(&text).unwrap_or_default();
+        if tool == "github.pull.merge" {
+            return if gh::merged(&text) {
+                Ok(format!("Pull request {repo}#{number} unita."))
+            } else {
+                Err((true, "merge_not_confirmed"))
+            };
+        }
         match tool {
             "github.repo.create" => Ok(format!("Repository creato: {url}")),
             "github.issue.create" => Ok(format!("Issue creata: {url}")),

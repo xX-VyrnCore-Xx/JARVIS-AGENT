@@ -104,6 +104,10 @@ async fn server() -> (u16, Arc<Mutex<Vec<Seen>>>) {
                         r#"{"state":"open","html_url":"https://github.com/me/alpha/pull/7"}"#
                             .to_owned(),
                     )
+                } else if line.starts_with("PUT /repos/me/alpha/pulls/7/merge") {
+                    (200, r#"{"merged":true}"#.to_owned())
+                } else if line.starts_with("PUT /repos/me/alpha/pulls/8/merge") {
+                    (405, "{}".to_owned())
                 } else if line.starts_with("POST /user/repos") {
                     (
                         201,
@@ -290,7 +294,19 @@ async fn writes_carry_exactly_the_approved_fields_and_repositories_are_private_b
         Err((true, "state_not_confirmed"))
     );
 
+    let merge = a(&[("repo", "me/alpha"), ("number", "7"), ("method", "squash")]);
+    assert_eq!(
+        d.github_write("github.pull.merge", &merge).await.unwrap(),
+        "Pull request me/alpha#7 unita."
+    );
+    let blocked = a(&[("repo", "me/alpha"), ("number", "8")]);
+    assert_eq!(
+        d.github_write("github.pull.merge", &blocked).await,
+        Err((false, "github_not_mergeable"))
+    );
     let s = seen.lock().unwrap().clone();
+    let merged: serde_json::Value = serde_json::from_str(&s[s.len() - 2].body).unwrap();
+    assert_eq!(merged["merge_method"], "squash");
     let create: serde_json::Value = serde_json::from_str(&s[0].body).unwrap();
     assert_eq!(s[0].line, "POST /user/repos HTTP/1.1");
     assert_eq!(

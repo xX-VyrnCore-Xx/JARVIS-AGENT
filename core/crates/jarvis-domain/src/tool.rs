@@ -311,6 +311,26 @@ pub const MANIFESTS: &[ToolManifest] = &[
         max_output_bytes: 2 * 1024,
     },
     ToolManifest {
+        name: "github.pull.merge",
+        version: 1,
+        inputs: &[
+            GH_REPO,
+            GH_NUMBER,
+            Field {
+                name: "method",
+                required: false,
+                max_len: 8,
+            },
+        ],
+        side_effect: SideEffect::External,
+        risk: Risk::High,
+        timeout_ms: 20_000,
+        idempotent: false,
+        dry_run: true,
+        verification: "the provider reports the pull request as merged",
+        max_output_bytes: 2 * 1024,
+    },
+    ToolManifest {
         name: "fs.list",
         version: 1,
         inputs: &[PATH],

@@ -154,10 +154,11 @@ const GITHUB_NOTE: &str = "If the owner asks you to act on their GitHub, finish 
     github.issue.create {\"repo\":\"owner/name\",\"title\",\"body\"}; \
     github.issue.comment {\"repo\",\"number\",\"body\"}; \
     github.issue.close {\"repo\",\"number\"} (marks it resolved); \
-    github.pull.close {\"repo\",\"number\"} (closes without merging). \
+    github.pull.close {\"repo\",\"number\"} (closes without merging); \
+    github.pull.merge {\"repo\",\"number\",\"method\" (\"merge\" unless the owner said squash or rebase)}. \
     All values are strings and the repository must be one of the owner's own. Ask for what is missing. \
     This only proposes: the owner approves it afterwards, you cannot do it yourself, and you must not say it was done. \
-    You cannot delete, merge or push.";
+    You cannot delete or push.";
 
 /// What the assistant is told about itself and the present moment, on every request: identity, local time, and the state of
 /// the Core and its network. Only facts the Core really holds; it never claims more.
