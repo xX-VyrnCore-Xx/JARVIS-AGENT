@@ -1,7 +1,10 @@
+#[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
 use std::sync::{Arc, PoisonError, RwLock};
 
+#[cfg(unix)]
+use jarvis_contracts::v1::worker_service_server::WorkerServiceServer;
 use jarvis_contracts::v1::{
     Connectivity, RuntimePhase, agent_service_server::AgentServiceServer,
     automation_service_server::AutomationServiceServer,
@@ -10,12 +13,14 @@ use jarvis_contracts::v1::{
     event_service_server::EventServiceServer, health_service_server::HealthServiceServer,
     memory_service_server::MemoryServiceServer, pairing_service_server::PairingServiceServer,
     security_service_server::SecurityServiceServer, system_service_server::SystemServiceServer,
-    tool_service_server::ToolServiceServer, worker_service_server::WorkerServiceServer,
+    tool_service_server::ToolServiceServer,
 };
 use jarvis_domain::{Clock, DomainError, RuntimeStatus};
 use jarvis_store::{Store, StoreError};
 use time::{Duration, OffsetDateTime};
+#[cfg(unix)]
 use tokio::net::{UnixListener, UnixStream};
+#[cfg(unix)]
 use tokio_stream::wrappers::UnixListenerStream;
 use tracing::{error, info, warn};
 use uuid::Uuid;
@@ -495,6 +500,7 @@ impl Daemon {
             .map_err(Into::into)
     }
 
+    #[cfg(unix)]
     /// Serves ONLY `WorkerService` on its own private Unix socket (mode 0600, peer-uid checked).
     pub async fn serve_workers(
         self: &Arc<Self>,
@@ -636,6 +642,7 @@ impl Daemon {
         }
     }
 
+    #[cfg(unix)]
     /// Serves gRPC on a Unix socket (mode 0600) until `shutdown` resolves, then runs the
     /// `SHUTTING_DOWN` → `STOPPED` sequence and removes the socket.
     pub async fn serve(
@@ -662,6 +669,56 @@ impl Daemon {
                 *p = Some(std::fs::metadata(socket)?.uid());
             }
         }
+        let r = self
+            .run_serving(UnixListenerStream::new(listener), None, shutdown)
+            .await;
+        let _ = std::fs::remove_file(socket);
+        r
+    }
+    /// Serves the owner's gRPC on a loopback TCP listener, for platforms without Unix sockets (Windows, ADR-049).
+    /// There is no peer credential on TCP, so every call must carry `authorization: Bearer <token>`; the token is compared
+    /// in constant time and a call without it is refused like a peer that is not the owner.
+    ///
+    /// # Errors
+    /// The listener is not bound to a loopback address, or serving failed.
+    pub async fn serve_loopback(
+        self: &Arc<Self>,
+        listener: tokio::net::TcpListener,
+        token: &str,
+        shutdown: impl std::future::Future<Output = ()>,
+    ) -> Result<(), ServeError> {
+        if !listener.local_addr()?.ip().is_loopback() || token.len() < 32 {
+            return Err(ServeError::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "the owner listener must be loopback-only and the token at least 32 characters",
+            )));
+        }
+        self.run_serving(
+            tokio_stream::wrappers::TcpListenerStream::new(listener),
+            Some(Arc::from(token)),
+            shutdown,
+        )
+        .await
+    }
+
+    /// Runs the services on `incoming` until `shutdown` resolves, then the `SHUTTING_DOWN` → `STOPPED` sequence.
+    /// `token` is `Some` for a loopback TCP listener: every call must then carry `authorization: Bearer <token>`.
+    async fn run_serving<I, IO, IE>(
+        self: &Arc<Self>,
+        incoming: I,
+        token: Option<Arc<str>>,
+        shutdown: impl std::future::Future<Output = ()>,
+    ) -> Result<(), ServeError>
+    where
+        I: tokio_stream::Stream<Item = Result<IO, IE>>,
+        IO: tokio::io::AsyncRead
+            + tokio::io::AsyncWrite
+            + tonic::transport::server::Connected
+            + Unpin
+            + Send
+            + 'static,
+        IE: Into<Box<dyn std::error::Error + Send + Sync>>,
+    {
         let svc = Svc::new(self.clone());
         let renewer = self.clone();
         let renew_every = std::time::Duration::from_secs(
@@ -712,6 +769,9 @@ impl Daemon {
         });
         let this = self.clone();
         let result = tonic::transport::Server::builder()
+            .layer(tonic::service::InterceptorLayer::new(
+                crate::service::local_auth(token),
+            ))
             .add_service(CoreServiceServer::new(svc.clone()))
             .add_service(ControlServiceServer::new(svc.clone()))
             .add_service(EventServiceServer::new(svc.clone()))
@@ -734,7 +794,7 @@ impl Daemon {
                 ),
             )
             .add_service(HealthServiceServer::new(svc))
-            .serve_with_incoming_shutdown(UnixListenerStream::new(listener), async move {
+            .serve_with_incoming_shutdown(incoming, async move {
                 tokio::select! {
                     () = shutdown => {}
                     () = this.stopped() => {}
@@ -755,7 +815,6 @@ impl Daemon {
             warn!(error = %e, "could not release the core lease");
         }
         let _ = self.transition(RuntimePhase::Stopped);
-        let _ = std::fs::remove_file(socket);
         result.map_err(Into::into)
     }
 }

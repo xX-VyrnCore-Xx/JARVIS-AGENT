@@ -636,3 +636,9 @@ Owner request: publish only the signed `.exe` for Windows. `release.yml` job `wi
 - **Done (Core, tested on Linux, PostgreSQL 16):** `SettingsService` with validation, owner-only inbox, bound of 8, no token echoed, snapshot from the host app, nothing applied by the Core (`tests/settings.rs`).
 - **Written, NOT run here:** macOS inbox watcher, snapshot publishing, approve/refuse list in Settings → Dispositivi remoti; Windows Impostazioni page (workspace, Telegram, GitHub, weather requests; local XTTS card) and `SettingsRules` with a unit test. Swift and C# compile only in CI; the Windows → Mac round trip over real mTLS was never exercised.
 - **Not covered:** connector API keys other than Telegram/GitHub; picking a folder on the Mac from Windows (the path is typed).
+
+## Windows Core (ADR-049, slices 1-2, 2026-12-19)
+- Done and tested on Linux/PG16: `jarvis-crypto::fsperm`, store host rule, `Daemon::serve_loopback` + `tests/loopback.rs`, `--pg-host/--pg-port/--pg-password-file/--owner-endpoint-file` flags. Unix behaviour unchanged (daemon 28/28, remote 13/13, backup 9/9, settings 1/1).
+- Compiled only: `cargo check --target x86_64-pc-windows-gnu -p jarvis-core` clean (lib and binary). Never executed on Windows.
+- Not done: DPAPI key-encryption key, PostgreSQL bundled in the installer, worker sockets on Windows, peer sync (settings and memory), client wiring.
+
