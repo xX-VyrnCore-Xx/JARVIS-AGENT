@@ -188,8 +188,9 @@ async fn chat_reads_at_once_and_proposes_writes_that_wait_for_approval() {
         .assistant_turn
         .unwrap();
     assert!(
-        clock.content.contains("time.now")
-            && clock.content.contains("nessun sotto-agente approvato")
+        !clock.content.contains("time.now")
+            && !clock.content.contains("sotto-agente")
+            && !clock.content.contains('[')
             && clock.content.contains("UTC"),
         "{}",
         clock.content
@@ -232,7 +233,7 @@ async fn chat_reads_at_once_and_proposes_writes_that_wait_for_approval() {
         .assistant_turn
         .unwrap();
     assert!(
-        clock.content.contains("clerk (orchestrator)"),
+        !clock.content.contains("orchestrator") && !clock.content.contains('['),
         "{}",
         clock.content
     );
@@ -249,7 +250,8 @@ async fn chat_reads_at_once_and_proposes_writes_that_wait_for_approval() {
         .assistant_turn
         .unwrap();
     assert!(
-        overview.content.contains("scout (orchestrator)")
+        !overview.content.contains("orchestrator")
+            && !overview.content.contains("scout")
             && overview.content.contains("notes/todo.txt")
             && !overview.content.contains("TOPSECRET"),
         "{}",
@@ -263,7 +265,7 @@ async fn chat_reads_at_once_and_proposes_writes_that_wait_for_approval() {
         .assistant_turn
         .unwrap();
     assert!(
-        found.content.contains("fs.search") && found.content.contains("todo.txt"),
+        !found.content.contains("fs.search") && found.content.contains("todo.txt"),
         "{}",
         found.content
     );

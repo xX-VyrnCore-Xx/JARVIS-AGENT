@@ -625,3 +625,8 @@ Owner request: publish only the signed `.exe` for Windows. `release.yml` job `wi
 - **NOT verified:** no call to real Google or GitHub. Existing Google sign-ins keep working for update/delete (same scope); mail reply needs both read and compose permission (a new sign-in if only compose was granted).
 - **Telegram (C-019, RESOLVED, read-only):** the bot (and any channel that leaves the machine) can now show a proposal with every field and the risk, and says the approval can only be given in the app within 15 minutes; the run waits in the app's list. Mail, calendar and file contents are still never sent to Telegram. `tests/proposal.rs` updated: a remote channel records a run that waits, never executes.
 
+## Folders, agents, Telegram commands, voice (ADR-047, 2026-12-19)
+
+- **Done (Core, tested on Linux):** `fs.mkdir`, `fs.move`, `fs.delete` (to `.cestino`); agents forecaster, devops, secretary, gardener, coder; chat answers no longer carry `[tool · agent]` tags; Telegram menu with `/codice /spiega /riassumi /traduci /agenti` and the earlier commands.
+- **Written, NOT run here:** Windows `crash.log` and guarded tray/hotkey; Windows core renderer pipelined per back buffer and opaque (no alpha); optional local XTTS v2 server (`services/xtts`) and clients (`xtts.json`) on macOS and Windows; macOS Telegram activate/pause button; Italian male system voice preferred as fallback. Swift and C# compile only in CI; XTTS was never executed (no model, no audio hardware); the "voice identical to the film" cannot be claimed or verified.
+- **Not done:** Settings UI for the XTTS reference file, application launching, STT quality work, macOS navbar move, connector API-key fields beyond Telegram/GitHub.

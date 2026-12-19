@@ -8,9 +8,9 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid Grid.Row="0" MinHeight="200">
-            <!-- Behind the core, at the bottom of its area, like the platform on macOS. -->
-            <local:Pedestal HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,-18" />
             <SwapChainPanel x:Name="Panel" SizeChanged="OnPanelSizeChanged" />
+            <!-- The core is drawn opaque (see WindowRenderer), so the platform sits in front of it, at the bottom of its area, like on macOS. -->
+            <local:Pedestal HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,-18" />
             <Grid x:Name="Fallback" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Width="160" Height="160">
                 <Ellipse x:Name="RingOuter" StrokeThickness="2" />
                 <Ellipse x:Name="RingMid" StrokeThickness="3" Margin="24" />

@@ -24,12 +24,34 @@ public partial class App : Application
             Environment.Exit(0);
         }
 
+        // A crash on open must leave a trace the owner can read instead of vanishing silently.
+        UnhandledException += (_, e) =>
+        {
+            CrashLog.Write("UnhandledException", e.Exception);
+            e.Handled = true;
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashLog.Write("AppDomain", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            CrashLog.Write("Task", e.Exception);
+            e.SetObserved();
+        };
+
         InitializeComponent();
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _window = new MainWindow();
+        try
+        {
+            _window = new MainWindow();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("MainWindow", ex);
+            throw;
+        }
+
         var window = _window;
         var queue = DispatcherQueue.GetForCurrentThread();
         SingleInstance.Listen(() => queue.TryEnqueue(window.ShowFromTray), () => queue.TryEnqueue(window.QuitFromTray));

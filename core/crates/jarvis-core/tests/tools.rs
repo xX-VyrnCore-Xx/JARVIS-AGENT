@@ -647,3 +647,118 @@ async fn authorized_file_workflow_with_diff_approval_and_postcondition() {
     core.kill().unwrap();
     core.wait().unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn folders_are_created_moved_and_trashed_inside_the_workspace_only_after_approval() {
+    let cl = Cluster::start();
+    let sock = cl.dir().join("core.sock");
+    let keys = cl.dir().join("keys");
+    let ws = cl.dir().join("ws");
+    let outside = cl.dir().join("outside");
+    std::fs::create_dir_all(&ws).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, ws.join("link")).unwrap();
+    std::fs::write(ws.join("old.txt"), "ciao").unwrap();
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+            .arg("init-keys")
+            .arg(&keys)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    store.migrate().await.unwrap();
+    let t = OffsetDateTime::now_utc();
+    store
+        .register_principal("owner", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    for a in [
+        "tool.fs.mkdir",
+        "tool.fs.move",
+        "tool.fs.delete",
+        "tool.approve",
+    ] {
+        store.add_rule("owner", a, Effect::Allow, t).await.unwrap();
+    }
+    let mut core = spawn_core(&cl, &sock, &keys, &ws);
+    let mut tools = ToolServiceClient::new(connect(&sock).await);
+
+    // Everything outside, absolute or through a link is refused at the proposal.
+    for (tool, args) in [
+        ("fs.mkdir", vec![("path", "../fuori")]),
+        ("fs.mkdir", vec![("path", "/tmp/x")]),
+        ("fs.mkdir", vec![("path", "link/dentro")]),
+        ("fs.delete", vec![("path", "link")]),
+        ("fs.delete", vec![("path", ".")]),
+        ("fs.move", vec![("path", "old.txt"), ("to", "../fuori.txt")]),
+        ("fs.move", vec![("path", "old.txt"), ("to", ".cestino/x")]),
+        ("fs.delete", vec![("path", ".cestino")]),
+    ] {
+        assert!(
+            tools.propose(propose("owner", tool, &args)).await.is_err(),
+            "{tool} {args:?}"
+        );
+    }
+    assert!(!outside.join("fuori").exists() && !outside.join("dentro").exists());
+
+    let run = |tool: &'static str, args: Vec<(&'static str, &'static str)>| {
+        let mut tools = tools.clone();
+        async move {
+            let p = tools
+                .propose(propose("owner", tool, &args))
+                .await
+                .unwrap()
+                .into_inner();
+            assert!(p.requires_approval, "{p:?}");
+            // Nothing happens before the approval.
+            let ap = tools
+                .approve(ApproveRequest {
+                    principal_id: "owner".into(),
+                    run_id: p.run_id.clone(),
+                })
+                .await
+                .unwrap()
+                .into_inner();
+            let r = tools
+                .execute(exec("owner", &p.run_id, &ap.approval_id, &ap.nonce))
+                .await
+                .unwrap()
+                .into_inner();
+            (p, r)
+        }
+    };
+    let (p, r) = run("fs.mkdir", vec![("path", "progetti/demo/src")]).await;
+    assert_eq!(r.state, "SUCCEEDED", "{r:?}");
+    assert!(p.diff.contains("progetti/demo/src") && ws.join("progetti/demo/src").is_dir());
+
+    let (_, r) = run(
+        "fs.move",
+        vec![("path", "old.txt"), ("to", "progetti/demo/src/new.txt")],
+    )
+    .await;
+    assert_eq!(r.state, "SUCCEEDED", "{r:?}");
+    assert!(!ws.join("old.txt").exists() && ws.join("progetti/demo/src/new.txt").is_file());
+
+    let (p, r) = run("fs.delete", vec![("path", "progetti/demo")]).await;
+    assert_eq!(
+        (r.state.as_str(), p.risk.as_str()),
+        ("SUCCEEDED", "high"),
+        "{r:?}"
+    );
+    assert!(p.diff.contains("cestino") && !ws.join("progetti/demo").exists());
+    let kept: Vec<_> = std::fs::read_dir(ws.join(".cestino")).unwrap().collect();
+    assert_eq!(
+        kept.len(),
+        1,
+        "removed for good would be a loss: it is in the trash"
+    );
+    let kept = kept[0].as_ref().unwrap().path();
+    assert_eq!(
+        std::fs::read_to_string(kept.join("src/new.txt")).unwrap(),
+        "ciao"
+    );
+    let _ = core.kill();
+    let _ = core.wait();
+}

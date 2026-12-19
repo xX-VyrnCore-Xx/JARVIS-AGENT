@@ -17,7 +17,8 @@ public sealed class WindowRenderer : IDisposable
     private readonly IDXGISwapChain3 _swapChain;
     private readonly ID3D12DescriptorHeap _rtvHeap;
     private readonly uint _rtvSize;
-    private readonly ID3D12CommandAllocator _alloc;
+    private readonly ID3D12CommandAllocator[] _allocs = new ID3D12CommandAllocator[Buffers];
+    private readonly ulong[] _frameFence = new ulong[Buffers];
     private readonly ID3D12GraphicsCommandList _list;
     private ID3D12Resource[] _buffers = [];
     private bool _disposed;
@@ -39,15 +40,21 @@ public sealed class WindowRenderer : IDisposable
             SampleDescription = new SampleDescription(1, 0),
             Scaling = Scaling.Stretch,
             SwapEffect = SwapEffect.FlipSequential,
-            AlphaMode = AlphaMode.Premultiplied,
+            // Opaque on purpose: some GPU/DWM combinations ignore the premultiplied alpha of a composition swap chain and show the
+            // panel as a black square. The clear colour below matches the window background instead, so there is no edge to see.
+            AlphaMode = AlphaMode.Ignore,
         };
         using var sc1 = gpu.Factory.CreateSwapChainForComposition(gpu.Queue, desc);
         _swapChain = sc1.QueryInterface<IDXGISwapChain3>();
         Attach(panelUnknown, _swapChain.NativePointer);
         _rtvHeap = d.CreateDescriptorHeap(new DescriptorHeapDescription(DescriptorHeapType.RenderTargetView, Buffers));
         _rtvSize = d.GetDescriptorHandleIncrementSize(DescriptorHeapType.RenderTargetView);
-        _alloc = d.CreateCommandAllocator(CommandListType.Direct);
-        _list = d.CreateCommandList<ID3D12GraphicsCommandList>(0, CommandListType.Direct, _alloc, null);
+        for (var k = 0; k < _allocs.Length; k++)
+        {
+            _allocs[k] = d.CreateCommandAllocator(CommandListType.Direct);
+        }
+
+        _list = d.CreateCommandList<ID3D12GraphicsCommandList>(0, CommandListType.Direct, _allocs[0], null);
         _list.Close();
         CreateTargets();
     }
@@ -86,16 +93,18 @@ public sealed class WindowRenderer : IDisposable
         var i = _swapChain.CurrentBackBufferIndex;
         var rtv = _rtvHeap.GetCPUDescriptorHandleForHeapStart();
         rtv.Ptr += (nuint)(i * _rtvSize);
-        _alloc.Reset();
-        _list.Reset(_alloc, null);
+        // Only this back buffer's previous frame must be finished: the CPU records the next frame while the GPU draws the last one.
+        _gpu.Wait(_frameFence[i]);
+        _allocs[i].Reset();
+        _list.Reset(_allocs[i], null);
         _list.ResourceBarrierTransition(_buffers[i], ResourceStates.Present, ResourceStates.RenderTarget);
-        _list.ClearRenderTargetView(rtv, new Color4(0f, 0f, 0f, 0f));
+        _list.ClearRenderTargetView(rtv, new Color4(0.0157f, 0.047f, 0.082f, 1f));
         _renderer.Record(_list, rtv, Width, Height, animator.Uniforms(Width, Height, scale), animator.ParticleCount((double)Width * Height, tier));
         _list.ResourceBarrierTransition(_buffers[i], ResourceStates.RenderTarget, ResourceStates.Present);
         _list.Close();
         _gpu.Queue.ExecuteCommandList(_list);
         _swapChain.Present(1, PresentFlags.None).CheckError();
-        _gpu.WaitIdle();
+        _frameFence[i] = _gpu.Signal();
         return System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
     }
 
@@ -114,7 +123,11 @@ public sealed class WindowRenderer : IDisposable
         }
 
         _list.Dispose();
-        _alloc.Dispose();
+        foreach (var a in _allocs)
+        {
+            a.Dispose();
+        }
+
         _rtvHeap.Dispose();
         _swapChain.Dispose();
         _renderer.Dispose();

@@ -156,13 +156,28 @@ public sealed partial class MainWindow : Window
                 AppWindow.Hide();
             }
         };
-        _hotKey = new GlobalHotKey(WinRT.Interop.WindowNative.GetWindowHandle(this), GlobalHotKey.Alt, GlobalHotKey.Space, FocusFromShortcut);
-        if (!_hotKey.Registered)
+        // Shell integrations are optional: if one fails the window still opens, and the reason is written to crash.log.
+        try
         {
-            ShortcutNote.Text = "Alt+Spazio non disponibile: già usata da un'altra app";
+            _hotKey = new GlobalHotKey(WinRT.Interop.WindowNative.GetWindowHandle(this), GlobalHotKey.Alt, GlobalHotKey.Space, FocusFromShortcut);
+            if (!_hotKey.Registered)
+            {
+                ShortcutNote.Text = "Alt+Spazio non disponibile: già usata da un'altra app";
+            }
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("GlobalHotKey", ex);
         }
 
-        _tray = new TrayIcon(WinRT.Interop.WindowNative.GetWindowHandle(this), "JARVIS", ShowFromTray, QuitFromTray);
+        try
+        {
+            _tray = new TrayIcon(WinRT.Interop.WindowNative.GetWindowHandle(this), "JARVIS", ShowFromTray, QuitFromTray);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("TrayIcon", ex);
+        }
 
         Closed += (_, _) =>
         {

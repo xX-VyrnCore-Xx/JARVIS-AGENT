@@ -16,6 +16,14 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
         #expect(WakeWord.match("tavolo marvin servizio") == nil)
     }
 
+    @Test func xttsConfigNeedsATokenAndARealPort() {
+        #expect(XttsConfig.parse(Data(#"{"token":"abc","port":9000}"#.utf8)) == XttsConfig(port: 9000, token: "abc"))
+        #expect(XttsConfig.parse(Data(#"{"token":"abc"}"#.utf8))?.port == 8765)
+        #expect(XttsConfig.parse(Data(#"{"token":""}"#.utf8)) == nil)
+        #expect(XttsConfig.parse(Data(#"{"token":"abc","port":80}"#.utf8)) == nil)
+        #expect(XttsConfig.parse(Data("no".utf8)) == nil)
+    }
+
     @Test func speechDefaultsToItalianUnlessTheTextIsClearlyEnglish() {
         #expect(LocalSpeech.language(of: "Ok.") == "it")
         #expect(LocalSpeech.language(of: "Sono le dieci e mezza.") == "it")

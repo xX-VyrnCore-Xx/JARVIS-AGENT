@@ -32,9 +32,18 @@ public enum LocalSpeech {
     /// English prefers a calm British male system voice (the butler register), then any en-GB voice, then the rest.
     /// This is a generic style, not an imitation of any real person.
     public static let preferredEnglish = ["Daniel", "Oliver", "Arthur"]
+    /// Italian: a calm male system voice when one is installed, so the voice does not flip to a female one between languages.
+    public static let preferredItalian = ["Luca", "Cosimo", "Giorgio"]
+
+    /// Where the optional XTTS settings live (the app's support folder).
+    public static var xttsConfig: XttsConfig? {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("JARVIS")
+        return (try? Data(contentsOf: dir.appendingPathComponent("xtts.json"))).flatMap(XttsConfig.parse)
+    }
 
     public static func voice(language: String, from voices: [AVSpeechSynthesisVoice] = AVSpeechSynthesisVoice.speechVoices()) -> AVSpeechSynthesisVoice? {
         func rank(_ v: AVSpeechSynthesisVoice) -> Int {
+            if language == "it" { return preferredItalian.firstIndex(where: { v.name.hasPrefix($0) }).map { 100 - $0 } ?? 0 }
             guard language == "en" else { return 0 }
             if let i = preferredEnglish.firstIndex(where: { v.name.hasPrefix($0) }), v.language == "en-GB" { return 100 - i }
             return v.language == "en-GB" ? 10 : 0
@@ -49,6 +58,11 @@ public enum LocalSpeech {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { throw Failure.emptyText }
         let lang = forced ?? language(of: clean)
+        if let cfg = xttsConfig, let wav = await XttsClient.synthesize(clean, language: lang, config: cfg),
+            let buffers = XttsClient.buffers(fromWAV: wav), let any = voice(language: lang) ?? AVSpeechSynthesisVoice(language: lang)
+        {
+            return (buffers, any)
+        }
         guard let voice = voice(language: lang) else { throw Failure.noVoice(language: lang) }
         let u = AVSpeechUtterance(string: clean)
         u.voice = voice
