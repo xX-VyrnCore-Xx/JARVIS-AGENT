@@ -183,6 +183,18 @@ pub const MANIFESTS: &[ToolManifest] = &[
         max_output_bytes: 2048,
     },
     ToolManifest {
+        name: "web.search",
+        version: 1,
+        inputs: &[QUERY],
+        side_effect: SideEffect::NetworkRead,
+        risk: Risk::Low,
+        timeout_ms: 15_000,
+        idempotent: true,
+        dry_run: false,
+        verification: "none",
+        max_output_bytes: 2048,
+    },
+    ToolManifest {
         name: "github.repos.list",
         version: 1,
         inputs: &[],

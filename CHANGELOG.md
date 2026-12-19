@@ -12,6 +12,9 @@ Record versioned changes to specifications and future software.
 
 ## Specification
 
+## Unreleased — 2026-12-19 — keyed web search
+- Added: `web.search` (ADR-050, conflict C-019 recorded): keyed web search through Tavily's free plan; key in a 0600 file (`--web-search-key-file`, `--web-search-accept-notice`), egress-audited, four results as title, snippet and host. macOS Settings has a "Ricerca web" card. Paid model providers are not built until the owner sets a budget cap.
+
 ## Unreleased — 2026-12-18 — proactive assistant, mail drafts, README
 - Added: proactive engine (ADR-042) — morning brief, event reminders, security watch (new/revoked device, incident, audit chain), anomaly watch (burst of refused requests, backup older than 7 days or never recorded), suggestions from repeated tool failures stored as improvement proposals; opt-in flags `--proactive-brief-at`, `--proactive-remind-min`, `--proactive-security`, `--proactive-learn`, delivered on Telegram; macOS Settings switches.
 - Added: `calendar.event.create` and `gmail.draft.create` (ADR-040), approval-bound, never send; chat may propose both. New optional Google scope `gmail.compose`.

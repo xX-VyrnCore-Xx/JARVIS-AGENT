@@ -120,6 +120,8 @@ final class SetupModel {
     var githubToken = ""
     var githubUser = ""
     var hasGithubToken: Bool { runtime.hasGithubToken }
+    var webSearchKey = ""
+    var hasWebSearchKey: Bool { runtime.hasWebSearchKey }
 
     func loadSettings() {
         if runtime.isBundled { state = runtime.loadState() }
@@ -281,6 +283,23 @@ final class SetupModel {
             mutate: {
                 $0.githubEnabled = true; $0.githubUser = user
             })
+    }
+
+    /// Turns on the web search. The key goes straight from the field into a private file; it is only sent, as a bearer, to the search provider.
+    func applyWebSearch() async {
+        let key = webSearchKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard key.count >= 16 || runtime.hasWebSearchKey else { settingsNote = "Inserisci la chiave del servizio di ricerca."; return }
+        webSearchKey = ""
+        await withEngineRestart(
+            "Ricerca web attiva: la frase cercata esce verso il servizio di ricerca, ogni richiesta è nell'audit.",
+            { rt, _ in
+                if key.count >= 16 { try rt.storeWebSearchKey(key) }
+            },
+            mutate: { $0.webSearchEnabled = true })
+    }
+
+    func removeWebSearch() async {
+        await withEngineRestart("Ricerca web disattivata e chiave eliminata.", { rt, _ in rt.removeWebSearchKey() }, mutate: { $0.webSearchEnabled = false })
     }
 
     func removeGithub() async {

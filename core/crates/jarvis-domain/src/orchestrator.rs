@@ -76,7 +76,7 @@ pub fn builtin_agents() -> Vec<AgentManifest> {
         agent(
             "forecaster",
             "Looks things up for the owner on registered public sources: weather, headlines, encyclopedia; changes nothing",
-            &["weather.now", "news.headlines", "wiki.search"],
+            &["weather.now", "news.headlines", "wiki.search", "web.search"],
             &["conversation"],
         ),
         agent(

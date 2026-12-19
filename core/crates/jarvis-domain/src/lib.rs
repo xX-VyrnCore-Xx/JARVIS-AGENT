@@ -41,6 +41,7 @@ pub mod style;
 pub mod tool;
 mod validate;
 pub mod weather;
+pub mod websearch;
 pub mod wiki;
 
 pub use capability::Scope;

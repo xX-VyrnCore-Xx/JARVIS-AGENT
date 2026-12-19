@@ -356,6 +356,20 @@ private struct ModelPane: View {
     @Bindable var setup: SetupModel
     @Bindable var model: DashboardViewModel
 
+    private func applyWebSearch() {
+        Task {
+            await setup.applyWebSearch()
+            model.reconnect()
+        }
+    }
+
+    private func removeWebSearch() {
+        Task {
+            await setup.removeWebSearch()
+            model.reconnect()
+        }
+    }
+
     private func applyGithub() {
         Task {
             await setup.applyGithub()
@@ -421,6 +435,27 @@ private struct ModelPane: View {
         ) {
             Toggle("Consenti a JARVIS di leggere il meteo", isOn: Binding(get: { setup.state.weatherEnabled }, set: { applyWeather($0) }))
                 .disabled(setup.engineBusy || !setup.runtime.isBundled)
+        }
+        Card(
+            title: "Ricerca web",
+            footer: "Usa Tavily (account con piano gratuito): la chiave resta in un file privato (0600) su questo Mac e viaggia solo verso il servizio. "
+                + "Escono dal Mac solo la frase cercata e il tuo indirizzo IP; ogni richiesta è nell'audit. I risultati sono testo di terzi, non verificato. Salvando, il Core viene riavviato."
+        ) {
+            Line(label: "Chiave salvata", value: setup.hasWebSearchKey ? "sì" : "no", tone: setup.hasWebSearchKey ? .ok : .unavailable)
+            SecureField(setup.hasWebSearchKey ? "Nuova chiave (lascia vuoto per tenere quella attuale)" : "Chiave API Tavily", text: $setup.webSearchKey).textFieldStyle(.roundedBorder)
+            HStack {
+                Button {
+                    applyWebSearch()
+                } label: {
+                    if setup.engineBusy { ProgressView().controlSize(.small) } else { Text("Attiva la ricerca web") }
+                }
+                .buttonStyle(.borderedProminent).tint(DS.Palette.blue)
+                .disabled(setup.engineBusy || !setup.runtime.isBundled)
+                Button("Disattiva e cancella la chiave", role: .destructive) {
+                    removeWebSearch()
+                }
+                .disabled(setup.engineBusy || !setup.hasWebSearchKey)
+            }
         }
         Card(
             title: "GitHub",

@@ -96,6 +96,7 @@ pub struct Daemon {
     pub(crate) device_tasks: crate::device_tool_svc::DeviceTasks,
     /// GitHub connector (ADR-045): token, the one login it may act for, and where to reach the API. Absent: no GitHub tool runs.
     pub(crate) github: std::sync::OnceLock<crate::github::Github>,
+    pub(crate) web_search: std::sync::OnceLock<crate::websearch::WebSearch>,
     /// Where paired devices leave settings requests for the host app (ADR-048).
     pub(crate) settings_inbox: std::sync::OnceLock<std::path::PathBuf>,
     /// Owner principal whose memory is exchanged with the peer Core (ADR-049); sync is off while unset.
@@ -248,6 +249,7 @@ impl Daemon {
             memory_embed: std::sync::OnceLock::new(),
             device_tasks: crate::device_tool_svc::DeviceTasks::default(),
             github: std::sync::OnceLock::new(),
+            web_search: std::sync::OnceLock::new(),
             settings_inbox: std::sync::OnceLock::new(),
             sync_owner: std::sync::OnceLock::new(),
             model_in_flight: std::sync::atomic::AtomicU32::new(0),

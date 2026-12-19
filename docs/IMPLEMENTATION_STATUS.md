@@ -643,3 +643,6 @@ Owner request: publish only the signed `.exe` for Windows. `release.yml` job `wi
 - Slices 3-5 code: DPAPI key (compiled only), `pg_local` (tested on Linux, run on Windows by the CI job), peer sync (tested with two real Cores over mTLS on Linux).
 - Not done / unverified: worker sockets on Windows, delta cursor for sync, running the Windows Core end to end (the client wiring is in the Windows app and is only compiled in CI).
 
+## Keyed web search (ADR-050)
+- Done: `web.search` (domain parser, Core connector, tool manifest, policy action `tool.web.search`, `forecaster` sub-agent, flags). Tested on Linux with a real loopback server: nothing sent unless enabled, bad phrase refused, key sent once as bearer, 401 and 429 give stable reasons (`web_search` 2/2, domain 2 unit tests).
+- Not done / unverified: Tavily was never called (no real key here); the macOS card is only compiled in CI; no Windows card; no chat intent ("cerca sul web …") — only the sub-agent/tool path; news with a key and the generic key list; paid model providers (blocked by the budget decision).

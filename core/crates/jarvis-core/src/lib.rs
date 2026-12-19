@@ -38,6 +38,7 @@ pub mod github;
 pub mod tool_cap;
 mod tools;
 pub mod weather;
+pub mod websearch;
 pub mod wiki;
 mod worker;
 
