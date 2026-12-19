@@ -23,6 +23,8 @@ public sealed class SettingsView : UserControl
     private readonly TextBlock _xttsStatus = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBox _syncPeer = new() { PlaceholderText = "Indirizzo del Mac: 100.x.y.z:7443@impronta-sha256" };
     private readonly TextBox _syncCode = new() { PlaceholderText = "Codice mostrato sul Mac (Impostazioni → Dispositivi remoti)" };
+    private readonly PasswordBox _webKey = new() { PlaceholderText = "Chiave API Tavily (vuoto = tieni quella salvata)" };
+    private readonly TextBlock _webStatus = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _syncStatus = new() { TextWrapping = TextWrapping.Wrap };
     private SettingsService.SettingsServiceClient? _client;
     private string _principal = "";
@@ -58,6 +60,12 @@ public sealed class SettingsView : UserControl
             Btn("Disattiva", () => Send(new SettingsChange("weather", Enabled: false)))));
         root.Children.Add(_status);
 
+        root.Children.Add(Heading("Ricerca web"));
+        root.Children.Add(Note("Usa Tavily (account con piano gratuito). La chiave resta in un file nel tuo profilo Windows e viaggia solo verso il servizio; escono solo la frase cercata e il tuo indirizzo IP, ogni richiesta è nell'audit. I risultati sono testo di terzi, non verificato. Riapri JARVIS dopo aver salvato."));
+        root.Children.Add(_webKey);
+        root.Children.Add(Row(Btn("Attiva la ricerca web", SaveWebKey), Btn("Disattiva e cancella la chiave", RemoveWebKey)));
+        root.Children.Add(_webStatus);
+
         root.Children.Add(Heading("Sincronizzazione con il Mac"));
         root.Children.Add(Note("Questo PC ha un Core suo: funziona anche senza il Mac. Se colleghi il Mac, i due Core si scambiano solo memoria e personalizzazione quando entrambi sono raggiungibili (segreti, token e approvazioni non viaggiano mai). Sul Mac premi \"Codice per sincronizzare il Core Windows\", poi incolla qui indirizzo e codice. Riapri JARVIS dopo il collegamento."));
         root.Children.Add(_syncPeer);
@@ -74,6 +82,45 @@ public sealed class SettingsView : UserControl
 
         Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 16, 16) };
         ShowXtts();
+    }
+
+    private void SaveWebKey()
+    {
+        if (LocalCore is null)
+        {
+            _webStatus.Text = "Questa installazione non include il Core locale: la ricerca web non è disponibile.";
+            return;
+        }
+
+        try
+        {
+            if (_webKey.Password.Length == 0 && LocalCore.HasWebSearchKey)
+            {
+                _webStatus.Text = "Chiave già salvata: riapri JARVIS per usarla.";
+                return;
+            }
+
+            LocalCore.SaveWebSearchKey(_webKey.Password);
+            _webKey.Password = "";
+            _webStatus.Text = "Chiave salvata. Riapri JARVIS: la ricerca web sarà attiva e potrai chiedere \"cerca sul web …\".";
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            _webStatus.Text = "Non riesco a salvare la chiave: " + e.Message;
+        }
+    }
+
+    private void RemoveWebKey()
+    {
+        try
+        {
+            LocalCore?.RemoveWebSearchKey();
+            _webStatus.Text = "Chiave cancellata. Riapri JARVIS per disattivare la ricerca.";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _webStatus.Text = "Non riesco a cancellare la chiave: " + e.Message;
+        }
     }
 
     private async Task LinkMacAsync()

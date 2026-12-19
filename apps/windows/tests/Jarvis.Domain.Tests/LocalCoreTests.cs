@@ -48,4 +48,17 @@ public class LocalCoreTests
         Assert.NotNull(SyncPeerRules.Validate("example.com:7443@" + new string('0', 64)));
         Assert.NotNull(SyncPeerRules.Validate("100.64.0.1:99999@" + new string('0', 64)));
     }
+
+    [Fact]
+    public void WebSearchIsPassedOnlyAsAFileAndOnlyWhenTheKeyIsSaved()
+    {
+        var off = LocalCoreArgs.Serve(Paths, new PgEndpoint(1, "x"), null);
+        Assert.DoesNotContain("--web-search-key-file", off);
+
+        var on = LocalCoreArgs.Serve(Paths, new PgEndpoint(1, "x"), null, webSearch: true);
+        var at = Array.IndexOf(on, "--web-search-key-file");
+        Assert.True(at >= 0);
+        Assert.Equal(Paths.WebSearchKey, on[at + 1]);
+        Assert.Contains("--web-search-accept-notice", on);
+    }
 }

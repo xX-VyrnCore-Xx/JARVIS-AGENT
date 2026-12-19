@@ -161,6 +161,7 @@ pub(crate) const COMMANDS: &[(&str, &str)] = &[
     ("meteo", "Meteo: /meteo Roma"),
     ("notizie", "Ultime notizie"),
     ("wiki", "Cerca su Wikipedia: /wiki Alan Turing"),
+    ("web", "Cerca sul web: /web ricetta carbonara"),
     ("repo", "I tuoi repository GitHub"),
     ("issue", "Issue aperte: /issue nome-repo"),
     ("pr", "Pull request aperte: /pr nome-repo"),
@@ -222,6 +223,7 @@ pub(crate) fn command(text: &str) -> Command {
         "notizie" => Command::Ask("ultime notizie".into()),
         "meteo" => need("il luogo", &|a| format!("che tempo fa a {a}")),
         "wiki" => need("cosa cercare", &|a| format!("cerca su Wikipedia {a}")),
+        "web" => need("cosa cercare", &|a| format!("cerca sul web {a}")),
         "repo" => Command::Ask("mostra i miei repository".into()),
         "issue" => need("il nome del repository", &|a| {
             format!("le mie issue aperte su {a}")

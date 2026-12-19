@@ -60,7 +60,7 @@ internal sealed class LocalCore : IDisposable
             File.Delete(_paths.EndpointFile);
             var syncPeer = ReadSyncPeer();
             var info = new ProcessStartInfo(_paths.CoreExe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = _paths.DataDir };
-            foreach (var a in LocalCoreArgs.Serve(_paths, pg, syncPeer))
+            foreach (var a in LocalCoreArgs.Serve(_paths, pg, syncPeer, File.Exists(_paths.WebSearchKey)))
             {
                 info.ArgumentList.Add(a);
             }
@@ -97,6 +97,26 @@ internal sealed class LocalCore : IDisposable
         Directory.CreateDirectory(_paths.DataDir);
         File.WriteAllText(_paths.SyncFile, JsonSerializer.Serialize(new { peer = peer.Trim() }));
     }
+
+    /// <summary>Saves the web search key in this user's profile (the Core reads it at its next start).</summary>
+    public void SaveWebSearchKey(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        var trimmed = key.Trim();
+        if (trimmed.Length < 16 || trimmed.Any(char.IsWhiteSpace))
+        {
+            throw new ArgumentException("La chiave non sembra valida (almeno 16 caratteri, senza spazi).");
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(_paths.WebSearchKey)!);
+        File.WriteAllText(_paths.WebSearchKey, trimmed);
+    }
+
+    /// <summary>Deletes the web search key.</summary>
+    public void RemoveWebSearchKey() => File.Delete(_paths.WebSearchKey);
+
+    /// <summary>Whether a web search key is saved.</summary>
+    public bool HasWebSearchKey => File.Exists(_paths.WebSearchKey);
 
     /// <summary>Stops the Core and its database. The database is stopped last so the Core can finish what it writes.</summary>
     public void Dispose()
