@@ -5,6 +5,7 @@ The reference recording is chosen by the owner and stays on their machine; it is
 part of the repository. Model: Coqui XTTS v2 (Coqui Public Model License: personal,
 non-commercial use). Nothing is sent to any external service at synthesis time.
 """
+
 from __future__ import annotations
 
 import hmac
