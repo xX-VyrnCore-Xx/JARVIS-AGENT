@@ -16,11 +16,12 @@ struct Scroller<Content: View>: View {
 }
 
 private enum Pane: String, CaseIterable, Identifiable {
-    case general, permissions, core, remote, model, voice, models, data, about
+    case general, sections, permissions, core, remote, model, voice, models, data, about
     var id: String { rawValue }
     var title: String {
         switch self {
         case .general: "Generale"
+        case .sections: "Sezioni"
         case .permissions: "Permessi"
         case .core: "Core e controlli"
         case .remote: "Dispositivi remoti"
@@ -34,6 +35,7 @@ private enum Pane: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: "slider.horizontal.3"
+        case .sections: "square.grid.2x2"
         case .permissions: "hand.raised"
         case .core: "cpu"
         case .remote: "iphone.and.arrow.forward"
@@ -68,6 +70,7 @@ struct SettingsView: View {
                     Text(pane.title).font(.system(size: 22, weight: .light)).foregroundStyle(DS.Palette.textPrimary)
                     switch pane {
                     case .general: GeneralPane(setup: setup, model: model)
+                    case .sections: SectionsPane(model: model)
                     case .permissions: PermissionsPane(setup: setup, model: model)
                     case .core: CorePane(setup: setup, model: model)
                     case .remote: RemotePane(setup: setup, model: model)
@@ -169,6 +172,31 @@ private struct Note: View {
 private func fmtBytes(_ b: UInt64) -> String { ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .file) }
 
 // MARK: - Panes
+
+/// Every section that is not the dashboard or the chat, in one ordered place (the header bar keeps only those two).
+private struct SectionsPane: View {
+    @Bindable var model: DashboardViewModel
+
+    var body: some View {
+        Card(title: "Sezioni di JARVIS", footer: "Si aprono nella finestra principale. Esc torna alla dashboard; ⌘K cerca ovunque.") {
+            ForEach(NavItem.settingsItems) { item in
+                Button {
+                    model.selected = item
+                    for w in NSApp.windows where w.canBecomeMain { w.makeKeyAndOrderFront(nil) }
+                    NSApp.activate(ignoringOtherApps: true)
+                } label: {
+                    HStack {
+                        Label(item.title, systemImage: item.symbol)
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(DS.Palette.textSecondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
 
 private struct GeneralPane: View {
     @Bindable var setup: SetupModel

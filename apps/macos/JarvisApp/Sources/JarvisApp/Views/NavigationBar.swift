@@ -13,7 +13,8 @@ struct NavigationBar: View {
     var body: some View {
         HStack(spacing: DS.Space.m) {
             HStack(spacing: 2) {
-                ForEach(NavItem.allCases) { item in pill(item) }
+                // The header keeps only what is used all the time; every other section lives in Settings → Sezioni (and ⌘K).
+                ForEach(NavItem.headerItems) { item in pill(item) }
             }
             Spacer(minLength: DS.Space.s)
             // From the widest to the narrowest form, so the right side never runs into the wordmark.

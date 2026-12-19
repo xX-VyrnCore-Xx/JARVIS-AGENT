@@ -9,6 +9,10 @@ enum NavItem: String, CaseIterable, Identifiable {
     case dashboard, chat, goals, agents, tools, memory, knowledge, connectors, security, analytics, system
     var id: String { rawValue }
 
+    /// Sections shown in the header bar; the others are opened from Settings → Sezioni or the command palette.
+    static let headerItems: [NavItem] = [.dashboard, .chat]
+    static var settingsItems: [NavItem] { allCases.filter { !headerItems.contains($0) } }
+
     var title: String {
         switch self {
         case .dashboard: "Dashboard"
