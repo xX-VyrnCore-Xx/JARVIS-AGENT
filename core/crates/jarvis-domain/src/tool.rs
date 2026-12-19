@@ -410,6 +410,67 @@ pub const MANIFESTS: &[ToolManifest] = &[
         verification: "the provider answers with the event id derived from the run",
         max_output_bytes: 2 * 1024,
     },
+    ToolManifest {
+        name: "calendar.event.delete",
+        version: 1,
+        inputs: &[
+            Field {
+                name: "summary",
+                required: true,
+                max_len: 200,
+            },
+            Field {
+                name: "start",
+                required: true,
+                max_len: 35,
+            },
+        ],
+        side_effect: SideEffect::External,
+        risk: Risk::High,
+        timeout_ms: 25_000,
+        idempotent: true,
+        dry_run: true,
+        verification: "the provider accepts the deletion of the one event that matched",
+        max_output_bytes: 2 * 1024,
+    },
+    ToolManifest {
+        name: "calendar.event.update",
+        version: 1,
+        inputs: &[
+            Field {
+                name: "summary",
+                required: true,
+                max_len: 200,
+            },
+            Field {
+                name: "start",
+                required: true,
+                max_len: 35,
+            },
+            Field {
+                name: "new_summary",
+                required: false,
+                max_len: 200,
+            },
+            Field {
+                name: "new_start",
+                required: false,
+                max_len: 35,
+            },
+            Field {
+                name: "new_end",
+                required: false,
+                max_len: 35,
+            },
+        ],
+        side_effect: SideEffect::External,
+        risk: Risk::High,
+        timeout_ms: 25_000,
+        idempotent: false,
+        dry_run: true,
+        verification: "the provider answers with the changed event",
+        max_output_bytes: 2 * 1024,
+    },
     // Saves a draft in the owner's Gmail. It never sends: the owner reads and sends it from Gmail (ADR-040). Gmail has no
     // client-chosen id for drafts, so a retry after an unconfirmed answer is reported as UNKNOWN_EFFECT, never repeated.
     ToolManifest {

@@ -1461,3 +1461,209 @@ async fn a_mail_draft_is_stored_only_after_approval_and_is_never_sent() {
     let _ = core.kill();
     let _ = core.wait();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_calendar_event_is_changed_or_deleted_only_when_exactly_one_matches_and_the_owner_approved()
+ {
+    let cl = Cluster::start();
+    let sock = cl.dir().join("core.sock");
+    let keys = cl.dir().join("keys");
+    let ws = cl.dir().join("ws");
+    let log = cl.dir().join("core.log");
+    std::fs::create_dir_all(&ws).unwrap();
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_jarvis-core"))
+            .arg("init-keys")
+            .arg(&keys)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let store = Store::connect(&cl.config(), 4).unwrap();
+    store.migrate().await.unwrap();
+    let t = OffsetDateTime::now_utc();
+    store
+        .register_principal("owner", PrincipalKind::OwnerDevice, t)
+        .await
+        .unwrap();
+    for a in [
+        "connector.import",
+        "connector.auth",
+        "connector.read",
+        "tool.calendar.event.update",
+        "tool.calendar.event.delete",
+        "tool.approve",
+    ] {
+        store.add_rule("owner", a, Effect::Allow, t).await.unwrap();
+    }
+    let fake = Fake::default();
+    let port = fake.start().await;
+    let mut core = spawn_core_with(
+        &cl,
+        &sock,
+        &keys,
+        &ws,
+        port,
+        &log,
+        &["--google-api-test-port", &port.to_string()],
+    );
+    let ch = connect(&sock).await;
+    let mut c = ConnectorServiceClient::new(ch.clone());
+    let mut tools = ToolServiceClient::new(ch);
+    c.import_client(ImportClientRequest {
+        principal_id: "owner".into(),
+        provider: "google".into(),
+        client_json: client_json(),
+    })
+    .await
+    .unwrap();
+    let a = c
+        .begin_auth(BeginAuthRequest {
+            principal_id: "owner".into(),
+            provider: "google".into(),
+            operations: vec![
+                "calendar.events.list".into(),
+                "calendar.events.insert".into(),
+            ],
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    fake.token(true, &format!("openid {CAL_READ} {CAL_WRITE}"));
+    redirect(
+        &a.authorization_url,
+        &format!("code=C&state={}", param(&a.authorization_url, "state")),
+    )
+    .await
+    .unwrap();
+    wait_state(&mut c, "CONNECTED").await;
+    let args = |v: &[(&str, &str)]| -> Vec<ToolArg> {
+        v.iter()
+            .map(|(n, x)| ToolArg {
+                name: (*n).into(),
+                value: (*x).into(),
+            })
+            .collect()
+    };
+    let propose = |tool: &str, v: &[(&str, &str)]| ProposeRequest {
+        principal_id: "owner".into(),
+        tool: tool.into(),
+        args: args(v),
+        device_id: String::new(),
+    };
+    let ident = [
+        ("summary", "Cena con Anna"),
+        ("start", "2026-12-20T20:00:00+01:00"),
+    ];
+    // Invalid proposals never become runs.
+    assert_eq!(
+        tools
+            .propose(propose("calendar.event.update", &ident))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::InvalidArgument,
+        "nothing to change"
+    );
+    let half = [
+        ("summary", "x"),
+        ("start", "2026-12-20T20:00:00+01:00"),
+        ("new_start", "2026-12-21T20:00:00+01:00"),
+    ];
+    assert_eq!(
+        tools
+            .propose(propose("calendar.event.update", &half))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::InvalidArgument,
+        "a new start needs a new end"
+    );
+    let run = |tool: &'static str, v: Vec<(&'static str, &'static str)>| {
+        let mut tools = tools.clone();
+        async move {
+            let p = tools.propose(propose(tool, &v)).await.unwrap().into_inner();
+            assert!(p.requires_approval && p.risk == "high");
+            let ap = tools
+                .approve(ApproveRequest {
+                    principal_id: "owner".into(),
+                    run_id: p.run_id.clone(),
+                })
+                .await
+                .unwrap()
+                .into_inner();
+            tools
+                .execute(ExecuteRequest {
+                    principal_id: "owner".into(),
+                    run_id: p.run_id,
+                    approval_id: ap.approval_id,
+                    nonce: ap.nonce,
+                })
+                .await
+                .unwrap()
+                .into_inner()
+        }
+    };
+    let one = r#"{"items":[{"id":"abc123","summary":"Cena con Anna","start":{"dateTime":"2026-12-20T20:00:00+01:00"}}]}"#;
+    let two = r#"{"items":[{"id":"a1","summary":"Cena con Anna","start":{"dateTime":"2026-12-20T20:00:00+01:00"}},{"id":"a2","summary":"Cena con Anna","start":{"dateTime":"2026-12-20T19:00:00Z"}}]}"#;
+
+    // Two events match: nothing is changed.
+    let before = fake.seen.lock().unwrap().len();
+    fake.queue(200, two);
+    let r = run("calendar.event.delete", ident.to_vec()).await;
+    assert_eq!(
+        (r.state.as_str(), r.detail.as_str()),
+        ("FAILED", "event_ambiguous"),
+        "{r:?}"
+    );
+    assert_eq!(
+        fake.seen.lock().unwrap().len(),
+        before + 1,
+        "only the lookup was sent"
+    );
+
+    // One event: it is deleted by its id.
+    fake.queue(200, one);
+    fake.queue(204, "");
+    let r = run("calendar.event.delete", ident.to_vec()).await;
+    assert_eq!(r.state, "SUCCEEDED", "{r:?}");
+    {
+        let seen = fake.seen.lock().unwrap();
+        assert_eq!(
+            seen[seen.len() - 1].0,
+            "/calendar/v3/calendars/primary/events/abc123"
+        );
+    }
+
+    // One event: it is patched with exactly the approved fields.
+    fake.queue(200, one);
+    fake.queue(200, "{}");
+    let upd = vec![
+        ("summary", "Cena con Anna"),
+        ("start", "2026-12-20T20:00:00+01:00"),
+        ("new_summary", "Cena da Anna"),
+        ("new_start", "2026-12-21T20:00:00+01:00"),
+        ("new_end", "2026-12-21T22:00:00+01:00"),
+    ];
+    let r = run("calendar.event.update", upd).await;
+    assert_eq!(r.state, "SUCCEEDED", "{r:?}");
+    {
+        let seen = fake.seen.lock().unwrap();
+        let (path, body) = &seen[seen.len() - 1];
+        assert_eq!(path, "/calendar/v3/calendars/primary/events/abc123");
+        let v: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert_eq!(v["summary"], "Cena da Anna");
+        assert_eq!(v["end"]["dateTime"], "2026-12-21T22:00:00+01:00");
+    }
+
+    // No match: nothing is changed.
+    fake.queue(200, r#"{"items":[]}"#);
+    let r = run("calendar.event.delete", ident.to_vec()).await;
+    assert_eq!(
+        (r.state.as_str(), r.detail.as_str()),
+        ("FAILED", "event_not_found"),
+        "{r:?}"
+    );
+    let _ = core.kill();
+    let _ = core.wait();
+}

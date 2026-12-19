@@ -766,6 +766,8 @@ async fn main() -> std::process::ExitCode {
                         "tool.news.headlines",
                         "tool.fs.write",
                         "tool.calendar.event.create",
+                        "tool.calendar.event.update",
+                        "tool.calendar.event.delete",
                         "tool.gmail.draft.create",
                         "tool.github.repos.list",
                         "tool.github.issues.list",

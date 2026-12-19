@@ -195,11 +195,22 @@ pub async fn request_text(
     json: Option<&str>,
     limit: usize,
 ) -> Result<(u16, String), HttpError> {
+    request_with(ep, method, "application/vnd.github+json", json, limit).await
+}
+
+/// Like [`request_text`] for any provider: the caller names the media type it accepts.
+pub async fn request_with(
+    ep: &Endpoint,
+    method: &str,
+    accept: &str,
+    json: Option<&str>,
+    limit: usize,
+) -> Result<(u16, String), HttpError> {
     let mut r = send(
         ep,
         method,
         json.map(|_| "application/json"),
-        "application/vnd.github+json",
+        accept,
         json.unwrap_or(""),
     )
     .await?;

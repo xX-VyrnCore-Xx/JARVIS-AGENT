@@ -138,7 +138,11 @@ const PROPOSAL_NOTE: &str = "If the owner asks you to add an event to their cale
     (ask for what is missing, and for the end assume one hour when they gave only a start), finish your reply with exactly one line: \
     [[JARVIS-PROPOSAL calendar.event.create {\"summary\":\"...\",\"start\":\"2026-12-20T20:00:00+01:00\",\"end\":\"2026-12-20T21:00:00+01:00\"}]] \
     Dates are RFC 3339 with the UTC offset shown in the current local time; add \"description\" only if the owner gave one. \
-    This only proposes: the owner approves it afterwards, you cannot create the event yourself, and you must not say it was created.";
+    To change or delete an existing event, name it by its exact title and its start: \
+    [[JARVIS-PROPOSAL calendar.event.delete {\"summary\":\"...\",\"start\":\"2026-12-20T20:00:00+01:00\"}]] or \
+    [[JARVIS-PROPOSAL calendar.event.update {\"summary\":\"...\",\"start\":\"...\",\"new_summary\":\"...\",\"new_start\":\"...\",\"new_end\":\"...\"}]] \
+    (only the new_ fields that change; a new start needs a new end). \
+    This only proposes: the owner approves it afterwards, you cannot create, change or delete the event yourself, and you must not say it was done.";
 
 /// Told to the model only when the owner connected Gmail with the permission to store drafts (ADR-040).
 const MAIL_NOTE: &str = "If the owner asks you to write an email and you know the recipient's address, the subject and what to say \
