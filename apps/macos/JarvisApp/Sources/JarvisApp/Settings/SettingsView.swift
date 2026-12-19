@@ -213,13 +213,20 @@ private struct GeneralPane: View {
         }
         Card(
             title: "Workspace",
-            footer: "La cartella in cui JARVIS può lavorare sui progetti: creare, spostare e cestinare cartelle e file. Fuori da qui non tocca nulla; ogni modifica chiede la tua approvazione e «elimina» sposta nel cestino della cartella. Cambiandola il Core viene riavviato."
+            footer: "La cartella in cui JARVIS può lavorare sui progetti: creare, spostare e cestinare cartelle e file. "
+                + "Fuori da qui non tocca nulla; ogni modifica chiede la tua approvazione e «elimina» sposta nel cestino della cartella. "
+                + "Cambiandola il Core viene riavviato."
         ) {
             Line(label: "Cartella", value: setup.workspaceLabel, tone: .ok)
             HStack {
                 Button("Scegli cartella…") { pickWorkspace() }
                     .disabled(setup.engineBusy || !setup.runtime.isBundled)
-                Button("Ripristina predefinita") { Task { await setup.chooseWorkspace(nil); model.reconnect() } }
+                Button("Ripristina predefinita") {
+                    Task {
+                        await setup.chooseWorkspace(nil)
+                        model.reconnect()
+                    }
+                }
                     .disabled(setup.engineBusy || !setup.runtime.isBundled || setup.state.workspacePath == nil)
             }
         }
