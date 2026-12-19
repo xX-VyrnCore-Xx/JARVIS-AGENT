@@ -223,6 +223,19 @@ final class SetupModel {
             })
     }
 
+    /// Turns an already configured bot on or off without touching the token: on restarts the Core with the saved ids and notices.
+    func setTelegramActive(_ on: Bool) async {
+        guard !on || (runtime.hasTelegramToken && !state.telegramIDs.isEmpty) else {
+            settingsNote = "Salva prima token e ID con «Collega il bot»."; return
+        }
+        await withEngineRestart(
+            on ? "Bot Telegram attivo con la configurazione di JARVIS." : "Bot Telegram in pausa: il token resta salvato.",
+            { _, _ in },
+            mutate: { $0.telegramEnabled = on })
+    }
+
+    var telegramActive: Bool { state.telegramEnabled && runtime.hasTelegramToken }
+
     func removeTelegram() async {
         await withEngineRestart("Bot Telegram scollegato e token eliminato.", { rt, _ in rt.removeTelegramToken() }, mutate: { $0.telegramEnabled = false })
     }

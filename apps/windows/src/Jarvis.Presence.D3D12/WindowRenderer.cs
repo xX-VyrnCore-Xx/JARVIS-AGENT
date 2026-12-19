@@ -40,7 +40,9 @@ public sealed class WindowRenderer : IDisposable
             SampleDescription = new SampleDescription(1, 0),
             Scaling = Scaling.Stretch,
             SwapEffect = SwapEffect.FlipSequential,
-            AlphaMode = AlphaMode.Premultiplied,
+            // Opaque on purpose: some GPU/DWM combinations ignore the premultiplied alpha of a composition swap chain and show the
+            // panel as a black square. The clear colour below matches the window background instead, so there is no edge to see.
+            AlphaMode = AlphaMode.Ignore,
         };
         using var sc1 = gpu.Factory.CreateSwapChainForComposition(gpu.Queue, desc);
         _swapChain = sc1.QueryInterface<IDXGISwapChain3>();
@@ -96,7 +98,7 @@ public sealed class WindowRenderer : IDisposable
         _allocs[i].Reset();
         _list.Reset(_allocs[i], null);
         _list.ResourceBarrierTransition(_buffers[i], ResourceStates.Present, ResourceStates.RenderTarget);
-        _list.ClearRenderTargetView(rtv, new Color4(0f, 0f, 0f, 0f));
+        _list.ClearRenderTargetView(rtv, new Color4(0.0157f, 0.047f, 0.082f, 1f));
         _renderer.Record(_list, rtv, Width, Height, animator.Uniforms(Width, Height, scale), animator.ParticleCount((double)Width * Height, tier));
         _list.ResourceBarrierTransition(_buffers[i], ResourceStates.RenderTarget, ResourceStates.Present);
         _list.Close();

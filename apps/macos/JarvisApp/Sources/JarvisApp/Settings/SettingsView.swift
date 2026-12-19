@@ -390,6 +390,7 @@ private struct ModelPane: View {
                 + "Il bot risponde solo agli ID autorizzati, in chat privata, senza file né connettori. Salvando, il Core viene riavviato."
         ) {
             Line(label: "Token salvato", value: setup.hasTelegramToken ? "sì" : "no", tone: setup.hasTelegramToken ? .ok : .unavailable)
+            Line(label: "Bot", value: setup.telegramActive ? "attivo" : "non attivo", tone: setup.telegramActive ? .ok : .unavailable)
             SecureField(setup.hasTelegramToken ? "Nuovo token (lascia vuoto per tenere quello attuale)" : "Token del bot Telegram", text: $setup.telegramToken).textFieldStyle(.roundedBorder)
             TextField("Il tuo ID Telegram numerico (più ID separati da virgola)", text: $setup.telegramIDs).textFieldStyle(.roundedBorder)
             Toggle("Riepilogo del mattino su Telegram (agenda di oggi)", isOn: $setup.briefOn)
@@ -413,6 +414,12 @@ private struct ModelPane: View {
                 }
                 .buttonStyle(.borderedProminent).tint(DS.Palette.blue)
                 .disabled(setup.engineBusy || !setup.runtime.isBundled)
+                Button(setup.telegramActive ? "Metti in pausa" : "Attiva il bot") {
+                    Task {
+                        await setup.setTelegramActive(!setup.telegramActive); model.reconnect()
+                    }
+                }
+                .disabled(setup.engineBusy || !setup.hasTelegramToken || !setup.runtime.isBundled)
                 Button("Scollega e cancella il token", role: .destructive) {
                     Task {
                         await setup.removeTelegram(); model.reconnect()
