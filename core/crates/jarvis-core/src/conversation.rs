@@ -782,6 +782,9 @@ impl Daemon {
             Lookup::Weather(_) => ("tool.weather.now", "meteo"),
             Lookup::Wiki(_) => ("tool.wiki.search", "Wikipedia"),
             Lookup::News => ("tool.news.headlines", "le notizie"),
+            Lookup::GithubRepos => ("tool.github.repos.list", "GitHub"),
+            Lookup::GithubIssues(_) => ("tool.github.issues.list", "GitHub"),
+            Lookup::GithubPulls(_) => ("tool.github.pulls.list", "GitHub"),
         };
         let allowed = match self.store.authorize(principal, action).await {
             Ok(decision) => {
@@ -805,6 +808,9 @@ impl Daemon {
             Lookup::Weather(p) => self.weather_now(p).await,
             Lookup::Wiki(q) => self.wiki_now(q).await,
             Lookup::News => self.news_now().await,
+            Lookup::GithubRepos => self.github_read("github.repos.list", &[]).await,
+            Lookup::GithubIssues(r) => self.github_read_named("github.issues.list", r).await,
+            Lookup::GithubPulls(r) => self.github_read_named("github.pulls.list", r).await,
         };
         let text = match result {
             Ok(t) => t,
@@ -812,6 +818,16 @@ impl Daemon {
                 it,
                 format!("La consultazione di {label} non è attiva: abilitala nelle Impostazioni."),
                 format!("Looking up {label} is not enabled: turn it on in Settings."),
+            ),
+            Err("github_not_configured") => say(
+                it,
+                "GitHub non è collegato: collegalo nelle Impostazioni.".to_owned(),
+                "GitHub is not connected: connect it in Settings.".to_owned(),
+            ),
+            Err("invalid_arguments" | "github_not_found") => say(
+                it,
+                "Non trovo quel repository tra i tuoi.".to_owned(),
+                "I cannot find that repository among yours.".to_owned(),
             ),
             Err("place_not_found" | "no_results") => say(
                 it,

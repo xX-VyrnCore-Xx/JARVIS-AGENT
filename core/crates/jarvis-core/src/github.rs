@@ -219,6 +219,20 @@ impl Daemon {
         }
     }
 
+    /// A read of the repository `name` (or `owner/name`) typed by the owner: the configured login is added when missing.
+    ///
+    /// # Errors
+    /// A short, stable reason.
+    pub async fn github_read_named(&self, tool: &str, name: &str) -> Result<String, &'static str> {
+        let g = self.github.get().ok_or("github_not_configured")?;
+        let repo = if name.contains('/') {
+            name.to_owned()
+        } else {
+            format!("{}/{name}", g.owner())
+        };
+        self.github_read(tool, &[("repo".to_owned(), repo)]).await
+    }
+
     /// One write the owner approved for exactly these fields. `Err((unknown, why))` says whether the effect may
     /// nevertheless have happened. No call is repeated automatically.
     ///

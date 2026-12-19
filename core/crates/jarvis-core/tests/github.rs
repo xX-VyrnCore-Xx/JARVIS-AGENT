@@ -223,6 +223,28 @@ async fn reads_use_the_token_and_only_the_owners_repositories() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_bare_repository_name_means_one_of_the_owners() {
+    let (port, seen) = server().await;
+    let (_cl, d) = boot(port, true).await;
+    let text = d
+        .github_read_named("github.issues.list", "alpha")
+        .await
+        .unwrap();
+    assert_eq!(text, "Issue aperte:\n#4 Bug");
+    assert!(
+        seen.lock().unwrap()[0]
+            .line
+            .starts_with("GET /repos/me/alpha/issues")
+    );
+    assert_eq!(
+        d.github_read_named("github.issues.list", "evil/alpha")
+            .await,
+        Err("invalid_arguments")
+    );
+    assert_eq!(seen.lock().unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn writes_carry_exactly_the_approved_fields_and_repositories_are_private_by_default() {
     let (port, seen) = server().await;
     let (_cl, d) = boot(port, true).await;

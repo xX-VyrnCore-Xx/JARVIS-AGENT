@@ -31,6 +31,55 @@ pub enum Lookup {
     Wiki(String),
     /// Front-page headlines.
     News,
+    /// The owner's most recent GitHub repositories (ADR-045).
+    GithubRepos,
+    /// Open issues of a repository: `name` or `owner/name`.
+    GithubIssues(String),
+    /// Open pull requests of a repository: `name` or `owner/name`.
+    GithubPulls(String),
+}
+
+/// "le mie issue su JARVIS-AGENT", "pull request aperte di me/repo", "i miei repository". Only reads; a write is never
+/// recognised from plain words (it goes through a proposal the owner approves).
+fn github_lookup(text: &str) -> Option<Lookup> {
+    let l = text.to_lowercase();
+    let asks = [
+        "aperte", "aperti", "open", "elenca", "mostra", "lista", "quali", "list ", "show",
+        "le mie", "i miei", "my ",
+    ]
+    .iter()
+    .any(|k| l.contains(k));
+    if !asks {
+        return None;
+    }
+    let pulls = l.contains("pull request")
+        || l.contains("pull-request")
+        || l.split_whitespace().any(|w| w == "pr" || w == "prs");
+    let issues = l.contains("issue");
+    if !pulls && !issues {
+        let repos = l.contains("repository")
+            || l.contains("repositories")
+            || l.split_whitespace().any(|w| matches!(w, "repo" | "repos"));
+        return repos.then_some(Lookup::GithubRepos);
+    }
+    let toks: Vec<&str> = text.split_whitespace().collect();
+    let name = toks.iter().enumerate().find_map(|(i, t)| {
+        matches!(
+            t.to_lowercase().as_str(),
+            "su" | "di" | "in" | "of" | "on" | "for" | "per"
+        )
+        .then(|| toks.get(i + 1).map(|n| clean_phrase(n)))
+        .flatten()
+    })?;
+    let ok = crate::github::valid_repo_name(&name) || crate::github::split_slug(&name).is_some();
+    if !ok || name.is_empty() {
+        return None;
+    }
+    Some(if pulls {
+        Lookup::GithubPulls(name)
+    } else {
+        Lookup::GithubIssues(name)
+    })
 }
 
 fn clean_phrase(s: &str) -> String {
@@ -90,6 +139,9 @@ pub fn lookup_request(text: &str) -> Option<Lookup> {
         };
         return (crate::wiki::valid_query(&q) && q.split_whitespace().count() <= 8)
             .then_some(Lookup::Wiki(q));
+    }
+    if let Some(g) = github_lookup(text) {
+        return Some(g);
     }
     let first = l.trim_matches(|c: char| !c.is_alphanumeric());
     if matches!(
@@ -564,5 +616,21 @@ mod tests {
         assert_eq!(w("meteo"), None);
         assert_eq!(w("ciao come stai"), None);
         assert_eq!(w("meteo a <script>"), None);
+        assert_eq!(w("mostra i miei repository"), Some(Lookup::GithubRepos));
+        assert_eq!(
+            w("Quali sono le mie issue aperte su JARVIS-AGENT?"),
+            Some(Lookup::GithubIssues("JARVIS-AGENT".into()))
+        );
+        assert_eq!(
+            w("elenca le pull request aperte di me/demo"),
+            Some(Lookup::GithubPulls("me/demo".into()))
+        );
+        assert_eq!(w("le mie issue aperte"), None, "no repository named");
+        assert_eq!(w("ho un'issue con il mio codice"), None);
+        assert_eq!(
+            w("chiudi l'issue 4 su demo"),
+            None,
+            "a write is never recognised from plain words"
+        );
     }
 }
