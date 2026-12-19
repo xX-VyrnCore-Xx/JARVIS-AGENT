@@ -227,7 +227,7 @@ private struct GeneralPane: View {
                         model.reconnect()
                     }
                 }
-                    .disabled(setup.engineBusy || !setup.runtime.isBundled || setup.state.workspacePath == nil)
+                .disabled(setup.engineBusy || !setup.runtime.isBundled || setup.state.workspacePath == nil)
             }
         }
         Card(title: "Avvio") {
