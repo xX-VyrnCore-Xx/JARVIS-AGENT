@@ -376,10 +376,8 @@ async fn configure_nim(
     use jarvis_domain::DataClass;
     use jarvis_domain::inference::{ModelProfile, Provider, Registry};
 
-    let meta = std::fs::metadata(&nim.key_file)?;
     {
-        use std::os::unix::fs::PermissionsExt;
-        if meta.permissions().mode() & 0o077 != 0 {
+        if jarvis_crypto::fsperm::is_exposed(&nim.key_file)? {
             return Err(
                 "the NIM key file must not be readable by group or others (chmod 600)".into(),
             );
@@ -667,7 +665,7 @@ async fn main() -> std::process::ExitCode {
         let dir = std::path::Path::new(dir);
         let res = (|| -> Result<[u8; 32], jarvis_core::tls::TlsError> {
             std::fs::create_dir_all(dir)?;
-            std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+            jarvis_crypto::fsperm::restrict_dir(dir)?;
             if dir.join("core.key.der").exists() {
                 return Ok(jarvis_core::tls::Identity::load(dir, "core")?.fingerprint());
             }
@@ -892,8 +890,7 @@ async fn main() -> std::process::ExitCode {
                     .clone()
                     .ok_or("--telegram-token-file needs --owner-principal")?;
                 {
-                    use std::os::unix::fs::PermissionsExt;
-                    if std::fs::metadata(&t.token_file)?.permissions().mode() & 0o077 != 0 {
+                    if jarvis_crypto::fsperm::is_exposed(&t.token_file)? {
                         return Err("the Telegram token file must not be readable by group or others (chmod 600)".into());
                     }
                 }

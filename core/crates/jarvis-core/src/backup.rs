@@ -10,7 +10,6 @@
 //!   drops the database again on any failure.
 
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -119,11 +118,9 @@ fn decode_tombstones(s: &str) -> Vec<Tombstone> {
 }
 
 fn create_private(path: &Path) -> std::io::Result<std::fs::File> {
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    jarvis_crypto::fsperm::owner_only(&mut opts).open(path)
 }
 
 /// Dumps `db`, encrypts it with `cipher` and writes it to `out` (which must not exist).
