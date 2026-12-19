@@ -165,6 +165,14 @@ pub(crate) const COMMANDS: &[(&str, &str)] = &[
     ("issue", "Issue aperte: /issue nome-repo"),
     ("pr", "Pull request aperte: /pr nome-repo"),
     ("proposte", "Azioni in attesa della tua approvazione"),
+    (
+        "codice",
+        "Aiuto di programmazione: /codice scrivi una funzione che…",
+    ),
+    ("spiega", "Spiega in modo semplice: /spiega i mutex"),
+    ("riassumi", "Riassume un testo: /riassumi <testo>"),
+    ("traduci", "Traduce italiano ⇄ inglese: /traduci <testo>"),
+    ("agenti", "Gli assistenti specializzati di JARVIS"),
 ];
 
 /// What a slash command asks for.
@@ -221,6 +229,28 @@ pub(crate) fn command(text: &str) -> Command {
         "pr" => need("il nome del repository", &|a| {
             format!("pull request aperte di {a}")
         }),
+        "codice" => need("la richiesta di programmazione", &|a| {
+            format!(
+                "Aiutami con la programmazione. Dai prima il codice in un blocco, poi al massimo tre frasi di spiegazione. Richiesta: {a}"
+            )
+        }),
+        "spiega" => need("l'argomento", &|a| {
+            format!("Spiegami in modo semplice e breve: {a}")
+        }),
+        "riassumi" => need("il testo", &|a| format!("Riassumi in poche righe: {a}")),
+        "traduci" => need("il testo", &|a| {
+            format!(
+                "Traduci in inglese se è italiano, in italiano altrimenti, e rispondi solo con la traduzione: {a}"
+            )
+        }),
+        "agenti" => Command::Reply(format!(
+            "Assistenti specializzati: {}.",
+            jarvis_domain::orchestrator::builtin_agents()
+                .iter()
+                .map(|a| a.id.clone())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
         _ => Command::Reply("Comando sconosciuto. Scrivi /aiuto per l'elenco.".into()),
     }
 }
