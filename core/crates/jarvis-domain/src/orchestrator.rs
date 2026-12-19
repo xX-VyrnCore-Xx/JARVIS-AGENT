@@ -74,6 +74,52 @@ pub fn builtin_agents() -> Vec<AgentManifest> {
             &["conversation"],
         ),
         agent(
+            "forecaster",
+            "Looks things up for the owner on registered public sources: weather, headlines, encyclopedia; changes nothing",
+            &["weather.now", "news.headlines", "wiki.search"],
+            &["conversation"],
+        ),
+        agent(
+            "devops",
+            "Works on the owner's GitHub repositories: reads them and, with the owner's approval of each exact change, opens and closes issues and pull requests, merges, creates repositories",
+            &[
+                "github.repos.list",
+                "github.issues.list",
+                "github.pulls.list",
+                "github.repo.create",
+                "github.issue.create",
+                "github.issue.comment",
+                "github.issue.close",
+                "github.pull.close",
+                "github.pull.merge",
+            ],
+            &["conversation"],
+        ),
+        agent(
+            "secretary",
+            "Prepares calendar changes and mail drafts for the owner; nothing is sent and every change waits for approval",
+            &[
+                "calendar.event.create",
+                "calendar.event.update",
+                "calendar.event.delete",
+                "gmail.draft.create",
+                "gmail.draft.reply",
+            ],
+            &["connector.read"],
+        ),
+        agent(
+            "gardener",
+            "Keeps the workspace tidy: creates, moves and trashes folders and files, each with the owner's approval; nothing is deleted for good",
+            &["fs.mkdir", "fs.move", "fs.delete"],
+            &["workspace"],
+        ),
+        agent(
+            "coder",
+            "Reasons about software projects from the workspace and memory; has no tools of its own, so any file change goes through the scribe or gardener and shows its exact diff for approval",
+            &[],
+            &["workspace", "memory"],
+        ),
+        agent(
             "keeper",
             "Looks after the owner's memories: recalls and records them under the memory rules",
             &[],
@@ -325,7 +371,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_orchestrator_is_supervised_by_the_owner_and_nobody_may_write_except_the_scribe() {
+    fn only_the_orchestrator_is_supervised_by_the_owner_and_only_the_named_writers_may_write() {
         let all = builtin_agents();
         for a in &all {
             let owner = a.supervisor == "owner";
@@ -334,7 +380,10 @@ mod tests {
                 .tools
                 .iter()
                 .any(|t| tool::manifest(t).is_some_and(|m| m.risk > Risk::Low));
-            assert_eq!(writes, a.id == "scribe", "{}", a.id);
+            // Writers are a closed list; each write still waits for the
+            // owner's approval of its exact fields in the Core's gate.
+            let writer = ["scribe", "gardener", "devops", "secretary"].contains(&a.id.as_str());
+            assert_eq!(writes, writer, "{}", a.id);
         }
     }
 

@@ -74,7 +74,94 @@ fn resolve_for(root: &Path, rel: &str, m: &ToolManifest) -> Result<PathBuf, Stat
     if m.side_effect == SideEffect::None && matches!(rel, "." | "./") {
         return Ok(root.to_path_buf());
     }
+    if m.name == "fs.mkdir" {
+        return resolve_creating(root, rel);
+    }
     resolve(root, rel)
+}
+
+/// Like `resolve` for a folder that may need several new levels: the deepest existing ancestor must resolve inside the
+/// workspace and every missing part is a plain name (nothing to follow, so no symbolic link can be met below it).
+fn resolve_creating(root: &Path, rel: &str) -> Result<PathBuf, Status> {
+    let lexical = tool::confine(root, rel).map_err(|e| bad(&e))?;
+    let mut existing = lexical.as_path();
+    let mut missing = Vec::new();
+    while std::fs::symlink_metadata(existing).is_err() {
+        missing.push(
+            existing
+                .file_name()
+                .ok_or_else(|| bad(&ToolError::Escape))?
+                .to_owned(),
+        );
+        existing = existing.parent().ok_or_else(|| bad(&ToolError::Escape))?;
+    }
+    let mut real =
+        std::fs::canonicalize(existing).map_err(|_| Status::not_found("path does not resolve"))?;
+    if !real.starts_with(root) {
+        return Err(bad(&ToolError::Escape));
+    }
+    for name in missing.iter().rev() {
+        real.push(name);
+    }
+    Ok(real)
+}
+
+/// Where `fs.delete` puts what it removes, inside the workspace: nothing is lost for good.
+const TRASH: &str = ".cestino";
+
+fn is_trash(root: &Path, p: &Path) -> bool {
+    p.starts_with(root.join(TRASH))
+}
+
+/// What the owner reads before approving a folder change. Every path is shown as the owner typed it.
+fn fs_preview(
+    root: &Path,
+    m: &ToolManifest,
+    args: &[(String, String)],
+    target: &Path,
+) -> Result<String, Status> {
+    if is_trash(root, target) {
+        return Err(Status::permission_denied(
+            "the trash folder is managed by JARVIS",
+        ));
+    }
+    let rel = arg(args, "path");
+    match m.name {
+        "fs.mkdir" => Ok(format!("Crea la cartella {rel}\n")),
+        "fs.move" => {
+            let to = resolve(root, arg(args, "to"))?;
+            if is_trash(root, &to) || to.starts_with(target) {
+                return Err(Status::invalid_argument("the destination is not allowed"));
+            }
+            if std::fs::symlink_metadata(target).is_err() {
+                return Err(Status::not_found("nothing at the source path"));
+            }
+            if std::fs::symlink_metadata(&to).is_ok() {
+                return Err(Status::failed_precondition(
+                    "the destination already exists",
+                ));
+            }
+            Ok(format!("Sposta {rel}\n  in {}\n", arg(args, "to")))
+        }
+        "fs.delete" => {
+            let meta = std::fs::symlink_metadata(target)
+                .map_err(|_| Status::not_found("nothing at that path"))?;
+            let what = if meta.is_dir() {
+                let (items, cut) = walk(target, None);
+                format!(
+                    "la cartella {rel}/ con {}{} elementi",
+                    items.len(),
+                    if cut { "+" } else { "" }
+                )
+            } else {
+                format!("il file {rel}")
+            };
+            Ok(format!(
+                "Elimina {what}\nNon viene cancellato per sempre: va nel cestino del workspace ({TRASH}/) e si recupera con uno spostamento.\n"
+            ))
+        }
+        _ => Err(Status::invalid_argument("unknown folder tool")),
+    }
 }
 
 /// Largest file a tool will load into memory (REQ-TOOL-005): bigger files are refused for writes and
@@ -478,7 +565,10 @@ impl Daemon {
         };
 
         let (mut diff, mut expect) = (String::new(), None);
-        if m.side_effect == SideEffect::WorkspaceWrite {
+        if m.side_effect == SideEffect::WorkspaceWrite && m.name != "fs.write" {
+            diff = fs_preview(root, m, &args, &target)?;
+        }
+        if m.name == "fs.write" {
             let content = arg(&args, "content");
             let expected = arg(&args, "expected");
             let now_hash = current_hash(&target)?;
@@ -1182,6 +1272,78 @@ fn perform(
                 output: format!("wrote {} bytes to {}", content.len(), arg(args, "path")),
                 truncated: false,
                 observed,
+            })
+        }
+        "fs.mkdir" => {
+            if is_trash(root, &target) {
+                return Err(Failure::Failed("the trash folder is managed by JARVIS"));
+            }
+            std::fs::create_dir_all(&target)
+                .map_err(|_| Failure::Unknown("the folder was not confirmed"))?;
+            if !target.is_dir() {
+                return Err(Failure::Unknown("the folder was not confirmed"));
+            }
+            Ok(Done {
+                output: format!("Cartella creata: {}", arg(args, "path")),
+                truncated: false,
+                observed: None,
+            })
+        }
+        "fs.move" => {
+            let to = resolve(root, arg(args, "to")).map_err(|_| {
+                Failure::Failed("destination does not resolve inside the workspace")
+            })?;
+            if is_trash(root, &target) || is_trash(root, &to) || to.starts_with(&target) {
+                return Err(Failure::Failed("path not allowed"));
+            }
+            if std::fs::symlink_metadata(&target).is_err() {
+                return Err(Failure::Failed("nothing at the source path"));
+            }
+            if std::fs::symlink_metadata(&to).is_ok() {
+                return Err(Failure::Failed("the destination already exists"));
+            }
+            std::fs::rename(&target, &to)
+                .map_err(|_| Failure::Unknown("the move was not confirmed"))?;
+            if std::fs::symlink_metadata(&to).is_err() || std::fs::symlink_metadata(&target).is_ok()
+            {
+                return Err(Failure::Unknown("the move was not confirmed"));
+            }
+            Ok(Done {
+                output: format!("Spostato: {} -> {}", arg(args, "path"), arg(args, "to")),
+                truncated: false,
+                observed: None,
+            })
+        }
+        "fs.delete" => {
+            if is_trash(root, &target) {
+                return Err(Failure::Failed("the trash folder is managed by JARVIS"));
+            }
+            if std::fs::symlink_metadata(&target).is_err() {
+                return Err(Failure::Failed("nothing at that path"));
+            }
+            let bin = root.join(TRASH);
+            std::fs::create_dir_all(&bin)
+                .map_err(|_| Failure::Failed("the trash cannot be created"))?;
+            let name = target
+                .file_name()
+                .ok_or(Failure::Failed("no name"))?
+                .to_string_lossy()
+                .into_owned();
+            let kept = bin.join(format!("{run}-{name}"));
+            std::fs::rename(&target, &kept)
+                .map_err(|_| Failure::Unknown("the removal was not confirmed"))?;
+            if std::fs::symlink_metadata(&target).is_ok()
+                || std::fs::symlink_metadata(&kept).is_err()
+            {
+                return Err(Failure::Unknown("the removal was not confirmed"));
+            }
+            Ok(Done {
+                output: format!(
+                    "Eliminato: {} (nel cestino: {TRASH}/{run}-{name})",
+                    arg(args, "path")
+                ),
+                truncated: false,
+                observed: None,
             })
         }
         _ => Err(Failure::Failed("tool has no adapter")),

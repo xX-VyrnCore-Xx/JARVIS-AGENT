@@ -88,11 +88,16 @@ async fn the_owner_approves_a_reviewed_digest_and_can_revoke() {
         ids,
         [
             "clerk",
+            "coder",
+            "devops",
+            "forecaster",
+            "gardener",
             "keeper",
             "orchestrator",
             "reader",
             "scout",
-            "scribe"
+            "scribe",
+            "secretary"
         ]
     );
     assert!(
